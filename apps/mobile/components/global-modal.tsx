@@ -1,14 +1,10 @@
 import { clsx } from 'clsx';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FlatList, Modal, Pressable, Text, View } from 'react-native';
 import { Avatar, Button } from '@/components/ui';
 import { useGameStore } from '@/hooks/use-game-store';
-import { type ModalData, useModalStore } from '@/hooks/use-modal-store';
+import { type ModalState, useModalStore } from '@/hooks/use-modal-store';
 import { socket } from '@/utils/sockets';
-
-// Shared empty selection, so derived `selection` stays referentially stable
-// across renders and doesn't churn the callbacks that depend on it.
-const NO_SELECTION: string[] = [];
 
 function renderChildren(children: React.ReactNode) {
   return (
@@ -17,102 +13,77 @@ function renderChildren(children: React.ReactNode) {
 }
 
 export function GlobalModal() {
-  const { isOpen, modalData, closeModal } = useModalStore();
+  const { isOpen, modalData, modalState, closeModal } = useModalStore();
 
   const {
     villagersList,
     playersList,
     getPlayerNameFromSid,
     werewolfVotes: votes,
-    sendVote,
-    isVotingComplete,
-    resetVoting,
   } = useGameStore();
 
-  // Selection and the confirm-button delay belong to the modal they were
-  // made for. The store replaces modalData on every open and nulls it on
-  // close, so tagging them with that object makes a new modal start with an
-  // empty selection (a prior modal's picks can't leak into a later one and
-  // submit a stale target) and its own delay.
+  // Selection and the confirm-button delay belong to the prompt they were
+  // made for. `modalState` is a new object for every prompt (and on every
+  // close), while `modalData` is also replaced under an open prompt when
+  // the roster changes: tagging them with the prompt keeps a pick through
+  // that, and never leaks it into a later prompt.
   const [picked, setPicked] = useState<{
-    modal: ModalData | null;
+    prompt: ModalState | null;
     items: string[];
-  }>({ modal: null, items: [] });
+  }>({ prompt: null, items: [] });
 
-  const selection = picked.modal === modalData ? picked.items : NO_SELECTION;
+  const choices = Array.isArray(modalData?.data) ? modalData.data : [];
+
+  // A picked player may have died or left since
+  const selection =
+    picked.prompt === modalState
+      ? picked.items.filter((item) => choices.includes(item))
+      : [];
 
   const setSelection = (items: string[]) =>
-    setPicked({ modal: modalData, items });
+    setPicked({ prompt: modalState, items });
 
-  const [delayElapsedFor, setDelayElapsedFor] = useState<ModalData | null>(
+  const [delayElapsedFor, setDelayElapsedFor] = useState<ModalState | null>(
     null
   );
 
-  const isDelayActive =
-    Boolean(modalData?.buttonDelay) && delayElapsedFor !== modalData;
+  const buttonDelay = modalData?.buttonDelay;
+  const isDelayActive = Boolean(buttonDelay) && delayElapsedFor !== modalState;
 
+  // playersList leaves this player out
   const totalWerewolves = playersList.length - villagersList.length + 1;
 
-  if (modalData?.data) {
-    console.log(`Modal data is ${modalData.data}`);
-  }
-
-  const handleModalClose = useCallback(() => {
-    if (modalData?.onConfirm) {
-      if (modalData?.selectionCount === 1) {
-        modalData.onConfirm(selection[0]); // Pass single item for single selection
-      } else {
-        modalData.onConfirm(selection); // Pass full array for multi-selection
-      }
+  const handleModalClose = () => {
+    if (modalData?.selectionCount === 1) {
+      modalData.onConfirm?.(selection[0]); // Single item for single selection
+    } else {
+      modalData?.onConfirm?.(selection); // Full array for multi-selection
     }
 
     closeModal();
-  }, [modalData, selection, closeModal]);
+  };
 
-  const handleSkip = useCallback(() => {
+  const handleSkip = () => {
     modalData?.onSkip?.();
     closeModal();
-  }, [modalData, closeModal]);
+  };
 
-  const handleYesClick = useCallback(() => {
-    if (modalData?.onConfirm) {
-      modalData.onConfirm('yes');
-    }
-
+  const handleAnswer = (answer: 'yes' | 'no') => {
+    modalData?.onConfirm?.(answer);
     closeModal();
-  }, [modalData, closeModal]);
-
-  const handleNoClick = useCallback(() => {
-    if (modalData?.onConfirm) {
-      modalData.onConfirm('no');
-    }
-
-    closeModal();
-  }, [modalData, closeModal]);
+  };
 
   useEffect(() => {
-    if (!modalData?.buttonDelay) {
+    if (!buttonDelay) {
       return;
     }
 
     const timer = setTimeout(() => {
-      setDelayElapsedFor(modalData);
-    }, modalData.buttonDelay);
+      setDelayElapsedFor(modalState);
+    }, buttonDelay);
 
     return () => clearTimeout(timer);
-  }, [modalData]);
-
-  useEffect(() => {
-    if (modalData?.werewolfModal && isVotingComplete) {
-      resetVoting();
-      handleModalClose();
-    }
-  }, [
-    isVotingComplete,
-    modalData?.werewolfModal,
-    resetVoting,
-    handleModalClose,
-  ]);
+  }, [buttonDelay, modalState]);
 
   if (!(isOpen && modalData)) {
     return null;
@@ -145,22 +116,20 @@ export function GlobalModal() {
   };
 
   const handleSelection = (item: string) => {
-    if (isSelected(item)) {
-      setSelection(selection.filter((i) => i !== item));
-
-      if (modalData.werewolfModal) {
-        sendVote(socket, item);
-      }
+    // Each tap is a werewolf's vote, replacing the previous one; a vote can
+    // move but not be taken back
+    if (modalData.werewolfModal) {
+      setSelection([item]);
+      socket.emit('werewolf:player-voted', item);
 
       return;
     }
 
-    if (modalData.werewolfModal) {
-      setSelection([item]);
-      sendVote(socket, item);
-    } else {
-      setSelection([...selection, item]);
-    }
+    setSelection(
+      isSelected(item)
+        ? selection.filter((i) => i !== item)
+        : [...selection, item]
+    );
   };
 
   const getVoteCount = (item: string) => {
@@ -241,13 +210,13 @@ export function GlobalModal() {
           <Button
             className="flex-1"
             label={modalData.declineLabel ?? 'Non'}
-            onPress={handleNoClick}
+            onPress={() => handleAnswer('no')}
             variant="secondary"
           />
           <Button
             className="flex-1"
             label={modalData.confirmLabel ?? 'Oui'}
-            onPress={handleYesClick}
+            onPress={() => handleAnswer('yes')}
           />
         </View>
       );
@@ -274,7 +243,8 @@ export function GlobalModal() {
   return (
     <Modal
       animationType="fade"
-      onRequestClose={closeModal}
+      // Android's back button: the game waits on this answer, so it stays
+      onRequestClose={() => undefined}
       statusBarTranslucent
       transparent
       visible={isOpen}

@@ -1,10 +1,16 @@
 import { createRealtimeClient, type RealtimeClient } from '@repo/realtime';
-import type { Player, PlayerListItem, Role } from '@repo/types';
+import type {
+  Player,
+  PlayerListItem,
+  Role,
+  WerewolvesVoteState,
+} from '@repo/types';
 import { isGamePlayer } from '@repo/types';
 import { create } from 'zustand';
+import { autoAnswer, type MockPrompt } from '@/store/auto-play';
 import { roomSocketUrl } from '@/utils/room-url';
 
-type MockPlayer = {
+export type MockPlayer = {
   id: string;
   name: string;
   socket: RealtimeClient;
@@ -28,14 +34,28 @@ type MockPlayer = {
   canVote: boolean;
   // Hunter state
   showHunterModal: boolean;
+  hunterTargets: PlayerListItem[];
+  // Seer state
+  canPickSeerTarget: boolean;
+  seerVision: { playerName: string; role: Role } | null;
+  // Werewolf state
+  werewolfVotes: WerewolvesVoteState;
+  werewolfVote: string | null;
+  villagersList: PlayerListItem[];
+  /** The prompt this player was last asked and has not answered. */
+  prompt: MockPrompt | null;
 };
 
 type MockPlayerState = {
   players: Map<string, MockPlayer>;
   activePlayerId: string | null;
+  /** Mock players answer their prompts by themselves. */
+  autoPlay: boolean;
 };
 
-type MockPlayerStore = MockPlayerState & {
+export type MockPlayerStore = MockPlayerState & {
+  setAutoPlay: (autoPlay: boolean) => void;
+  askPlayer: (id: string, prompt: MockPrompt['kind']) => void;
   addPlayer: (name: string) => void;
   removePlayer: (id: string) => void;
   setActivePlayer: (id: string) => void;
@@ -62,7 +82,36 @@ type MockPlayerStore = MockPlayerState & {
   // Hunter actions
   killPlayerAsHunter: (playerId: string, targetPlayerId: string) => void;
   closeHunterModal: (playerId: string) => void;
+  // Seer and werewolf actions
+  pickSeerTarget: (playerId: string, targetPlayerId: string) => void;
+  voteWerewolf: (playerId: string, targetPlayerId: string) => void;
 };
+
+/** Everything a game leaves on a mock player: gone when it restarts. */
+const createGameState = () => ({
+  player: null,
+  playersList: [],
+  isLover: false,
+  loverName: null,
+  canCloseLoverAlert: false,
+  isCupid: false,
+  canSelectLovers: false,
+  selectedLovers: [],
+  showHealModal: false,
+  showPoisonModal: false,
+  werewolfVictimId: null,
+  showDayVoteModal: false,
+  dayVoteTarget: null,
+  canVote: false,
+  showHunterModal: false,
+  hunterTargets: [],
+  canPickSeerTarget: false,
+  seerVision: null,
+  werewolfVotes: {},
+  werewolfVote: null,
+  villagersList: [],
+  prompt: null,
+});
 
 function createPlayerSocket(
   id: string,
@@ -77,6 +126,65 @@ function createPlayerSocket(
       isConnected: true,
       status: 'waiting',
     });
+    // Also after a dropped connection: the same name takes its seat back
+    socket.emit('player:join', name);
+    socket.emit('lobby:get-players-list');
+  });
+
+  socket.on('game:snapshot', (snapshot) => {
+    getState().updatePlayerData(id, {
+      player: snapshot.self,
+      status: isGamePlayer(snapshot.self) ? 'in-game' : 'waiting',
+    });
+
+    if (snapshot.pendingPrompt) {
+      console.log(`Player ${name} still owes`, snapshot.pendingPrompt);
+    }
+  });
+
+  // The next game needs a new join: offline until "Connect" is clicked, so
+  // real players can take the first seat (the host's) if they want it
+  socket.on('game:restarted', () => {
+    socket.disconnect();
+    getState().updatePlayerData(id, createGameState());
+  });
+
+  socket.on('lobby:player-died', (playerSid) => {
+    const isOther = (p: PlayerListItem) => p.socketId !== playerSid;
+    const player = getState().players.get(id);
+
+    getState().updatePlayerData(id, {
+      playersList: player?.playersList.filter(isOther) ?? [],
+      villagersList: player?.villagersList.filter(isOther) ?? [],
+    });
+  });
+
+  socket.on('lobby:villagers-list', (villagersList) => {
+    getState().updatePlayerData(id, { villagersList });
+  });
+
+  socket.on('seer:pick-required', () => {
+    getState().updatePlayerData(id, { canPickSeerTarget: true });
+    getState().askPlayer(id, 'SEER');
+  });
+
+  socket.on('seer:vision-result', (playerName, role) => {
+    getState().updatePlayerData(id, { seerVision: { playerName, role } });
+  });
+
+  socket.on('werewolf:pick-required', () => {
+    getState().updatePlayerData(id, { werewolfVotes: {}, werewolfVote: null });
+    getState().askPlayer(id, 'WEREWOLF');
+  });
+
+  // The pack must agree: another wolf's vote is a new question
+  socket.on('werewolf:current-votes', (werewolfVotes) => {
+    getState().updatePlayerData(id, { werewolfVotes });
+    getState().askPlayer(id, 'WEREWOLF');
+  });
+
+  socket.on('werewolf:voting-complete', () => {
+    getState().updatePlayerData(id, { prompt: null });
   });
 
   socket.on('disconnect', () => {
@@ -138,6 +246,7 @@ function createPlayerSocket(
       isLover: true,
       loverName,
     });
+    getState().askPlayer(id, 'LOVER');
   });
 
   socket.on('alert:lovers-can-close-alert', () => {
@@ -153,6 +262,7 @@ function createPlayerSocket(
       isCupid: true,
       canSelectLovers: true,
     });
+    getState().askPlayer(id, 'CUPID');
   });
 
   // Witch event listeners
@@ -172,6 +282,7 @@ function createPlayerSocket(
         werewolfVictimId: victimSid,
         showHealModal: true,
       });
+      getState().askPlayer(id, 'WITCH-HEAL');
     } else {
       console.log(
         `🧙‍♀️ [WITCH STORE] Skipping heal modal for dead player ${name}`
@@ -193,6 +304,7 @@ function createPlayerSocket(
       getState().updatePlayerData(id, {
         showPoisonModal: true,
       });
+      getState().askPlayer(id, 'WITCH-POISON');
     } else {
       console.log(
         `🧙‍♀️ [WITCH STORE] Skipping poison modal for dead player ${name}`
@@ -216,6 +328,7 @@ function createPlayerSocket(
         showDayVoteModal: true,
         canVote: true,
       });
+      getState().askPlayer(id, 'DAY-VOTE');
     } else {
       console.log(
         `☀️ [DAY VOTE] Skipping day vote modal for dead player ${name}`
@@ -244,7 +357,7 @@ function createPlayerSocket(
   });
 
   // Hunter event listeners
-  socket.on('hunter:pick-required', () => {
+  socket.on('hunter:pick-required', (hunterTargets) => {
     console.log(
       `🎯 [HUNTER] Player ${name} received hunter:pick-required event`
     );
@@ -257,7 +370,9 @@ function createPlayerSocket(
     ) {
       getState().updatePlayerData(id, {
         showHunterModal: true,
+        hunterTargets,
       });
+      getState().askPlayer(id, 'HUNTER');
     } else {
       console.log(
         '🎯 [HUNTER] Skipping hunter modal - player is not a hunter or not found'
@@ -271,6 +386,20 @@ function createPlayerSocket(
 export const useMockPlayerStore = create<MockPlayerStore>((set, get) => ({
   players: new Map(),
   activePlayerId: null,
+  autoPlay: false,
+
+  setAutoPlay: (autoPlay) => {
+    set({ autoPlay });
+
+    for (const player of get().players.values()) {
+      autoAnswer(player.id, get);
+    }
+  },
+
+  askPlayer: (id, kind) => {
+    get().updatePlayerData(id, { prompt: { kind } });
+    autoAnswer(id, get);
+  },
 
   addPlayer: (name: string) => {
     const id = `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
@@ -280,26 +409,9 @@ export const useMockPlayerStore = create<MockPlayerStore>((set, get) => ({
       id,
       name,
       socket,
-      player: null,
-      playersList: [],
       isConnected: false,
       status: 'disconnected',
-      isLover: false,
-      loverName: null,
-      canCloseLoverAlert: false,
-      isCupid: false,
-      canSelectLovers: false,
-      selectedLovers: [],
-      // Witch state
-      showHealModal: false,
-      showPoisonModal: false,
-      werewolfVictimId: null,
-      // Day vote state
-      showDayVoteModal: false,
-      dayVoteTarget: null,
-      canVote: false,
-      // Hunter state
-      showHunterModal: false,
+      ...createGameState(),
     };
 
     set((state) => ({
@@ -320,6 +432,11 @@ export const useMockPlayerStore = create<MockPlayerStore>((set, get) => ({
     const player = players.get(id);
 
     if (player) {
+      // Free the lobby seat now: a mere disconnect holds it for a while
+      if (player.isConnected) {
+        player.socket.emit('lobby:leave');
+      }
+
       player.socket.disconnect();
       const newPlayers = new Map(players);
       newPlayers.delete(id);
@@ -365,12 +482,6 @@ export const useMockPlayerStore = create<MockPlayerStore>((set, get) => ({
 
     if (player && !player.isConnected) {
       player.socket.connect();
-      player.socket.once('connect', () => {
-        player.socket.emit('player:join', player.name);
-        setTimeout(() => {
-          player.socket.emit('lobby:get-players-list');
-        }, 100);
-      });
     }
   },
 
@@ -704,5 +815,19 @@ export const useMockPlayerStore = create<MockPlayerStore>((set, get) => ({
     get().updatePlayerData(playerId, {
       showHunterModal: false,
     });
+  },
+
+  pickSeerTarget: (playerId: string, targetPlayerId: string) => {
+    get()
+      .players.get(playerId)
+      ?.socket.emit('seer:picked-player', targetPlayerId);
+    get().updatePlayerData(playerId, { canPickSeerTarget: false });
+  },
+
+  voteWerewolf: (playerId: string, targetPlayerId: string) => {
+    get().updatePlayerData(playerId, { werewolfVote: targetPlayerId });
+    get()
+      .players.get(playerId)
+      ?.socket.emit('werewolf:player-voted', targetPlayerId);
   },
 }));

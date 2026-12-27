@@ -4,14 +4,15 @@ import {
   roomExists as roomExistsAt,
 } from '@repo/realtime';
 import { roomUrl } from '@repo/types';
-
-if (!process.env.EXPO_PUBLIC_BACKEND_SERVER_URL) {
-  throw new Error('Missing EXPO_PUBLIC_BACKEND_SERVER_URL env variable');
-}
+import Constants from 'expo-constants';
+import { resolveBackendUrl } from '@/utils/backend-url';
 
 // The http(s) base URL of the game server: the room API lives there, and
 // each room's socket connects to the ws(s) endpoint derived from it
-const backendUrl = process.env.EXPO_PUBLIC_BACKEND_SERVER_URL;
+const backendUrl = resolveBackendUrl(
+  process.env.EXPO_PUBLIC_BACKEND_SERVER_URL,
+  __DEV__ ? Constants.expoConfig?.hostUri : undefined
+);
 
 // The Worker's optional shared token: compiled into the app, so it only
 // keeps random scanners out, it is not authentication

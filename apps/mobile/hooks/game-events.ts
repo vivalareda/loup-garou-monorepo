@@ -1,4 +1,5 @@
 import type { RealtimeClient } from '@repo/realtime';
+import { canAnswerWhenDead } from '@/hooks/prompt-rules';
 import { clearLocalGame } from '@/hooks/room';
 import { useGameStore } from '@/hooks/use-game-store';
 import { useModalStore } from '@/hooks/use-modal-store';
@@ -24,7 +25,10 @@ const ACTION_ERROR_MESSAGES = new Map([
     'Le chasseur ne peut pas tirer maintenant.',
   ],
   ['Invalid Cupid selection', 'Sélection de Cupidon invalide.'],
+  ['Invalid Hunter target', 'Cible du chasseur invalide.'],
   ['Invalid Seer target', 'Cible de la voyante invalide.'],
+  ['Invalid vote target', 'Vote invalide : choisissez un joueur en vie.'],
+  ['Invalid Witch target', 'Cible de la sorcière invalide.'],
   ['Invalid werewolf target', 'Cible des loups-garous invalide.'],
   ['Lover acknowledgement is not allowed now', 'Action impossible maintenant.'],
   ['Seer action is not allowed now', 'La voyante ne peut pas agir maintenant.'],
@@ -71,14 +75,14 @@ export function registerGameEventListeners(
 ) {
   const { setModalState } = useModalStore.getState();
 
-  socket.once('cupid:pick-required', () => {
+  socket.on('cupid:pick-required', () => {
     setModalState({
       type: 'CUPID',
       open: true,
     });
   });
 
-  socket.once('alert:player-is-lover', (partnerName) => {
+  socket.on('alert:player-is-lover', (partnerName) => {
     useGameStore.getState().setLoverPartnerName(partnerName);
     setModalState({
       type: 'LOVER',
@@ -102,6 +106,8 @@ export function registerGameEventListeners(
   });
 
   socket.on('werewolf:pick-required', () => {
+    // A new vote: last night's tallies mean nothing any more
+    useGameStore.getState().setWerewolfVotes({});
     setModalState({
       type: 'WEREWOLVES',
       open: true,
@@ -109,7 +115,15 @@ export function registerGameEventListeners(
   });
 
   socket.on('witch:can-heal', (victimSid: string) => {
-    useGameStore.getState().setWerewolvesVictim(victimSid);
+    const { getPlayerNameFromSid, setWerewolvesVictim } =
+      useGameStore.getState();
+
+    const self = usePlayerStore.getState().player;
+
+    // The werewolves may target the witch, whom the roster leaves out
+    setWerewolvesVictim(
+      self?.socketId === victimSid ? self.name : getPlayerNameFromSid(victimSid)
+    );
     setModalState({
       type: 'WITCH-HEAL',
       open: true,
@@ -123,8 +137,8 @@ export function registerGameEventListeners(
     });
   });
 
-  socket.on('hunter:pick-required', () => {
-    console.log('hunter alert received');
+  socket.on('hunter:pick-required', (targets) => {
+    useGameStore.getState().setHunterTargets(targets);
     setModalState({
       type: 'HUNTER',
       open: true,
@@ -132,16 +146,24 @@ export function registerGameEventListeners(
   });
 
   socket.on('day:voting-phase-start', () => {
-    setModalState({ type: 'DAY-VOTE', open: true });
+    // Announced to the whole room; the dead only watch
+    if (usePlayerStore.getState().isAlive) {
+      setModalState({ type: 'DAY-VOTE', open: true });
+    }
   });
 
   socket.on('alert:player-is-dead', () => {
     usePlayerStore.getState().playerIsDead();
+    const { modalState, closeModal } = useModalStore.getState();
 
-    // Defer the redirect while a modal is open so an in-progress action
-    // isn't ripped out from under the player; the (game) layout finishes
-    // the redirect when the modal closes.
-    if (useModalStore.getState().modalState.open) {
+    // The dead have nothing to answer any more (a vote open when their
+    // lover died, say), except a hunter his last shot
+    if (modalState.open && !canAnswerWhenDead(modalState.type)) {
+      closeModal();
+      router.replace('/death-screen');
+    } else if (modalState.open) {
+      // Defer the redirect so what they are reading isn't ripped out from
+      // under them; the (game) layout finishes it when the modal closes
       useGameStore.getState().setPendingRedirect(true);
     } else {
       router.replace('/death-screen');
@@ -149,7 +171,6 @@ export function registerGameEventListeners(
   });
 
   socket.on('alert:player-won', (result) => {
-    console.log('Player won the game!');
     useGameStore.getState().setGameResult(result);
     // The game is over: any still-open prompt (e.g. a hunter pick that
     // timed out) can no longer be answered, and a death redirect deferred
@@ -160,7 +181,6 @@ export function registerGameEventListeners(
   });
 
   socket.on('alert:player-lost', (result) => {
-    console.log('Player lost the game!');
     useGameStore.getState().setGameResult(result);
     useGameStore.getState().setPendingRedirect(false);
     useModalStore.getState().closeModal();

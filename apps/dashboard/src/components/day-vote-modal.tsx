@@ -14,18 +14,8 @@ export const DayVoteModal = ({ playerId }: DayVoteModalProps) => {
     return null;
   }
 
-  // Get all alive players except current player for voting
-  const alivePlayers = Array.from(players.values()).filter(
-    (p) => p.player?.type === 'game' && p.player.isAlive && p.id !== playerId
-  );
-
-  const handleVoteSubmit = (targetPlayer: {
-    id: string;
-    name: string;
-    socketId: string;
-  }) => {
-    voteDayPlayer(playerId, targetPlayer.socketId);
-  };
+  // The room's living players, real phones included
+  const alivePlayers = player.playersList.filter((p) => p.name !== player.name);
 
   return (
     <Modal isOpen onClose={() => closeDayVoteModal(playerId)}>
@@ -40,14 +30,8 @@ export const DayVoteModal = ({ playerId }: DayVoteModalProps) => {
             alivePlayers.map((p) => (
               <Button
                 className="w-full justify-start"
-                key={p.id}
-                onClick={() =>
-                  handleVoteSubmit({
-                    id: p.id,
-                    name: p.name,
-                    socketId: p.player?.socketId || '',
-                  })
-                }
+                key={p.socketId}
+                onClick={() => voteDayPlayer(playerId, p.socketId)}
                 variant="outline"
               >
                 Vote {p.name}

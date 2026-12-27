@@ -1,0 +1,17 @@
+import { describe, expect, it } from 'vitest';
+import { isPromptAllowed } from '@/hooks/prompt-rules';
+
+describe('isPromptAllowed', () => {
+  it('shows a role prompt to that role only', () => {
+    expect(isPromptAllowed('SEER', 'SEER', true)).toBe(true);
+    expect(isPromptAllowed('SEER', 'VILLAGER', true)).toBe(false);
+    expect(isPromptAllowed('WEREWOLVES', 'WITCH', true)).toBe(false);
+  });
+
+  it('shows the dead only the hunter his last shot', () => {
+    expect(isPromptAllowed('HUNTER', 'HUNTER', false)).toBe(true);
+    expect(isPromptAllowed('HUNTER', 'VILLAGER', false)).toBe(false);
+    expect(isPromptAllowed('DAY-VOTE', 'HUNTER', false)).toBe(false);
+    expect(isPromptAllowed('WITCH-POISON', 'WITCH', false)).toBe(false);
+  });
+});

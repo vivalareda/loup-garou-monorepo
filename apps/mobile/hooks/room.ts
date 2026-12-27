@@ -56,6 +56,18 @@ export function createRooms(
   let entry = 0;
 
   /**
+   * Drops the connection, giving up any lobby seat first: the server holds
+   * the seat of a connection that merely dropped, as a phone may lock.
+   */
+  function giveUpSeat() {
+    if (socket.connected) {
+      socket.emit('lobby:leave');
+    }
+
+    socket.disconnect();
+  }
+
+  /**
    * Moves the app into room `code` over a new connection, even when it is
    * the room it is already in: each entry is a new client to the server.
    * A `fresh` entry (create or join from the room screen) drops the
@@ -76,7 +88,13 @@ export function createRooms(
     savedRoom.save(code).catch((error) => {
       console.error('Failed to save the room code', error);
     });
-    socket.disconnect();
+
+    if (session === 'fresh') {
+      giveUpSeat();
+    } else {
+      socket.disconnect();
+    }
+
     server.connect(code);
   }
 
@@ -112,7 +130,7 @@ export function createRooms(
   /** Leaves the current room for good: disconnected, game and session forgotten. */
   function leave() {
     entry += 1;
-    socket.disconnect();
+    giveUpSeat();
     clearLocalGame();
     useConnectionStore.getState().setRoomCode(null);
     sessions.clear().catch((error) => {

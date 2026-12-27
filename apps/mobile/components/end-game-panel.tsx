@@ -1,11 +1,19 @@
-import type { GameEndResult } from '@repo/types';
+import type { GameEndResult, WinningFaction } from '@repo/types';
 import { clsx } from 'clsx';
+import { useRouter } from 'expo-router';
 import { ScrollView, Text, View } from 'react-native';
 import { Avatar, Backdrop, Button, Eyebrow } from '@/components/ui';
 import { useGameStore } from '@/hooks/use-game-store';
 import { usePlayerStore } from '@/hooks/use-player-store';
 import { ROLES } from '@/lib/game-labels';
+import { rooms } from '@/utils/rooms';
 import { socket } from '@/utils/sockets';
+
+const WINNERS: Record<WinningFaction, string> = {
+  werewolves: 'Les loups-garous ont dévoré le village',
+  villagers: 'Le village a vaincu les loups-garous',
+  lovers: "Les amoureux ont survécu à tous : l'amour l'emporte",
+};
 
 /** Every player's role and fate, revealed once the game is over. */
 function RoleReveal({ result }: { result: GameEndResult }) {
@@ -45,10 +53,12 @@ export function EndGameScreen({ won }: { won: boolean }) {
   const { player } = usePlayerStore();
   const { gameResult } = useGameStore();
 
-  const winners =
-    gameResult?.winningFaction === 'werewolves'
-      ? 'Les loups-garous ont dévoré le village'
-      : 'Le village a vaincu les loups-garous';
+  const router = useRouter();
+
+  const leaveRoom = () => {
+    rooms.leave();
+    router.replace('/');
+  };
 
   return (
     <Backdrop variant={won ? 'victory' : 'defeat'}>
@@ -65,7 +75,7 @@ export function EndGameScreen({ won }: { won: boolean }) {
           </Text>
           {gameResult && (
             <Text className="mt-2 text-center text-base text-ink-200">
-              {winners}
+              {WINNERS[gameResult.winningFaction]}
             </Text>
           )}
           {player && (
@@ -79,6 +89,13 @@ export function EndGameScreen({ won }: { won: boolean }) {
           className="self-stretch"
           label="Rejouer"
           onPress={() => socket.emit('game:restart')}
+        />
+        <Button
+          className="self-stretch"
+          label="Quitter la partie"
+          onPress={leaveRoom}
+          size="sm"
+          variant="ghost"
         />
       </ScrollView>
     </Backdrop>

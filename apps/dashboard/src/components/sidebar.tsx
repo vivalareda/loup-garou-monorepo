@@ -86,6 +86,8 @@ export function Sidebar({ onAddPlayer, onBatchAddPlayers }: SidebarProps) {
     removePlayer,
     connectPlayer,
     disconnectPlayer,
+    autoPlay,
+    setAutoPlay,
   } = useMockPlayerStore();
 
   const narrator = useNarratorStore();
@@ -93,12 +95,12 @@ export function Sidebar({ onAddPlayer, onBatchAddPlayers }: SidebarProps) {
   const playersArray = Array.from(players.values());
 
   const handleSimulateWerewolfVote = () => {
-    const alivePlayers = playersArray.filter((p) => p.isConnected);
+    // Any villager will do; every mock player knows who is left
+    const target = playersArray.find((p) => p.isConnected)?.villagersList[0];
 
-    if (alivePlayers.length > 0) {
-      const target = alivePlayers[0].name; // Just pick first player
-      console.log(`🐺 Simulating werewolf vote for ${target}`);
-      socket.emit('admin:simulate-werewolf-vote', target);
+    if (target) {
+      console.log(`🐺 Simulating werewolf vote for ${target.name}`);
+      socket.emit('admin:simulate-werewolf-vote', target.socketId);
     }
   };
 
@@ -115,6 +117,14 @@ export function Sidebar({ onAddPlayer, onBatchAddPlayers }: SidebarProps) {
           <Button className="w-full" onClick={onBatchAddPlayers} size="sm">
             Batch Add Players
           </Button>
+          <label className="flex items-center gap-2 text-sm text-gray-700">
+            <input
+              checked={autoPlay}
+              onChange={(event) => setAutoPlay(event.target.checked)}
+              type="checkbox"
+            />
+            🤖 Mock players play by themselves
+          </label>
         </div>
       </div>
 

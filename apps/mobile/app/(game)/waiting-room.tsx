@@ -7,6 +7,7 @@ import { formatRoomCode } from '@/hooks/room';
 import { useConnectionStore } from '@/hooks/use-connection-store';
 import { useGameStore } from '@/hooks/use-game-store';
 import { usePlayerStore } from '@/hooks/use-player-store';
+import { rooms } from '@/utils/rooms';
 import { socket } from '@/utils/sockets';
 
 /** Asks the server to start the game at `count` players (host only). */
@@ -78,10 +79,12 @@ function Seat({
   name,
   isSelf,
   isHost,
+  isDisconnected,
 }: {
   name: string | null;
   isSelf?: boolean;
   isHost?: boolean;
+  isDisconnected?: boolean;
 }) {
   if (name === null) {
     return (
@@ -98,6 +101,9 @@ function Seat({
       <Text className="flex-1 text-base font-semibold text-moon-100">
         {name}
       </Text>
+      {isDisconnected && (
+        <Text className="text-xs text-dawn-300">Reconnexion…</Text>
+      )}
       {isHost && <Text className="text-xs text-moon-500">👑 Hôte</Text>}
       {isSelf && (
         <View className="rounded-full bg-moon/15 px-2 py-0.5">
@@ -123,7 +129,7 @@ export default function WaitingRoom() {
 
   useEffect(() => {
     if (roleAssigned) {
-      router.push('/(game)/game-interface');
+      router.replace('/(game)/game-interface');
     }
   }, [router, roleAssigned]);
 
@@ -147,6 +153,11 @@ export default function WaitingRoom() {
         message: `Rejoins ma partie de Loup-Garou avec le code ${displayCode}`,
       }).catch((error) => console.error('Failed to share the code', error));
     }
+  };
+
+  const leaveRoom = () => {
+    rooms.leave();
+    router.replace('/');
   };
 
   return (
@@ -202,6 +213,7 @@ export default function WaitingRoom() {
           />
           {playersList.map((other) => (
             <Seat
+              isDisconnected={other.isDisconnected}
               isHost={hostSocketId === other.socketId}
               key={other.socketId}
               name={other.name}
@@ -215,6 +227,13 @@ export default function WaitingRoom() {
         <Text className="text-center text-sm text-ink-400">
           La partie commence d'elle-même quand tout le monde est là.
         </Text>
+
+        <Button
+          label="Quitter la partie"
+          onPress={leaveRoom}
+          size="sm"
+          variant="ghost"
+        />
       </ScrollView>
     </Backdrop>
   );

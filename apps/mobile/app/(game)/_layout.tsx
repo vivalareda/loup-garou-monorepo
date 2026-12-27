@@ -1,7 +1,8 @@
 import { useKeepAwake } from 'expo-keep-awake';
 import { Stack, useRouter } from 'expo-router';
 import { useEffect } from 'react';
-import { View } from 'react-native';
+import { BackHandler, View } from 'react-native';
+import { PromptPresenter } from '@/components/prompt-presenter';
 import { Banner } from '@/components/ui';
 import { useConnectionStore } from '@/hooks/use-connection-store';
 import { useGameEvents } from '@/hooks/use-game-events';
@@ -42,6 +43,17 @@ export default function GameLayout() {
     return () => cleanupSocketListeners(socket);
   }, [initializeSocketListeners, cleanupSocketListeners]);
 
+  // Android's back button would slide a player out of the running game, to
+  // a join form that refuses them; the waiting room has its own way out
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener(
+      'hardwareBackPress',
+      () => true
+    );
+
+    return () => subscription.remove();
+  }, []);
+
   // A death that arrived while a modal was open redirects once it closes
   useEffect(() => {
     if (!modalState.open && pendingRedirect) {
@@ -52,7 +64,8 @@ export default function GameLayout() {
 
   return (
     <View className="flex-1">
-      <Stack screenOptions={{ headerShown: false }}>
+      <PromptPresenter />
+      <Stack screenOptions={{ headerShown: false, gestureEnabled: false }}>
         <Stack.Screen name="waiting-room" />
         <Stack.Screen name="death-screen" />
         <Stack.Screen name="winner-screen" />

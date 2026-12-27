@@ -66,7 +66,8 @@ export default function RootLayout() {
         >
           <Stack.Screen name="index" />
           <Stack.Screen name="join" />
-          <Stack.Screen name="(game)" />
+          {/* No swiping back out of a running game */}
+          <Stack.Screen name="(game)" options={{ gestureEnabled: false }} />
           <Stack.Screen name="modal-test" />
         </Stack>
         <GlobalModal />

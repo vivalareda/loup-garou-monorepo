@@ -13,7 +13,7 @@ import { useConnectionStore } from '@/hooks/use-connection-store';
 import { registerJoinListeners, submitJoin } from '@/hooks/use-join-game';
 import { usePlayerStore } from '@/hooks/use-player-store';
 import { rooms } from '@/utils/rooms';
-import { sessionTokens } from '@/utils/session';
+import { lastPlayerName, sessionTokens } from '@/utils/session';
 import { socket } from '@/utils/sockets';
 
 /**
@@ -47,7 +47,10 @@ export default function JoinRoom() {
           console.log('server response', playerData);
           setIsJoining(false);
           setPlayer(playerData);
-          router.push('/waiting-room');
+          router.replace('/waiting-room');
+          lastPlayerName.save(playerData.name).catch((error) => {
+            console.error('Failed to save the player name', error);
+          });
 
           if (playerData.sessionToken) {
             sessionTokens.save(playerData.sessionToken).catch((error) => {
@@ -62,6 +65,16 @@ export default function JoinRoom() {
       }),
     [router, setPlayer]
   );
+
+  // Offer the name of the last game, unless one is being typed already
+  useEffect(() => {
+    lastPlayerName
+      .get()
+      .then((lastName) => setName((typed) => typed || (lastName ?? '')))
+      .catch((error) => {
+        console.error('Failed to read the last player name', error);
+      });
+  }, []);
 
   // A join in flight when the connection drops gets no answer: let the
   // player tap again once reconnected

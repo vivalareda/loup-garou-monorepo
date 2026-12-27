@@ -19,14 +19,14 @@ function buzz() {
 
 /**
  * Vibrates the phone on the reminder schedule (prompt-reminders.ts) while
- * a prompt waits on this player. The store hands out a new modalData on
- * every open, so each prompt restarts the schedule from the beginning.
+ * a prompt waits on this player. The store hands out a new modalState for
+ * every prompt, so each one restarts the schedule from the beginning.
  */
 export function usePromptReminders() {
-  const modalData = useModalStore((state) => state.modalData);
+  const modalState = useModalStore((state) => state.modalState);
 
   useEffect(
-    () => (modalData ? remindUntilAnswered(buzz) : undefined),
-    [modalData]
+    () => (modalState.open ? remindUntilAnswered(buzz) : undefined),
+    [modalState]
   );
 }

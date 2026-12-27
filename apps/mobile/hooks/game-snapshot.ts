@@ -26,16 +26,18 @@ function applyPendingPrompt(prompt: PendingPrompt) {
       setModalState({ type: 'CUPID', open: true });
       break;
     case 'LOVERS':
+      useGameStore.getState().setLoverPartnerName(prompt.partnerName);
       setModalState({ type: 'LOVER', open: true });
       break;
     case 'SEER':
       setModalState({ type: 'SEER', open: true });
       break;
     case 'WEREWOLF':
+      useGameStore.getState().setVillagersList(prompt.targets);
       setModalState({ type: 'WEREWOLVES', open: true });
       break;
     case 'WITCH-HEAL':
-      useGameStore.getState().setWerewolvesVictim(prompt.victimSid);
+      useGameStore.getState().setWerewolvesVictim(prompt.victimName);
       setModalState({ type: 'WITCH-HEAL', open: true });
       break;
     case 'WITCH-POISON':
@@ -45,6 +47,7 @@ function applyPendingPrompt(prompt: PendingPrompt) {
       setModalState({ type: 'DAY-VOTE', open: true });
       break;
     case 'HUNTER':
+      useGameStore.getState().setHunterTargets(prompt.targets);
       setModalState({ type: 'HUNTER', open: true });
       break;
     default:
@@ -102,17 +105,26 @@ export function applyGameSnapshot(
       : null
   );
 
+  gameStore.setNews(snapshot.news ?? null);
+  gameStore.setLoverPartnerName(snapshot.loverName ?? null);
+  // A redirect deferred before the disconnect: this snapshot routes instead
+  gameStore.setPendingRedirect(false);
+
   if (snapshot.gameResult) {
     gameStore.setGameResult(snapshot.gameResult);
   }
 
   // A modal left open from before the disconnect may belong to a phase that
-  // completed while we were gone — the snapshot's prompt is the truth
-  useModalStore.getState().closeModal();
+  // completed while we were gone — the snapshot's prompt is the truth. The
+  // Seer's vision is only shown once, though: it stays until they close it
+  const { modalState, closeModal } = useModalStore.getState();
+
+  if (!(modalState.open && modalState.type === 'SEER-RESULT')) {
+    closeModal();
+  }
 
   if (snapshot.pendingPrompt) {
     applyPendingPrompt(snapshot.pendingPrompt);
-    gameStore.setWaitingForPlayers(false);
   }
 
   if (snapshot.phase === 'FINISHED' && snapshot.gameResult) {

@@ -14,9 +14,7 @@ describe('useGameStore socket listeners', () => {
     usePlayerStore.getState().reset();
     useGameStore.setState({
       currentPhase: 'LOBBY',
-      nightDeaths: [],
-      dayVoteTie: [],
-      isWaitingForPlayers: true,
+      news: null,
     });
   });
 
@@ -60,7 +58,7 @@ describe('useGameStore socket listeners', () => {
     expect(useGameStore.getState().countdown).toBeNull();
   });
 
-  it('stores phase, night deaths, and day vote ties from server events', () => {
+  it('keeps the news of the day until the next dawn', () => {
     const deaths: DeathInfo[] = [
       {
         playerId: 'player-1',
@@ -73,15 +71,25 @@ describe('useGameStore socket listeners', () => {
     useGameStore.getState().initializeSocketListeners(server.socket);
     server.send('game:phase-changed', 'DAY');
     server.send('night:deaths-announced', deaths);
-    server.send('day:vote-tie', ['Alice', 'Bob']);
+    server.send('day:vote-tie', ['Carl', 'Bob']);
+    server.send('day:deaths-announced', deaths);
+    server.send('game:phase-changed', 'WEREWOLF');
 
-    expect(useGameStore.getState().currentPhase).toBe('DAY');
-    expect(useGameStore.getState().isWaitingForPlayers).toBe(false);
     // The timestamp crosses the wire as JSON: it arrives as an ISO string
-    expect(useGameStore.getState().nightDeaths).toEqual(
-      JSON.parse(JSON.stringify(deaths))
-    );
-    expect(useGameStore.getState().dayVoteTie).toEqual(['Alice', 'Bob']);
+    const received = JSON.parse(JSON.stringify(deaths));
+    expect(useGameStore.getState().currentPhase).toBe('WEREWOLF');
+    expect(useGameStore.getState().news).toEqual({
+      nightDeaths: received,
+      dayDeaths: received,
+      dayVoteTie: ['Carl', 'Bob'],
+    });
+
+    server.send('night:deaths-announced', []);
+    expect(useGameStore.getState().news).toEqual({
+      nightDeaths: [],
+      dayDeaths: [],
+      dayVoteTie: [],
+    });
   });
 
   it('returns a placeholder instead of throwing for an unknown socketId', () => {
@@ -104,6 +112,26 @@ describe('useGameStore socket listeners', () => {
     server.send('game:phase-timed-out', 'HUNTER');
 
     expect(useModalStore.getState().modalState.open).toBe(false);
+  });
+
+  it("closes a werewolf's modal once the pack agreed", () => {
+    useGameStore.getState().initializeSocketListeners(server.socket);
+    useModalStore.getState().setModalState({ type: 'WEREWOLVES', open: true });
+
+    server.send('werewolf:voting-complete');
+
+    expect(useModalStore.getState().modalState.open).toBe(false);
+  });
+
+  it('lists a player once, however often the server names them', () => {
+    useGameStore.setState({ playersList: [] });
+    useGameStore.getState().initializeSocketListeners(server.socket);
+    const bob = { name: 'Bob', socketId: 'bob-sid' };
+
+    server.send('lobby:players-list', [bob], 4, 'bob-sid');
+    server.send('lobby:update-players-list', bob);
+
+    expect(useGameStore.getState().playersList).toEqual([bob]);
   });
 
   it('keeps an unrelated modal open when another phase times out', () => {

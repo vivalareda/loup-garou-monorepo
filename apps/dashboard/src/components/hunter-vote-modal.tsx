@@ -16,18 +16,7 @@ export const HunterVoteModal = ({ playerId }: HunterVoteModalProps) => {
     return null;
   }
 
-  // Get all alive players except current player (hunter) for revenge kill
-  const alivePlayers = Array.from(players.values()).filter(
-    (p) => p.player?.type === 'game' && p.player.isAlive && p.id !== playerId
-  );
-
-  const handleKillSubmit = (targetPlayer: {
-    id: string;
-    name: string;
-    socketId: string;
-  }) => {
-    killPlayerAsHunter(playerId, targetPlayer.socketId);
-  };
+  const { hunterTargets } = player;
 
   return (
     <Modal isOpen onClose={() => closeHunterModal(playerId)}>
@@ -47,20 +36,14 @@ export const HunterVoteModal = ({ playerId }: HunterVoteModalProps) => {
         </p>
 
         <div className="space-y-2 max-h-80 overflow-y-auto">
-          {alivePlayers.length === 0 ? (
+          {hunterTargets.length === 0 ? (
             <p className="text-gray-500">No other players to target</p>
           ) : (
-            alivePlayers.map((p) => (
+            hunterTargets.map((p) => (
               <Button
                 className="w-full justify-start bg-orange-600 hover:bg-orange-700"
-                key={p.id}
-                onClick={() =>
-                  handleKillSubmit({
-                    id: p.id,
-                    name: p.name,
-                    socketId: p.player?.socketId || '',
-                  })
-                }
+                key={p.socketId}
+                onClick={() => killPlayerAsHunter(playerId, p.socketId)}
                 variant="outline"
               >
                 🎯 Shoot {p.name}

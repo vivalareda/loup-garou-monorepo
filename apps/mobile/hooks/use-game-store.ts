@@ -1,10 +1,11 @@
 import type {
   CountdownPhase,
-  DeathInfo,
   GameEndResult,
   GamePhase,
+  LobbyPlayer,
   PlayerListItem,
   Role,
+  VillageNews,
   WerewolvesVoteState,
 } from '@repo/types';
 import type { RealtimeClient } from '@repo/realtime';
@@ -31,25 +32,26 @@ const PHASE_PROMPT_MODALS: Partial<Record<GamePhase, string[]>> = {
 /** The game's data, everything `resetGame` restores. */
 type GameData = {
   // Existing state
-  playersList: PlayerListItem[];
+  playersList: LobbyPlayer[];
   villagersList: PlayerListItem[];
   roleAssigned: Role | null;
 
   // Werewolf voting state
   werewolfVotes: WerewolvesVoteState;
-  playerVote: string;
-  isVotingComplete: boolean;
-  votingResult: string | null;
   currentPhase: GamePhase;
-  nightDeaths: DeathInfo[];
-  dayVoteTie: string[];
-  isWaitingForPlayers: boolean;
+  /** What the village was last told: null until the first dawn. */
+  news: VillageNews | null;
   /** Players the lobby needs before the game auto-starts (from the server). */
   requiredPlayerCount: number | null;
   /** The lobby's host, who sets that count (from the server). */
   hostSocketId: string | null;
-  /** The werewolves' victim the witch may heal (SID from witch:can-heal). */
+  /**
+   * The name of the victim the witch may heal. A name, not a socket ID: the
+   * victim's ID changes if their phone reconnects while she decides.
+   */
   werewolvesVictim: string | null;
+  /** Who the hunter may take along (from the server). */
+  hunterTargets: PlayerListItem[];
   /** The Seer's latest vision (from seer:vision-result). */
   seerVision: { playerName: string; role: Role } | null;
   /** The running deadline, as a local-clock end timestamp. */
@@ -69,20 +71,16 @@ type GameData = {
 type GameState = GameData & {
   // Existing actions
   setRoleAssigned: (role: Role) => void;
-  setPlayersList: (players: PlayerListItem[]) => void;
+  setPlayersList: (players: LobbyPlayer[]) => void;
   addPlayer: (player: PlayerListItem) => void;
   setVillagersList: (villagers: PlayerListItem[]) => void;
 
   // Werewolf voting actions
   setWerewolfVotes: (votes: WerewolvesVoteState) => void;
-  setPlayerVote: (vote: string) => void;
-  setVotingComplete: (complete: boolean) => void;
-  setVotingResult: (result: string | null) => void;
   setCurrentPhase: (phase: GamePhase) => void;
-  setNightDeaths: (deaths: DeathInfo[]) => void;
-  setDayVoteTie: (names: string[]) => void;
-  setWaitingForPlayers: (waiting: boolean) => void;
-  setWerewolvesVictim: (victimSid: string | null) => void;
+  setNews: (news: VillageNews | null) => void;
+  setWerewolvesVictim: (victimName: string | null) => void;
+  setHunterTargets: (targets: PlayerListItem[]) => void;
   setSeerVision: (vision: { playerName: string; role: Role } | null) => void;
   setCountdown: (
     countdown: { phase: CountdownPhase; endsAt: number } | null
@@ -92,9 +90,6 @@ type GameState = GameData & {
   setGameResult: (result: GameEndResult | null) => void;
   setActionError: (message: string | null) => void;
   setLoverPartnerName: (name: string | null) => void;
-  updateVote: (socket: RealtimeClient, targetPlayer: string) => void;
-  sendVote: (socket: RealtimeClient, targetPlayerSid: string) => void;
-  resetVoting: () => void;
   /** Full reset back to the lobby (server emitted game:restarted). */
   resetGame: () => void;
 
@@ -106,22 +101,20 @@ type GameState = GameData & {
   cleanupSocketListeners: (socket: RealtimeClient) => void;
 };
 
+const NO_NEWS: VillageNews = { nightDeaths: [], dayDeaths: [], dayVoteTie: [] };
+
 /** Fresh copies every call so a reset never shares array references. */
 const createInitialGameState = (): GameData => ({
   playersList: [],
   villagersList: [],
   roleAssigned: null,
   werewolfVotes: {},
-  playerVote: '',
-  isVotingComplete: false,
-  votingResult: null,
   currentPhase: 'LOBBY',
-  nightDeaths: [],
-  dayVoteTie: [],
-  isWaitingForPlayers: false,
+  news: null,
   requiredPlayerCount: null,
   hostSocketId: null,
   werewolvesVictim: null,
+  hunterTargets: [],
   seerVision: null,
   countdown: null,
   phaseTimedOut: null,
@@ -139,7 +132,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     set(() => ({
       roleAssigned: role,
     })),
-  setPlayersList: (players: PlayerListItem[]) =>
+  setPlayersList: (players: LobbyPlayer[]) =>
     set(() => ({
       playersList: players,
     })),
@@ -154,14 +147,10 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   // Werewolf voting actions
   setWerewolfVotes: (votes) => set({ werewolfVotes: votes }),
-  setPlayerVote: (vote) => set({ playerVote: vote }),
-  setVotingComplete: (complete) => set({ isVotingComplete: complete }),
-  setVotingResult: (result) => set({ votingResult: result }),
   setCurrentPhase: (phase) => set({ currentPhase: phase }),
-  setNightDeaths: (deaths) => set({ nightDeaths: deaths }),
-  setDayVoteTie: (names) => set({ dayVoteTie: names }),
-  setWaitingForPlayers: (waiting) => set({ isWaitingForPlayers: waiting }),
-  setWerewolvesVictim: (victimSid) => set({ werewolvesVictim: victimSid }),
+  setNews: (news) => set({ news }),
+  setWerewolvesVictim: (victimName) => set({ werewolvesVictim: victimName }),
+  setHunterTargets: (targets) => set({ hunterTargets: targets }),
   setSeerVision: (vision) => set({ seerVision: vision }),
   setCountdown: (countdown) => set({ countdown }),
   setPhaseTimedOut: (phase) => set({ phaseTimedOut: phase }),
@@ -169,38 +158,6 @@ export const useGameStore = create<GameState>((set, get) => ({
   setGameResult: (result) => set({ gameResult: result }),
   setActionError: (message) => set({ actionError: message }),
   setLoverPartnerName: (name) => set({ loverPartnerName: name }),
-
-  updateVote: (socket, targetPlayer) => {
-    const { playerVote } = get();
-    const oldVote = playerVote;
-
-    set({ playerVote: targetPlayer, isWaitingForPlayers: true });
-    console.log('updating vote', targetPlayer, oldVote);
-    socket.emit('werewolf:player-update-vote', targetPlayer, oldVote);
-  },
-
-  sendVote: (socket, targetPlayerSid) => {
-    const { playerVote, updateVote } = get();
-
-    if (playerVote) {
-      updateVote(socket, targetPlayerSid);
-
-      return;
-    }
-
-    set({ playerVote: targetPlayerSid, isWaitingForPlayers: true });
-    socket.emit('werewolf:player-voted', targetPlayerSid);
-  },
-
-  resetVoting: () => {
-    set({
-      isVotingComplete: false,
-      votingResult: null,
-      playerVote: '',
-      werewolfVotes: {},
-      dayVoteTie: [],
-    });
-  },
 
   resetGame: () => set(createInitialGameState()),
 
@@ -223,7 +180,13 @@ export const useGameStore = create<GameState>((set, get) => ({
     );
 
     socket.on('lobby:update-players-list', (newPlayer) => {
-      set((state) => ({ playersList: [...state.playersList, newPlayer] }));
+      // The full list may have carried them already
+      set((state) => ({
+        playersList: [
+          ...state.playersList.filter((p) => p.socketId !== newPlayer.socketId),
+          newPlayer,
+        ],
+      }));
     });
 
     socket.on('lobby:player-died', (playerSid) => {
@@ -247,19 +210,21 @@ export const useGameStore = create<GameState>((set, get) => ({
 
     // Werewolf voting listeners
     socket.on('werewolf:current-votes', (currentVotes) => {
-      console.log('Received current votes:', currentVotes);
       set({ werewolfVotes: currentVotes });
     });
 
     socket.on('werewolf:voting-complete', () => {
-      set({ isVotingComplete: true });
+      set({ werewolfVotes: {} });
+      const { modalState, closeModal } = useModalStore.getState();
+
+      if (modalState.open && modalState.type === 'WEREWOLVES') {
+        closeModal();
+      }
     });
 
     socket.on('game:phase-changed', (phase) => {
       set({
         currentPhase: phase,
-        dayVoteTie: [],
-        isWaitingForPlayers: false,
         countdown: null,
       });
     });
@@ -282,12 +247,22 @@ export const useGameStore = create<GameState>((set, get) => ({
       }
     });
 
+    // A new dawn starts the news over; the rest of the day adds to it. It
+    // stays readable through the next night
     socket.on('night:deaths-announced', (deaths) => {
-      set({ nightDeaths: deaths });
+      set({ news: { nightDeaths: deaths, dayDeaths: [], dayVoteTie: [] } });
+    });
+
+    socket.on('day:deaths-announced', (deaths) => {
+      set((state) => ({
+        news: { ...(state.news ?? NO_NEWS), dayDeaths: deaths },
+      }));
     });
 
     socket.on('day:vote-tie', (tiedPlayerNames) => {
-      set({ dayVoteTie: tiedPlayerNames });
+      set((state) => ({
+        news: { ...(state.news ?? NO_NEWS), dayVoteTie: tiedPlayerNames },
+      }));
     });
   },
 
@@ -303,6 +278,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     socket.off('game:countdown');
     socket.off('game:phase-timed-out');
     socket.off('night:deaths-announced');
+    socket.off('day:deaths-announced');
     socket.off('day:vote-tie');
   },
 

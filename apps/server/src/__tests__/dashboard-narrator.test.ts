@@ -38,19 +38,19 @@ describe('DashboardNarrator', () => {
     decodeClipId(io.eventsOf('narrator:play').at(-1)?.args[0]);
 
   it('skips clips when no narrator is registered', async () => {
-    await narrator.play('Intro');
+    await narrator.play('night/village-falls-asleep');
     expect(io.emitted('narrator:play')).toBe(false);
   });
 
   it('sends the clip only to the narrator and waits for done', async () => {
     narrator.attach('dash');
-    const playing = narrator.play('Werewolves/Werewolves-1');
+    const playing = narrator.play('werewolves/wake-up');
 
     expect(io.eventsOf('narrator:play')).toEqual([
       {
         scope: 'dash',
         event: 'narrator:play',
-        args: [expect.any(String), 'Werewolves/Werewolves-1'],
+        args: [expect.any(String), 'werewolves/wake-up'],
       },
     ]);
     expect(await hasSettled(playing)).toBe(false);
@@ -61,7 +61,7 @@ describe('DashboardNarrator', () => {
 
   it('ignores a done for an unknown clip', async () => {
     narrator.attach('dash');
-    const playing = narrator.play('Intro');
+    const playing = narrator.play('night/village-falls-asleep');
 
     narrator.complete('dash', `${lastClipId()}-unknown`);
     expect(await hasSettled(playing)).toBe(false);
@@ -72,14 +72,14 @@ describe('DashboardNarrator', () => {
 
   it('moves on when the narrator never answers', async () => {
     narrator.attach('dash');
-    const playing = narrator.play('Intro');
+    const playing = narrator.play('night/village-falls-asleep');
     await vi.advanceTimersByTimeAsync(1000);
     await expect(playing).resolves.toBeUndefined();
   });
 
   it('releases clips in flight when the narrator disconnects', async () => {
     narrator.attach('dash');
-    const playing = narrator.play('Intro');
+    const playing = narrator.play('night/village-falls-asleep');
 
     narrator.detach('someone-else');
     expect(await hasSettled(playing)).toBe(false);
@@ -87,13 +87,13 @@ describe('DashboardNarrator', () => {
     narrator.detach('dash');
     expect(await hasSettled(playing)).toBe(true);
 
-    await narrator.play('Witch/Witch-end');
+    await narrator.play('witch/falls-asleep');
     expect(io.eventsOf('narrator:play')).toHaveLength(1);
   });
 
   it('ignores a done from a socket the clip was not sent to', async () => {
     narrator.attach('dash');
-    const playing = narrator.play('Intro');
+    const playing = narrator.play('night/village-falls-asleep');
 
     narrator.complete('player', lastClipId());
     expect(await hasSettled(playing)).toBe(false);
@@ -104,7 +104,7 @@ describe('DashboardNarrator', () => {
 
   it("releases a replaced narrator's clips when it leaves", async () => {
     narrator.attach('old-tab');
-    const playing = narrator.play('Intro');
+    const playing = narrator.play('night/village-falls-asleep');
 
     // The tab reconnects under a new socket id before the old one drops
     narrator.attach('new-tab');
@@ -113,7 +113,7 @@ describe('DashboardNarrator', () => {
     narrator.detach('old-tab');
     expect(await hasSettled(playing)).toBe(true);
 
-    const next = narrator.play('Witch/Witch-end');
+    const next = narrator.play('witch/falls-asleep');
     expect(io.eventsOf('narrator:play').at(-1)?.scope).toBe('new-tab');
     narrator.complete('new-tab', lastClipId());
     await next;

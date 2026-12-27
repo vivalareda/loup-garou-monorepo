@@ -149,7 +149,7 @@ describe('a table that plays through its phones locking', () => {
 
     expect(table.phone(3).count('hunter:pick-required')).toBe(1);
     expect(
-      table.clips.filter((clip) => clip === 'Day-vote/Vote-Death')
+      table.clips.filter((clip) => clip === 'day/village-has-voted')
     ).toHaveLength(1);
   });
 
@@ -404,8 +404,8 @@ describe('a table that plays through its phones locking', () => {
     expect(table.phone(0).last('night:deaths-announced')[0]).toMatchObject([
       { playerName: 'p6', cause: 'LEFT_GAME' },
     ]);
-    expect(table.clips).toContain('Night-end/one-death');
-    expect(table.clips).not.toContain('Night-end/No-deaths');
+    expect(table.clips).toContain('dawn/someone-died');
+    expect(table.clips).not.toContain('dawn/nobody-died');
   });
 
   it.each(['before', 'after'])(
@@ -446,7 +446,7 @@ describe('a table that plays through its phones locking', () => {
     await table.untilPrompted(table.phone(0), 'day:voting-phase-start');
 
     expect(table.phone(0).last('night:deaths-announced')[0]).toEqual([]);
-    expect(table.clips).toContain('Night-end/No-deaths');
+    expect(table.clips).toContain('dawn/nobody-died');
   });
 
   it('counts one pick per turn, however often the player taps', async () => {
@@ -498,11 +498,14 @@ describe('a table that plays through its phones locking', () => {
     voteOut(table, table.phone(6));
     await table.untilPrompted(table.phone(4), 'seer:pick-required');
 
-    expect(table.clips.slice(0, 2)).toEqual(['Intro', 'Cupidon/Cupidon-1']);
+    expect(table.clips.slice(0, 2)).toEqual([
+      'night/village-falls-asleep',
+      'cupid/wakes-up',
+    ]);
     expect(table.clips.slice(-3)).toEqual([
-      'Day-vote/Vote-Death',
-      'Intro',
-      'Seer/Seer-1',
+      'day/village-has-voted',
+      'night/village-falls-asleep',
+      'seer/wakes-up',
     ]);
   });
 });
@@ -515,14 +518,14 @@ describe('the narration', () => {
 
     expect(table.overlaps).toEqual([]);
     expect(table.clips).toEqual([
-      'Intro',
-      'Cupidon/Cupidon-1',
-      'Cupidon/Cupidon-2',
-      'Lovers/combined_lover',
-      'Lovers/Lover-3',
-      'Seer/Seer-1',
-      'Seer/Seer-2',
-      'Werewolves/Werewolves-1',
+      'night/village-falls-asleep',
+      'cupid/wakes-up',
+      'cupid/falls-asleep',
+      'lovers/wake-up',
+      'lovers/fall-asleep',
+      'seer/wakes-up',
+      'seer/falls-asleep',
+      'werewolves/wake-up',
     ]);
   });
 
@@ -546,9 +549,9 @@ describe('the narration', () => {
 
     expect(table.overlaps).toEqual([]);
     expect(table.clips.slice(-3)).toEqual([
-      'End-game/Villagers-won',
-      'Intro',
-      'Cupidon/Cupidon-1',
+      'end/villagers-won',
+      'night/village-falls-asleep',
+      'cupid/wakes-up',
     ]);
   });
 
@@ -572,9 +575,9 @@ describe('the narration', () => {
     await table.untilPhase('FINISHED');
 
     expect(table.clips.slice(-3)).toEqual([
-      'Night-end/Wake-up-everyone',
-      'Night-end/one-death',
-      'End-game/Villagers-won',
+      'dawn/village-wakes-up',
+      'dawn/someone-died',
+      'end/villagers-won',
     ]);
   });
 });

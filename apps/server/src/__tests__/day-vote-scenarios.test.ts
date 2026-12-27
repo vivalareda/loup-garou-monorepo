@@ -101,9 +101,9 @@ describe('Post day-vote death scenarios (notes.md)', () => {
     expect(villagerB.isAlive).toBe(true);
     // Shooting the last werewolf ends the game for the villagers
     expect(playedAudio()).toEqual([
-      'Day-vote/Vote-Death',
-      'Day-vote/Hunter',
-      'End-game/Villagers-won',
+      'day/village-has-voted',
+      'day/hunter-takes-last-shot',
+      'end/villagers-won',
     ]);
   });
 
@@ -124,9 +124,9 @@ describe('Post day-vote death scenarios (notes.md)', () => {
     expect(werewolf.isAlive).toBe(true);
     // One villager vs one werewolf left → werewolves win
     expect(playedAudio()).toEqual([
-      'Day-vote/Vote-Death',
-      'Day-vote/Lover',
-      'End-game/Werewolves-won',
+      'day/village-has-voted',
+      'day/victim-had-a-lover',
+      'end/werewolves-won',
     ]);
   });
 
@@ -154,10 +154,10 @@ describe('Post day-vote death scenarios (notes.md)', () => {
     expect(werewolf.isAlive).toBe(false);
     expect(villager.isAlive).toBe(true);
     expect(playedAudio()).toEqual([
-      'Day-vote/Vote-Death',
-      'Day-vote/Lover',
-      'Day-vote/Hunter',
-      'End-game/Villagers-won',
+      'day/village-has-voted',
+      'day/victim-had-a-lover',
+      'day/hunter-takes-last-shot',
+      'end/villagers-won',
     ]);
   });
 
@@ -184,10 +184,10 @@ describe('Post day-vote death scenarios (notes.md)', () => {
     expect(werewolf.isAlive).toBe(false);
     expect(villager.isAlive).toBe(true);
     expect(playedAudio()).toEqual([
-      'Day-vote/Vote-Death',
-      'Day-vote/Lover',
-      'Day-vote/Hunter',
-      'End-game/Villagers-won',
+      'day/village-has-voted',
+      'day/victim-had-a-lover',
+      'day/hunter-takes-last-shot',
+      'end/villagers-won',
     ]);
   });
 

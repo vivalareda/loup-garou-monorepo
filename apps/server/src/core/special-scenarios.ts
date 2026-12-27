@@ -16,7 +16,7 @@ export class SpecialScenarios {
     return Effect.gen({ self: this }, function* () {
       yield* this.audioManager.nightHasEndedAudio();
       // Don't call playLoverAudio() here as it includes wake-up audio
-      yield* this.audioManager.playAudio('Special-death/pre-day-vote-lover-2');
+      yield* this.audioManager.playAudio('dawn/victim-had-a-lover');
       yield* this.audioManager.playSecondLoverIsHunterAudio();
     });
   }

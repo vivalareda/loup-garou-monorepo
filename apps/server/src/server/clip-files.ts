@@ -16,8 +16,8 @@ export function findMissingClips(
   clips: readonly string[],
   audioDir = AUDIO_DIR
 ) {
-  // Listed rather than looked up: macOS and Windows would find `intro.mp3`
-  // for `Intro.mp3`, which then goes missing on Linux and Cloudflare
+  // Listed rather than looked up: macOS and Windows would find `Wakes-up.mp3`
+  // for `wakes-up.mp3`, which then goes missing on Linux and Cloudflare
   const files = new Set(
     readdirSync(audioDir, { encoding: 'utf8', recursive: true }).map((file) =>
       file.split(sep).join('/')

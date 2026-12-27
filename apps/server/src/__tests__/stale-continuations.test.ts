@@ -366,17 +366,13 @@ describe('a composite narration reset after its first clip', () => {
     const before = narrator.requested.length;
     const run = runtime.segmentsManager.nightDawnResolution.run();
     await flush();
-    expect(narrator.requested.slice(before)).toEqual([
-      'Night-end/Wake-up-everyone',
-    ]);
+    expect(narrator.requested.slice(before)).toEqual(['dawn/village-wakes-up']);
 
     runtime.reset();
     await narrator.finishPending();
     await run;
 
-    expect(narrator.requested.slice(before)).toEqual([
-      'Night-end/Wake-up-everyone',
-    ]);
+    expect(narrator.requested.slice(before)).toEqual(['dawn/village-wakes-up']);
     expect(eventsActions.hasPendingHunterPick()).toBe(false);
   });
 });

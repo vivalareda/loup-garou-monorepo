@@ -38,4 +38,4 @@ event.
 The two lovers can win together, but no narration was recorded for it: the
 screens announce that victory in silence. `audio-manager.ts` skips it on
 purpose (`playWinnerAudio`); add the clip under
-`apps/dashboard/public/audio/End-game/` and play it there.
+`apps/dashboard/public/audio/end/` and play it there.

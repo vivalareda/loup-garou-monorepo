@@ -64,7 +64,7 @@ describe('Audio segment order', () => {
   });
 
   describe('Death audio sequences', () => {
-    it('should play: wake-up → death announcement → day-vote-start when there are deaths', async () => {
+    it('should play: wake-up → death announcement → debate when there are deaths', async () => {
       game.addPlayer('Player1', 'socket-1');
       game.addPlayer('Player2', 'socket-2');
       game.addPlayer('Player3', 'socket-3');
@@ -107,13 +107,13 @@ describe('Audio segment order', () => {
       const calls = playAudioSpy.mock.calls.map((call) => call[0]);
 
       expect(calls).toEqual([
-        'Night-end/Wake-up-everyone',
-        'Night-end/one-death',
-        'day-vote-start',
+        'dawn/village-wakes-up',
+        'dawn/someone-died',
+        'day/debate-begins',
       ]);
     });
 
-    it('should play: wake-up → no-deaths → day-vote-start when there are NO deaths', async () => {
+    it('should play: wake-up → nobody died → debate when there are NO deaths', async () => {
       game.addPlayer('Player1', 'socket-1');
       game.addPlayer('Player2', 'socket-2');
       game.addPlayer('Player3', 'socket-3');

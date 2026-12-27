@@ -127,7 +127,7 @@ export class DayVoteResolution {
   private resolveElimination(votedPlayer: Player): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
       // "The village has spoken"
-      yield* this.play('Day-vote/Vote-Death');
+      yield* this.play('day/village-has-voted');
 
       this.game.clearDayVotes();
 
@@ -153,14 +153,14 @@ export class DayVoteResolution {
         : undefined;
 
       if (partner?.isAlive) {
-        yield* this.play('Day-vote/Lover');
+        yield* this.play('day/victim-had-a-lover');
         this.killPlayer(partner, 'PARTNER_SUICIDE');
         yield* this.resolveConsequences(partner);
       }
 
       // A hunter who left the game has nobody holding the phone to shoot
       if (dead.getRole() === 'HUNTER' && !dead.hasLeft) {
-        yield* this.play('Day-vote/Hunter');
+        yield* this.play('day/hunter-takes-last-shot');
 
         const targetSid = yield* this.awaitHunterPick();
 

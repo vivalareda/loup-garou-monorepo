@@ -11,12 +11,11 @@ import type { GameSimulator } from '@/simulation/game-simulator';
  * audio.
  */
 export const LOVER_CUES = [
-  'Special-death/pre-day-vote-lover-2',
-  'Day-vote/Lover',
-  'Pre-day-vote/Second-lover-hunter',
-  'Special-scenarios/hunter-is-lover',
-  'Night-end/hunter-killed-lover',
-  'Special-death/pre-day-vote-hunter-has-lover',
+  'dawn/victim-had-a-lover',
+  'day/victim-had-a-lover',
+  'dawn/grieving-lover-is-hunter',
+  'dawn/hunter-and-lover-died',
+  'dawn/hunter-shot-a-lover',
 ] as const;
 
 /**
@@ -24,19 +23,14 @@ export const LOVER_CUES = [
  * (night kill, poison, or day vote), plus the hunter-is-lover combo cues.
  */
 export const HUNTER_CUES = [
-  'Hunter/Hunter',
-  'Hunter/Hunter-start-vote',
-  'Day-vote/Hunter',
-  'Pre-day-vote/Second-lover-hunter',
-  'Special-scenarios/hunter-is-lover',
-  'Night-end/hunter-killed-lover',
-  'Special-death/pre-day-vote-hunter-has-lover',
+  'dawn/hunter-takes-last-shot',
+  'day/hunter-takes-last-shot',
+  'dawn/grieving-lover-is-hunter',
+  'dawn/hunter-and-lover-died',
+  'dawn/hunter-shot-a-lover',
 ] as const;
 
-export const WINNER_CUES = [
-  'End-game/Villagers-won',
-  'End-game/Werewolves-won',
-] as const;
+export const WINNER_CUES = ['end/villagers-won', 'end/werewolves-won'] as const;
 
 function intersects(log: string[], cues: readonly string[]) {
   return cues.some((cue) => log.includes(cue));

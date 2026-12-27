@@ -22,23 +22,23 @@ export class AudioManager {
 
   /** Night falls and the whole village closes its eyes. */
   playNightfallAudio() {
-    return this.playAudio('Intro');
+    return this.playAudio('night/village-falls-asleep');
   }
 
   getSegmentStartAudio(segment: Exclude<SegmentType, 'HUNTER'>) {
     switch (segment) {
       case 'CUPID':
-        return 'Cupidon/Cupidon-1';
+        return 'cupid/wakes-up';
       case 'LOVERS':
-        return 'Lovers/combined_lover';
+        return 'lovers/wake-up';
       case 'SEER':
-        return 'Seer/Seer-1';
+        return 'seer/wakes-up';
       case 'WEREWOLF':
-        return 'Werewolves/Werewolves-1';
+        return 'werewolves/wake-up';
       case 'WITCH-HEAL':
-        return 'Witch/Witch-1';
+        return 'witch/wakes-up-to-a-victim';
       case 'WITCH-POISON':
-        return 'Witch/Witch-poison';
+        return 'witch/has-a-potion-left';
       case 'DAY':
         return this.getDeathAnnouncementAudio();
       default:
@@ -51,18 +51,18 @@ export class AudioManager {
   getSegmentEndAudio(segment: Exclude<SegmentType, 'HUNTER'>) {
     switch (segment) {
       case 'CUPID':
-        return 'Cupidon/Cupidon-2';
+        return 'cupid/falls-asleep';
       case 'LOVERS':
-        return 'Lovers/Lover-3';
+        return 'lovers/fall-asleep';
       case 'SEER':
-        return 'Seer/Seer-2';
+        return 'seer/falls-asleep';
       case 'WEREWOLF':
-        return 'Werewolves/Werewolves-2';
+        return 'werewolves/fall-asleep';
       case 'WITCH-HEAL':
       case 'WITCH-POISON':
-        return 'Witch/Witch-end';
+        return 'witch/falls-asleep';
       case 'DAY':
-        return 'Day-vote/Vote-Death';
+        return 'day/village-has-voted';
       default:
         throw new Error(
           `No start audio defined for segment: ${segment satisfies never}`
@@ -72,20 +72,18 @@ export class AudioManager {
 
   getDeathAnnouncementAudio() {
     if (this.deathManager.hasDeathsToTell()) {
-      return 'Night-end/one-death';
+      return 'dawn/someone-died';
     }
 
-    // Not the lower-case `no-death` clip, which also wakes the village up:
-    // the wake-up clip has just played
-    return 'Night-end/No-deaths';
+    return 'dawn/nobody-died';
   }
 
   playVillagersWonAudio() {
-    return this.playAudio('End-game/Villagers-won');
+    return this.playAudio('end/villagers-won');
   }
 
   playWerewolvesWonAudio() {
-    return this.playAudio('End-game/Werewolves-won');
+    return this.playAudio('end/werewolves-won');
   }
 
   playSegmentAudio(segment: SegmentType, isStarting: boolean) {
@@ -113,7 +111,7 @@ export class AudioManager {
           );
           break;
         case 'DAY':
-          yield* this.playAudio('Night-end/Wake-up-everyone');
+          yield* this.playAudio('dawn/village-wakes-up');
           yield* this.playAudio(this.getDeathAnnouncementAudio());
           break;
         default:
@@ -124,44 +122,43 @@ export class AudioManager {
 
   playHunterAudio() {
     return Effect.gen({ self: this }, function* () {
-      yield* this.playAudio('Night-end/Wake-up-everyone');
-      yield* this.playAudio('Night-end/Deaths');
-      yield* this.playAudio('Hunter/Hunter');
+      yield* this.playAudio('dawn/village-wakes-up');
+      yield* this.playAudio('dawn/someone-died');
+      yield* this.playAudio('dawn/hunter-takes-last-shot');
     });
   }
 
   /** The hunter died, and a couple he is not part of was struck too. */
   playHunterAndLoverAudio() {
     return Effect.gen({ self: this }, function* () {
-      yield* this.playAudio('Night-end/Wake-up-everyone');
-      yield* this.playAudio('Special-death/pre-day-vote-lover-2');
-      yield* this.playAudio('Hunter/Hunter');
+      yield* this.playAudio('dawn/village-wakes-up');
+      yield* this.playAudio('dawn/victim-had-a-lover');
+      yield* this.playAudio('dawn/hunter-takes-last-shot');
     });
   }
 
   playSecondLoverIsHunterAudio() {
     return Effect.gen({ self: this }, function* () {
-      console.log('playing Pre-day-vote/Second-lover-hunter');
-      yield* this.playAudio('Pre-day-vote/Second-lover-hunter');
+      yield* this.playAudio('dawn/grieving-lover-is-hunter');
     });
   }
 
   nightHasEndedAudio() {
-    return this.playAudio('Night-end/Wake-up-everyone');
+    return this.playAudio('dawn/village-wakes-up');
   }
 
   playHunterIsLoverAudio() {
-    return this.playAudio('Special-scenarios/hunter-is-lover');
+    return this.playAudio('dawn/hunter-and-lover-died');
   }
 
   playHunterKilledLover() {
-    return this.playAudio('Night-end/hunter-killed-lover');
+    return this.playAudio('dawn/hunter-shot-a-lover');
   }
 
   playLoverAudio() {
     return Effect.gen({ self: this }, function* () {
-      yield* this.playAudio('Night-end/Wake-up-everyone');
-      yield* this.playAudio('Special-death/pre-day-vote-lover-2');
+      yield* this.playAudio('dawn/village-wakes-up');
+      yield* this.playAudio('dawn/victim-had-a-lover');
     });
   }
 

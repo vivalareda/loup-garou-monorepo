@@ -44,26 +44,26 @@ describe('in development', () => {
 
   it('plays on when every clip is there', async () => {
     crashOnMissingClips(narrator, audioDir);
-    await narrator.play('Intro');
+    await narrator.play('night/village-falls-asleep');
 
-    expect(played).toEqual(['Intro']);
+    expect(played).toEqual(['night/village-falls-asleep']);
   });
 
   it('refuses to start with a misnamed clip, and says which', () => {
-    rmSync(fileOf('Seer/Seer-1'));
-    writeFileSync(fileOf('Seer/seer-1'), '');
+    rmSync(fileOf('seer/wakes-up'));
+    writeFileSync(fileOf('seer/Wakes-up'), '');
 
     expect(() => crashOnMissingClips(narrator, audioDir)).toThrow('exited');
     expect(console.error).toHaveBeenCalledWith(
-      expect.stringContaining('Seer/Seer-1.mp3')
+      expect.stringContaining('seer/wakes-up.mp3')
     );
   });
 
   it('stops when a clip disappears while the server runs', () => {
     crashOnMissingClips(narrator, audioDir);
-    rmSync(fileOf('Intro'));
+    rmSync(fileOf('night/village-falls-asleep'));
 
-    expect(() => narrator.play('Intro')).toThrow('exited');
+    expect(() => narrator.play('night/village-falls-asleep')).toThrow('exited');
     expect(played).toEqual([]);
   });
 });

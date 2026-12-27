@@ -109,14 +109,14 @@ export class NightDawnResolution {
 
         // Branch C — lover died, partner is not the hunter
         yield* audioManager.playLoverAudio();
-        yield* this.startDay('day-vote-start');
+        yield* this.startDay('day/debate-begins');
 
         return;
       }
 
       // Branch D — no special deaths
       yield* audioManager.playSegmentAudio('DAY', true);
-      yield* this.startDay('day-vote-start');
+      yield* this.startDay('day/debate-begins');
     });
   }
 
@@ -164,7 +164,7 @@ export class NightDawnResolution {
 
       if (targetSid === null || !target?.isAlive) {
         console.warn('Night-dawn hunter took no shot — no revenge kill');
-        yield* this.startDay('day-vote-start-universal');
+        yield* this.startDay('day/debate-begins-after-hunter');
 
         return;
       }
@@ -182,7 +182,7 @@ export class NightDawnResolution {
         yield* this.segmentsManager.audioManager.playHunterKilledLover();
       }
 
-      yield* this.startDay('day-vote-start-universal');
+      yield* this.startDay('day/debate-begins-after-hunter');
     });
   }
 

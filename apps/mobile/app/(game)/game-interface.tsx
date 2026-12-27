@@ -1,5 +1,6 @@
 import { getRoleDescription, isGamePlayer } from '@repo/types';
-import { useEffect } from 'react';
+import { clsx } from 'clsx';
+import { type ReactNode, useEffect } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -22,6 +23,46 @@ const { width, height } = Dimensions.get('window');
 // The news and the vote button must fit under the card on a short phone
 const CARD_WIDTH = Math.min(width * 0.72, height * 0.36);
 const CARD_HEIGHT = CARD_WIDTH * 1.35;
+
+/**
+ * One side of the flipping card. NativeWind ignores a className on
+ * Animated.View, so that one only moves and the View in it has the looks.
+ */
+function CardFace({
+  children,
+  className,
+  opacity,
+  rotateY,
+}: {
+  children: ReactNode;
+  className: string;
+  opacity: Animated.AnimatedInterpolation<number>;
+  rotateY: Animated.AnimatedInterpolation<string>;
+}) {
+  return (
+    <Animated.View
+      style={{
+        position: 'absolute',
+        top: 0,
+        bottom: 0,
+        left: 0,
+        right: 0,
+        transform: [{ rotateY }],
+        opacity,
+        backfaceVisibility: 'hidden',
+      }}
+    >
+      <View
+        className={clsx(
+          'flex-1 items-center justify-center overflow-hidden rounded-[28px] border',
+          className
+        )}
+      >
+        {children}
+      </View>
+    </Animated.View>
+  );
+}
 
 export default function GameInterface() {
   const { player, isAlive } = usePlayerStore();
@@ -89,13 +130,10 @@ export default function GameInterface() {
             onPress={flipCard}
             style={{ width: CARD_WIDTH, height: CARD_HEIGHT }}
           >
-            <Animated.View
-              className="absolute inset-0 items-center justify-center overflow-hidden rounded-[28px] border border-moon/30 bg-ink-800"
-              style={{
-                transform: [{ rotateY: animations.frontInterpolate }],
-                opacity: animations.frontOpacity,
-                backfaceVisibility: 'hidden',
-              }}
+            <CardFace
+              className="border-moon/30 bg-ink-800"
+              opacity={animations.frontOpacity}
+              rotateY={animations.frontInterpolate}
             >
               <View className="h-28 w-28 rounded-full bg-moon/90" />
               <Text className="mt-8 text-xl font-bold text-moon-100">
@@ -104,15 +142,12 @@ export default function GameInterface() {
               <Text className="mt-2 px-8 text-center text-sm text-ink-300">
                 Cachez l'écran, puis touchez la carte pour la retourner
               </Text>
-            </Animated.View>
+            </CardFace>
 
-            <Animated.View
-              className="absolute inset-0 items-center justify-center rounded-[28px] border border-moon bg-ink-900 p-6"
-              style={{
-                transform: [{ rotateY: animations.backInterpolate }],
-                opacity: animations.backOpacity,
-                backfaceVisibility: 'hidden',
-              }}
+            <CardFace
+              className="border-moon bg-ink-900 p-6"
+              opacity={animations.backOpacity}
+              rotateY={animations.backInterpolate}
             >
               <Text className="text-7xl">{role.emblem}</Text>
               <Text className="mt-4 text-3xl font-bold text-moon">
@@ -127,7 +162,7 @@ export default function GameInterface() {
                   💘 Vous aimez {loverPartnerName}
                 </Text>
               )}
-            </Animated.View>
+            </CardFace>
           </Pressable>
         </View>
 

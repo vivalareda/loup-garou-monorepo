@@ -6,6 +6,7 @@ import '../global.css';
 import React, { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 import { GlobalModal } from '@/components/global-modal';
+import { useGameEvents } from '@/hooks/use-game-events';
 import { useSessionRecovery } from '@/hooks/use-session-recovery';
 import { setAndroidNavigationBar } from '@/lib/android-navigation-bar';
 import { NAV_THEME } from '@/lib/constants';
@@ -26,6 +27,11 @@ export default function RootLayout() {
   // Reconnect/session-recovery listeners live at the root so they survive
   // every navigation, including back to the join screen
   useSessionRecovery();
+
+  // The game's listeners too: the server deals the roles as soon as the last
+  // player joins, right behind the answer to that join. Listeners that only
+  // appear with the game screens would miss that player's role
+  useGameEvents();
 
   // A relaunch goes back into the room the player had joined, if any
   useEffect(() => {

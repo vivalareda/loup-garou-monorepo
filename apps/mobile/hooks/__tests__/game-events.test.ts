@@ -1,4 +1,4 @@
-import type { GameEndResult } from '@repo/types';
+import type { GameEndResult, Player } from '@repo/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerGameEventListeners } from '@/hooks/game-events';
 import { useGameStore } from '@/hooks/use-game-store';
@@ -8,6 +8,14 @@ import { createFakeGameServer } from './fake-game-server';
 import { createMemorySessionTokens } from './memory-session-tokens';
 
 const createRouter = () => ({ replace: vi.fn() });
+
+const alice: Player = {
+  type: 'game',
+  name: 'Alice',
+  socketId: 'alice-sid',
+  isAlive: true,
+  role: 'WITCH',
+};
 
 const gameEndResult: GameEndResult = {
   winningFaction: 'villagers',
@@ -65,6 +73,8 @@ describe('registerGameEventListeners', () => {
   it('takes a vote away from a player who dies while it is open', () => {
     register();
 
+    usePlayerStore.getState().setPlayer(alice);
+
     server.send('day:voting-phase-start');
     expect(useModalStore.getState().modalState.open).toBe(true);
 
@@ -78,7 +88,16 @@ describe('registerGameEventListeners', () => {
   it('never asks the dead to vote', () => {
     register();
 
+    usePlayerStore.getState().setPlayer(alice);
     server.send('alert:player-is-dead');
+    server.send('day:voting-phase-start');
+
+    expect(useModalStore.getState().modalState.open).toBe(false);
+  });
+
+  it('never asks someone who has not joined to vote', () => {
+    register();
+
     server.send('day:voting-phase-start');
 
     expect(useModalStore.getState().modalState.open).toBe(false);
@@ -99,13 +118,7 @@ describe('registerGameEventListeners', () => {
 
   it('names the victim to the witch, even when it is herself', () => {
     register();
-    usePlayerStore.getState().setPlayer({
-      type: 'game',
-      name: 'Alice',
-      socketId: 'alice-sid',
-      isAlive: true,
-      role: 'WITCH',
-    });
+    usePlayerStore.getState().setPlayer(alice);
     useGameStore.setState({
       playersList: [{ name: 'Bob', socketId: 'bob-sid' }],
     });

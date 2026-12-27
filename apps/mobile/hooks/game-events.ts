@@ -64,9 +64,9 @@ export type GameEventRouter = {
  * removes them. Extracted from the hook so it is unit-testable without
  * rendering React (mobile tests run in a plain node environment).
  *
- * Mounted ONCE in `app/(game)/_layout.tsx`, above the individual game
- * routes: a player who dies and is routed to the death screen must keep
- * receiving winner/loser routing and the restart event.
+ * Mounted ONCE at the app root (`use-game-events.ts`), above every screen:
+ * a player who dies must keep receiving winner/loser routing, and the last
+ * one to join gets their role before any game screen is up.
  */
 export function registerGameEventListeners(
   router: GameEventRouter,
@@ -146,8 +146,11 @@ export function registerGameEventListeners(
   });
 
   socket.on('day:voting-phase-start', () => {
-    // Announced to the whole room; the dead only watch
-    if (usePlayerStore.getState().isAlive) {
+    // Announced to the whole room, even to those on the join screen; the
+    // dead only watch
+    const { player, isAlive } = usePlayerStore.getState();
+
+    if (player && isAlive) {
       setModalState({ type: 'DAY-VOTE', open: true });
     }
   });

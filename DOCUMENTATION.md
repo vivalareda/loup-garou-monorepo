@@ -272,10 +272,10 @@ The dashboard allows creating multiple mock players for testing:
 - **Multi-client Simulation**: Test scenarios with multiple concurrent players
 
 ### Development Workflow
-1. **Server**: Start with `pnpm dev:server` (or `pnpm dev:worker` for the
+1. **Everything**: Start with `pnpm dev`
+2. **Server only**: Start with `pnpm dev:server` (or `pnpm dev:worker` for the
    Workers version on http://localhost:8787, which also serves the dashboard)
-2. **Dashboard**: Start with `pnpm dev` for testing
-3. **Mobile**: Start with `pnpm dev:native` for mobile testing
+3. **Mobile only**: Start with `pnpm dev:mobile`
 4. **Create Mock Players**: Use dashboard to simulate multiplayer scenarios
 5. **Test Game Flow**: Trigger segments and observe event handling
 

@@ -73,10 +73,9 @@ pnpm --filter dashboard dev # Testing dashboard, and the narrator on Linux
 
 ### Playing a game
 
-1. In three terminals: `pnpm dev:server`, `pnpm --filter dashboard dev` and
-   `pnpm --filter mobile dev`. The phones must be on the same Wi-Fi as this
-   machine, and its firewall must let them reach ports 3000 (game server) and
-   8081 (Expo).
+1. Run `pnpm dev` and select `mobile` with the arrow keys to see Expo's QR
+   code. The phones must be on the same Wi-Fi as this machine, and its
+   firewall must let them reach ports 3000 (game server) and 8081 (Expo).
 2. Open the dashboard (<http://localhost:5173>) on the machine with the
    speakers and click **Play narration here**. On macOS and Windows the server
    plays the narration itself; there, only do this with `NARRATOR=dashboard`.

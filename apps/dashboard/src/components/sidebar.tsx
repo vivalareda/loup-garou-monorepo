@@ -95,8 +95,10 @@ export function Sidebar({ onAddPlayer, onBatchAddPlayers }: SidebarProps) {
   const playersArray = Array.from(players.values());
 
   const handleSimulateWerewolfVote = () => {
-    // Any villager will do; every mock player knows who is left
-    const target = playersArray.find((p) => p.isConnected)?.villagersList[0];
+    // Any villager will do; only the werewolves are told who they are
+    const target = playersArray.find(
+      (p) => p.isConnected && p.villagersList.length > 0
+    )?.villagersList[0];
 
     if (target) {
       console.log(`🐺 Simulating werewolf vote for ${target.name}`);

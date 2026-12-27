@@ -139,9 +139,7 @@ export class EventsActions {
       console.log(
         `☀ Day vote tie between: ${result.tiedPlayerNames.join(', ')} — nobody dies`
       );
-      this.game.clearDayVotes();
-      this.game.announceDayVoteTie(result.tiedPlayerNames);
-      await this.segmentsManager.advanceSegment({ playEndAudio: false });
+      await this.dayVoteResolution.runTie(result.tiedPlayerNames);
 
       return;
     }

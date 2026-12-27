@@ -112,10 +112,13 @@ export type ServerToClientEvents = EventMap<{
   'player:rejoin-failed': () => void;
   'game:phase-changed': (phase: GamePhase) => void;
   'game:countdown': (phase: CountdownPhase, remainingMs: number) => void;
+  // A phase ended without its players' answer: their prompt is void. Sent to
+  // everyone, except for HUNTER, which only his own phone gets
   'game:phase-timed-out': (phase: GamePhase) => void;
   // The server reset the game in place: every client must drop its local
   // game state and return to the join screen
   'game:restarted': () => void;
+  // Living werewolves only: the players they may devour
   'lobby:villagers-list': (villagers: PlayerListItem[]) => void;
 
   'player:role-assigned': (role: Role) => void;

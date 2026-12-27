@@ -276,6 +276,77 @@ describe('a table that plays through its phones locking', () => {
     ]);
   });
 
+  it('follows up on someone gone for good while the village has spoken', async () => {
+    await firstNight();
+    await playUntilDayVote(table);
+    table.phone(2).drop();
+    await vi.advanceTimersByTimeAsync(88_000);
+    // Their grace runs out during the clip that announces p6's fate
+    voteOut(table, table.phone(6));
+    await vi.advanceTimersByTimeAsync(3 * CLIP_MS);
+
+    // p4 loved p2, and must not play the Seer's next turn
+    expect(table.livingNames()).toEqual(['p0', 'p1', 'p3']);
+    expect(table.phase()).not.toBe('SEER');
+  });
+
+  it('finishes telling a departure before a tied vote ends the day', async () => {
+    await firstNight();
+    await playUntilDayVote(table);
+    table.phone(2).drop();
+    // p4's grief is being told when the last votes come in
+    await vi.advanceTimersByTimeAsync(91_000);
+
+    for (const [voter, target] of [
+      [0, 6],
+      [1, 6],
+      [3, 1],
+      [4, 1],
+      [6, 0],
+    ] as const) {
+      table.phone(voter).send('day:player-voted', table.phone(target).sid);
+    }
+
+    await vi.advanceTimersByTimeAsync(3 * CLIP_MS);
+
+    expect(table.livingNames()).toEqual(['p0', 'p1', 'p3', 'p6']);
+    expect(table.phase()).not.toBe('DAY');
+  });
+
+  it('withdraws the shot of a hunter who took too long, by day and by night', async () => {
+    await firstNight();
+    await playUntilDayVote(table);
+    voteOut(table, table.phone(3));
+    await table.untilPrompted(table.phone(3), 'hunter:pick-required');
+    await vi.advanceTimersByTimeAsync(61_000);
+
+    expect(table.phone(3).last('game:phase-timed-out')).toEqual(['HUNTER']);
+    // Nobody else learns of it
+    expect(table.phone(0).count('game:phase-timed-out')).toBe(0);
+
+    const night = seatTable(ROLES);
+    await playUntilVictim(
+      night,
+      [night.phone(2), night.phone(4)],
+      night.phone(3)
+    );
+    await playUntilDayVote(night);
+
+    expect(night.phone(3).last('game:phase-timed-out')).toEqual(['HUNTER']);
+    expect(night.phone(0).count('game:phase-timed-out')).toBe(0);
+  });
+
+  it('tells only the werewolves who is not one', async () => {
+    table.phone(5).drop();
+    table.phone(5).rejoin();
+
+    const told = table.phones.filter(
+      (phone) => phone.count('lobby:villagers-list') > 0
+    );
+
+    expect(told).toEqual([table.phone(0)]);
+  });
+
   it('tells the next dawn about someone who left at night', async () => {
     await playUntilVictim(
       table,

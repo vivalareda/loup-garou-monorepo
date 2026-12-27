@@ -214,6 +214,11 @@ export class NightDawnResolution {
         )
       );
 
+      if (Option.isNone(result)) {
+        // His phone still asks for a shot that no longer counts
+        this.io.to(hunter.getSocketId()).emit('game:phase-timed-out', 'HUNTER');
+      }
+
       return Option.getOrNull(result);
     });
   }

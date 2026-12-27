@@ -179,7 +179,7 @@ async function startGame(code: string) {
   }
 
   for (const player of players) {
-    await player.event('lobby:villagers-list');
+    await player.event('player:role-assigned');
   }
 
   return players;
@@ -355,7 +355,7 @@ describe('rooms', () => {
       await player.event('lobby:player-data');
     }
 
-    await host?.event('lobby:villagers-list');
+    await host?.event('player:role-assigned');
     expect(
       await inRoom(code, ({ runtime }) => ({
         started: runtime.segmentsManager.hasStarted(),

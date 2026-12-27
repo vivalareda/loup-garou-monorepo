@@ -17,6 +17,8 @@ import type { Broadcaster } from '@/server/broadcaster';
  */
 export class DayVoteResolution {
   private pendingHunterPick: Deferred.Deferred<string> | null = null;
+  /** Players gone for good today whose death is still to be followed up. */
+  private departed: Player[] = [];
 
   constructor(
     private readonly game: Game,
@@ -63,13 +65,62 @@ export class DayVoteResolution {
    * dies of grief, with the same chain as after a vote. The day goes on
    * unless that decides the game.
    */
-  runDeparture(player: Player) {
+  async runDeparture(player: Player) {
+    this.departed.push(player);
+
+    try {
+      await this.segmentsManager.runResolution(
+        Effect.gen({ self: this }, function* () {
+          yield* this.resolveDepartures();
+          this.segmentsManager.isGameOver();
+        })
+      );
+    } finally {
+      // Interrupted by a reset or the end of the game or day
+      this.departed = this.departed.filter((other) => other !== player);
+    }
+  }
+
+  /** The vote ended in a tie: nobody dies of it, and the night begins. */
+  runTie(tiedPlayerNames: string[]) {
     return this.segmentsManager.runResolution(
       Effect.gen({ self: this }, function* () {
-        yield* this.resolveConsequences(player);
-        this.segmentsManager.isGameOver();
+        this.game.clearDayVotes();
+        this.game.announceDayVoteTie(tiedPlayerNames);
+        yield* this.endDay();
       })
     );
+  }
+
+  /**
+   * Follows up on those who left during the day. The vote's resolution does
+   * it too before it ends the day: a departure waiting for its turn behind
+   * that resolution would be dropped along with the day.
+   */
+  private resolveDepartures(): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      for (
+        let player = this.departed.shift();
+        player;
+        player = this.departed.shift()
+      ) {
+        yield* this.resolveConsequences(player);
+      }
+    });
+  }
+
+  private endDay(): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      yield* this.resolveDepartures();
+
+      if (!this.segmentsManager.isGameOver()) {
+        // The resolution already told the story of this day — skip the
+        // generic day end audio. Ending DAY interrupts this resolution.
+        yield* Effect.promise(() =>
+          this.segmentsManager.advanceSegment({ playEndAudio: false })
+        );
+      }
+    });
   }
 
   private resolveElimination(votedPlayer: Player): Effect.Effect<void> {
@@ -85,13 +136,7 @@ export class DayVoteResolution {
         yield* this.resolveConsequences(votedPlayer);
       }
 
-      if (!this.segmentsManager.isGameOver()) {
-        // The chain above already told the story of this day — skip the
-        // generic day end audio. Ending DAY interrupts this resolution.
-        yield* Effect.promise(() =>
-          this.segmentsManager.advanceSegment({ playEndAudio: false })
-        );
-      }
+      yield* this.endDay();
     });
   }
 
@@ -164,6 +209,10 @@ export class DayVoteResolution {
       return Option.match(result, {
         onNone: () => {
           console.warn('Hunter pick timed out — skipping revenge kill');
+          // His phone still asks for a shot that no longer counts
+          this.io
+            .to(hunter.getSocketId())
+            .emit('game:phase-timed-out', 'HUNTER');
 
           return null;
         },

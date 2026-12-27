@@ -72,7 +72,6 @@ describe('Audio segment order', () => {
 
       game.assignRoles();
       const players = Array.from(game.getPlayerList().values());
-      game.setLovers([players[0].getSocketId(), players[1].getSocketId()]);
 
       for (const player of players) {
         game.setPlayerTeams(player);
@@ -86,15 +85,17 @@ describe('Audio segment order', () => {
       // only werewolf's death would end the game; this test covers the
       // plain death-announcement path
       const victim = players.find(
-        (player, index) =>
-          index >= 2 &&
-          player.getRole() !== 'HUNTER' &&
-          player.getRole() !== 'WEREWOLF'
+        (player) =>
+          player.getRole() !== 'HUNTER' && player.getRole() !== 'WEREWOLF'
       );
 
       if (!victim) {
         throw new Error('no plain victim available');
       }
+
+      // In love, but not with the victim: nobody dies of grief
+      const [first, second] = players.filter((player) => player !== victim);
+      game.setLovers([first.getSocketId(), second.getSocketId()]);
 
       game.addPendingDeath(victim.getSocketId(), 'WEREWOLVES');
 

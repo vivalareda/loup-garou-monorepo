@@ -213,6 +213,11 @@ class CarelessPlayer {
   }
 
   private agreedVictim() {
+    // Only the werewolves are told who they may devour
+    if (this.phone.count('lobby:villagers-list') === 0) {
+      return;
+    }
+
     const [targets] = this.phone.last('lobby:villagers-list');
 
     return targets

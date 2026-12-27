@@ -1,5 +1,6 @@
 import { createRealtimeClient, type RealtimeClient } from '@repo/realtime';
 import type {
+  PendingPrompt,
   Player,
   PlayerListItem,
   Role,
@@ -113,6 +114,57 @@ const createGameState = () => ({
   prompt: null,
 });
 
+type RestoredPrompt = {
+  updates: Partial<MockPlayer>;
+  kind: MockPrompt['kind'];
+};
+
+/** What reopens the prompt a reconnected player still owes an answer to. */
+function restorePrompt(prompt: PendingPrompt): RestoredPrompt {
+  switch (prompt.kind) {
+    case 'CUPID':
+      return {
+        kind: 'CUPID',
+        updates: { isCupid: true, canSelectLovers: true, selectedLovers: [] },
+      };
+    case 'LOVERS':
+      return {
+        kind: 'LOVER',
+        updates: {
+          isLover: true,
+          loverName: prompt.partnerName,
+          canCloseLoverAlert: true,
+        },
+      };
+    case 'SEER':
+      return { kind: 'SEER', updates: { canPickSeerTarget: true } };
+    case 'WEREWOLF':
+      return {
+        kind: 'WEREWOLF',
+        updates: { villagersList: prompt.targets, werewolfVote: null },
+      };
+    case 'WITCH-HEAL':
+      return {
+        kind: 'WITCH-HEAL',
+        updates: { werewolfVictimId: prompt.victimSid, showHealModal: true },
+      };
+    case 'WITCH-POISON':
+      return { kind: 'WITCH-POISON', updates: { showPoisonModal: true } };
+    case 'DAY-VOTE':
+      return {
+        kind: 'DAY-VOTE',
+        updates: { showDayVoteModal: true, canVote: true },
+      };
+    case 'HUNTER':
+      return {
+        kind: 'HUNTER',
+        updates: { showHunterModal: true, hunterTargets: prompt.targets },
+      };
+    default:
+      throw new Error(`Unknown prompt: ${prompt satisfies never}`);
+  }
+}
+
 function createPlayerSocket(
   id: string,
   name: string,
@@ -138,7 +190,16 @@ function createPlayerSocket(
     });
 
     if (snapshot.pendingPrompt) {
-      console.log(`Player ${name} still owes`, snapshot.pendingPrompt);
+      const { updates, kind } = restorePrompt(snapshot.pendingPrompt);
+      getState().updatePlayerData(id, updates);
+      getState().askPlayer(id, kind);
+    }
+  });
+
+  // The hunter ran out of time: his shot no longer counts
+  socket.on('game:phase-timed-out', (phase) => {
+    if (phase === 'HUNTER') {
+      getState().updatePlayerData(id, { showHunterModal: false, prompt: null });
     }
   });
 

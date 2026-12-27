@@ -132,7 +132,7 @@ export class GameEvents {
       console.log('🎮 Admin starting game manually');
       this.game.assignRandomRoles();
       this.game.alertPlayersOfRoles();
-      this.io.emit('lobby:villagers-list', this.game.getVillagersList());
+      this.sendWerewolfTargets();
       this.segmentsManager.startGame();
     });
 
@@ -345,8 +345,20 @@ export class GameEvents {
 
     this.game.assignRoles();
     this.game.alertPlayersOfRoles();
-    this.io.emit('lobby:villagers-list', this.game.getVillagersList());
+    this.sendWerewolfTargets();
     this.segmentsManager.startGame();
+  }
+
+  /**
+   * Tells the werewolves who they may devour. Only them: next to the public
+   * roster, this list gives every werewolf away.
+   */
+  private sendWerewolfTargets() {
+    for (const werewolf of this.game.getLivingWerewolves()) {
+      this.io
+        .to(werewolf.getSocketId())
+        .emit('lobby:villagers-list', this.game.getVillagersList());
+    }
   }
 
   private isNameTaken(trimmedName: string) {
@@ -405,7 +417,7 @@ export class GameEvents {
     this.io.emit('lobby:players-list', ...this.lobbyState());
 
     if (this.segmentsManager.hasStarted()) {
-      this.io.emit('lobby:villagers-list', this.game.getVillagersList());
+      this.sendWerewolfTargets();
     }
 
     // A wolf coming back mid-vote also needs the current tallies

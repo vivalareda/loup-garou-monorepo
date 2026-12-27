@@ -2,6 +2,7 @@ import type { Role } from '@repo/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createGameRuntime, type GameRuntime } from '@/game-runtime';
 import type { Narrator } from '@/segments/narrator';
+import { SEGMENT_ORDER } from '@/segments/segments-manager';
 import { DashboardNarrator } from '@/server/dashboard-narrator';
 import { type FakeSocket, fakeSocket, newHost } from './helpers/fake-socket';
 
@@ -385,10 +386,7 @@ describe('the LOVERS intro, which the segment does not wait for', () => {
     const { runtime, narrator, start } = manualGame();
     const { hunter, target } = await start();
     runtime.game.setLovers([hunter.sid, target]);
-    runtime.segmentsManager.currentSegment =
-      runtime.segmentsManager.segments.findIndex(
-        (segment) => segment.type === 'LOVERS'
-      );
+    runtime.segmentsManager.currentSegment = SEGMENT_ORDER.indexOf('LOVERS');
 
     void runtime.segmentsManager.playSegment();
     runtime.reset();

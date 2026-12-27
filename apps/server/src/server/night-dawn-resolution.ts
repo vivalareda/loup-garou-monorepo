@@ -1,4 +1,4 @@
-import { Deferred, Duration, Effect, Option } from 'effect';
+import { Deferred, Effect } from 'effect';
 import type { Game } from '@/core/game';
 import type { Clip } from '@/segments/clips';
 import type { SegmentsManager } from '@/segments/segments-manager';
@@ -17,7 +17,7 @@ import type { Broadcaster } from '@/server/broadcaster';
  * and then reveals the deaths and opens the day.
  */
 export class NightDawnResolution {
-  private pendingHunterPick: Deferred.Deferred<string> | null = null;
+  private pendingHunterPick: Deferred.Deferred<string | null> | null = null;
   /** The hunter was asked for a target this dawn (he shoots only once). */
   private hunterHadHisShot = false;
 
@@ -53,6 +53,13 @@ export class NightDawnResolution {
     Deferred.doneUnsafe(pick, Effect.succeed(targetSid));
 
     return true;
+  }
+
+  /** The hunter's phone is gone for good: nobody is left to shoot. */
+  giveUpHunterPick() {
+    if (this.pendingHunterPick) {
+      Deferred.doneUnsafe(this.pendingHunterPick, Effect.succeed(null));
+    }
   }
 
   hasPendingPick() {
@@ -196,15 +203,13 @@ export class NightDawnResolution {
         return null;
       }
 
-      const pick = yield* Deferred.make<string>();
+      const pick = yield* Deferred.make<string | null>();
       this.pendingHunterPick = pick;
       this.io.to(hunter.getSocketId()).emit('hunter:pick-required', targets);
 
-      const result = yield* Effect.timeoutOption(
-        Deferred.await(pick),
-        Duration.seconds(60)
-      ).pipe(
-        // Picked, timed out or interrupted: the pick is no longer pending.
+      // He takes all the time he needs
+      return yield* Deferred.await(pick).pipe(
+        // Picked, given up or interrupted: the pick is no longer pending.
         // A newer pick may be pending by now, so only clear our own
         Effect.ensuring(
           Effect.sync(() => {
@@ -214,13 +219,6 @@ export class NightDawnResolution {
           })
         )
       );
-
-      if (Option.isNone(result)) {
-        // His phone still asks for a shot that no longer counts
-        this.io.to(hunter.getSocketId()).emit('game:phase-timed-out', 'HUNTER');
-      }
-
-      return Option.getOrNull(result);
     });
   }
 }

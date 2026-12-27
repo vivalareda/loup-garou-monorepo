@@ -318,27 +318,76 @@ describe('a table that plays through its phones locking', () => {
     expect(table.phase()).not.toBe('DAY');
   });
 
-  it('withdraws the shot of a hunter who took too long, by day and by night', async () => {
-    await firstNight();
-    await playUntilDayVote(table);
-    voteOut(table, table.phone(3));
-    await table.untilPrompted(table.phone(3), 'hunter:pick-required');
-    await vi.advanceTimersByTimeAsync(61_000);
+  describe('the last shot of the hunter', () => {
+    const FOREVER_MS = 9 * 60_000;
+    const GRACE_MS = 91_000;
 
-    expect(table.phone(3).last('game:phase-timed-out')).toEqual(['HUNTER']);
-    // Nobody else learns of it
-    expect(table.phone(0).count('game:phase-timed-out')).toBe(0);
+    it.each(['day', 'night'] as const)(
+      'waits for him as long as he needs, by %s',
+      async (time) => {
+        const hunter = await askHunter(table, time);
+        await vi.advanceTimersByTimeAsync(FOREVER_MS);
 
-    const night = seatTable(ROLES);
-    await playUntilVictim(
-      night,
-      [night.phone(2), night.phone(4)],
-      night.phone(3)
+        expect(hunter.count('game:phase-timed-out')).toBe(0);
+        expect(table.livingNames()).toContain('p6');
+
+        // His phone locks for a while: it still asks him when he is back
+        hunter.drop();
+        await vi.advanceTimersByTimeAsync(GRACE_MS / 2);
+        expect(hunter.rejoin().pendingPrompt?.kind).toBe('HUNTER');
+
+        hunter.send('hunter:killed-player', table.phone(6).sid);
+        await vi.advanceTimersByTimeAsync(CLIP_MS);
+        expect(table.livingNames()).not.toContain('p6');
+      }
     );
-    await playUntilDayVote(night);
 
-    expect(night.phone(3).last('game:phase-timed-out')).toEqual(['HUNTER']);
-    expect(night.phone(0).count('game:phase-timed-out')).toBe(0);
+    it.each(['day', 'night'] as const)(
+      'goes on without it once his phone is gone for good, by %s',
+      async (time) => {
+        const hunter = await askHunter(table, time);
+        const before = table.livingNames().filter((name) => name !== 'p3');
+        hunter.drop();
+        await vi.advanceTimersByTimeAsync(GRACE_MS + CLIP_MS);
+
+        expect(table.livingNames()).toEqual(before);
+        await (time === 'day'
+          ? table.untilPhase('SEER')
+          : table.untilPrompted(table.phone(0), 'day:voting-phase-start'));
+        expect(hunter.rejoin().pendingPrompt).toBeUndefined();
+      }
+    );
+
+    it('is not waited for when he left while the village was voting him out', async () => {
+      await firstNight();
+      await playUntilDayVote(table);
+      const hunter = table.phone(3);
+      hunter.drop();
+      // His seat is still kept when the vote ends, and lost in its clips
+      await vi.advanceTimersByTimeAsync(GRACE_MS - CLIP_MS - 2000);
+      voteOut(table, hunter);
+      await table.untilPhase('SEER');
+
+      expect(table.livingNames()).not.toContain('p3');
+    });
+
+    it('is told as grief when the village voted his lover out', async () => {
+      const [wolf, , , hunter, , victim, lover] = table.phones;
+      await playUntilVictim(table, [hunter, lover], victim);
+      await playUntilDayVote(table);
+      voteOut(table, lover);
+      await table.untilPrompted(hunter, 'hunter:pick-required');
+
+      expect(table.clips.slice(-3)).toEqual([
+        'day/village-has-voted',
+        'day/victim-had-a-lover',
+        'day/grieving-lover-is-hunter',
+      ]);
+
+      hunter.send('hunter:killed-player', wolf.sid);
+      await table.untilPhase('FINISHED');
+      expect(table.clips.at(-1)).toBe('end/villagers-won');
+    });
   });
 
   it('tells only the werewolves who is not one', async () => {
@@ -652,14 +701,15 @@ describe('a werewolf in love with a villager', () => {
     await table.untilPrompted(witch, 'witch:pick-poison-player');
     witch.send('witch:poisoned-player', hunter.sid);
     await table.untilPrompted(hunter, 'hunter:pick-required');
-    // He holds his fire until his time runs out
+    // He leaves without a shot
+    hunter.drop();
     await table.untilPhase('FINISHED');
 
     expect(table.clips.at(-1)).toBe('end/lovers-won');
     expect(wolf.last('alert:player-won')[0].winningFaction).toBe('lovers');
     expect(witch.count('alert:player-won')).toBe(1);
     expect(cupid.count('alert:player-lost')).toBe(1);
-    expect(hunter.count('alert:player-lost')).toBe(1);
+    expect(hunter.rejoin().didWin).toBe(false);
 
     witch.drop();
     expect(witch.rejoin().didWin).toBe(true);
@@ -684,6 +734,32 @@ describe('a werewolf in love with a villager', () => {
     expect(lover.rejoin().didWin).toBe(false);
   });
 });
+
+/** The hunter, asked for his target: voted out, or devoured. */
+async function askHunter(table: Table, time: 'day' | 'night') {
+  const hunter = table.phone(3);
+  const lovers = [table.phone(2), table.phone(4)] as const;
+  await playUntilVictim(
+    table,
+    lovers,
+    time === 'day' ? table.phone(5) : hunter
+  );
+
+  if (time === 'day') {
+    await playUntilDayVote(table);
+    voteOut(table, hunter);
+  } else {
+    const witch = table.phone(2);
+    await table.untilPrompted(witch, 'witch:can-heal');
+    witch.send('witch:skipped-heal');
+    await table.untilPrompted(witch, 'witch:pick-poison-player');
+    witch.send('witch:skipped-poison');
+  }
+
+  await table.untilPrompted(hunter, 'hunter:pick-required');
+
+  return hunter;
+}
 
 /** Four seats, of which the last phone has not joined yet. */
 function almostFull() {

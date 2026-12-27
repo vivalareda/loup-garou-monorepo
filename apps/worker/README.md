@@ -151,7 +151,7 @@ casual traffic out. Before sharing the URL beyond friends:
   by `AudioManager.playAudio` after every clip: a clip that outlives its
   game rejects with `StaleGame`, so no further clip of a sequence plays
   and the segment or resolution awaiting it stops. A pending hunter pick
-  is cancelled (with its 60s timeout), and the lovers alerts skip
+  is cancelled, and the lovers alerts skip
   themselves.
   A segment also ends only once: a repeated finish (double vote, a
   deadline racing the last action) is ignored.

@@ -21,10 +21,9 @@ const SEGMENT_TIMEOUTS = {
   'WITCH-POISON': { defaultMs: 60_000, envVar: 'WITCH_POISON_TIMEOUT_MS' },
   // A family argues for a while before voting — leave them room
   DAY: { defaultMs: 600_000, envVar: 'DAY_VOTE_TIMEOUT_MS' },
-  HUNTER: { defaultMs: 60_000, envVar: 'HUNTER_TIMEOUT_MS' },
-} satisfies Record<SegmentType, { defaultMs: number; envVar: string }>;
+} satisfies Record<CycleSegment, { defaultMs: number; envVar: string }>;
 
-export function resolveSegmentTimeoutMs(segmentType: SegmentType): number {
+export function resolveSegmentTimeoutMs(segmentType: CycleSegment): number {
   const config = SEGMENT_TIMEOUTS[segmentType];
 
   const rawValue = process.env[config.envVar] ?? process.env.SEGMENT_TIMEOUT_MS;
@@ -342,7 +341,7 @@ export class SegmentsManager {
    * Times the segment out unless it ends first: the deadline is a sleep
    * among the segment's fibers, so ending the segment cancels it.
    */
-  private startDeadline(segmentType: SegmentType) {
+  private startDeadline(segmentType: CycleSegment) {
     const timeoutMs = resolveSegmentTimeoutMs(segmentType);
 
     if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {

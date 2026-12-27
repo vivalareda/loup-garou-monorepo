@@ -163,9 +163,17 @@ class CarelessPlayer {
 
   private ask(prompt: Prompt) {
     this.prompt = prompt;
-    // One in ten never answers: the deadline has to
+    const neverAnswers = this.random() < 0.1;
+    const answerInSteps = Math.ceil(this.random() * 15);
+
+    // One in ten never answers: the deadline has to. The hunter has none,
+    // so he only takes very long
     this.answerInSteps =
-      this.random() < 0.1 ? Infinity : Math.ceil(this.random() * 15);
+      neverAnswers && prompt === 'hunter:pick-required'
+        ? answerInSteps * 20
+        : neverAnswers
+          ? Infinity
+          : answerInSteps;
   }
 
   private answer(prompt: Prompt) {

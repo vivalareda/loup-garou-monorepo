@@ -26,6 +26,11 @@ export class EventsActions {
     );
   }
 
+  giveUpHunterPick() {
+    this.dayVoteResolution.giveUpHunterPick();
+    this.segmentsManager.nightDawnResolution.giveUpHunterPick();
+  }
+
   /** Is any resolution currently paused waiting on a hunter pick? */
   hasPendingHunterPick() {
     return (

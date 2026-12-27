@@ -186,7 +186,7 @@ describe('Post day-vote death scenarios (notes.md)', () => {
     expect(playedAudio()).toEqual([
       'day/village-has-voted',
       'day/victim-had-a-lover',
-      'day/hunter-takes-last-shot',
+      'day/grieving-lover-is-hunter',
       'end/villagers-won',
     ]);
   });
@@ -242,7 +242,7 @@ describe('Post day-vote death scenarios (notes.md)', () => {
     expect(eventsActions.submitHunterPick('anyone')).toBe(false);
   });
 
-  it('hunter revenge times out after 60s and skips the revenge kill', async () => {
+  it('waits for the hunter until the shot is given up, then nobody is shot', async () => {
     vi.useFakeTimers();
 
     try {
@@ -256,7 +256,10 @@ describe('Post day-vote death scenarios (notes.md)', () => {
       eventsActions.handleDayVote('b-id', 'h-id');
       eventsActions.handleDayVote('w-id', 'h-id');
       const resolution = eventsActions.handleDayVote('h-id', 'a-id');
-      await vi.advanceTimersByTimeAsync(60_000);
+      await vi.advanceTimersByTimeAsync(3_600_000);
+      expect(eventsActions.hasPendingHunterPick()).toBe(true);
+
+      eventsActions.giveUpHunterPick();
       await resolution;
 
       expect(hunter.isAlive).toBe(false);

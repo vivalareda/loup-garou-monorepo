@@ -13,6 +13,7 @@ import type { GameSimulator } from '@/simulation/game-simulator';
 export const LOVER_CUES = [
   'dawn/victim-had-a-lover',
   'day/victim-had-a-lover',
+  'day/grieving-lover-is-hunter',
   'dawn/grieving-lover-is-hunter',
   'dawn/hunter-and-lover-died',
   'dawn/hunter-shot-a-lover',
@@ -25,6 +26,7 @@ export const LOVER_CUES = [
 export const HUNTER_CUES = [
   'dawn/hunter-takes-last-shot',
   'day/hunter-takes-last-shot',
+  'day/grieving-lover-is-hunter',
   'dawn/grieving-lover-is-hunter',
   'dawn/hunter-and-lover-died',
   'dawn/hunter-shot-a-lover',

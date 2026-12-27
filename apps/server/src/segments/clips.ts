@@ -45,7 +45,9 @@ export const CLIPS = [
   'day/village-has-voted',
   // After the vote, or someone leaving: their lover dies of grief
   'day/victim-had-a-lover',
+  // The hunter is dead and may shoot: voted out, or dying of grief
   'day/hunter-takes-last-shot',
+  'day/grieving-lover-is-hunter',
 
   'end/villagers-won',
   'end/werewolves-won',

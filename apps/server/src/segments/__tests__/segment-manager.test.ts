@@ -153,7 +153,6 @@ describe('SegmentsManager', () => {
     expect(resolveSegmentTimeoutMs('WITCH-HEAL')).toBe(60_000);
     expect(resolveSegmentTimeoutMs('WITCH-POISON')).toBe(60_000);
     expect(resolveSegmentTimeoutMs('DAY')).toBe(600_000);
-    expect(resolveSegmentTimeoutMs('HUNTER')).toBe(60_000);
 
     // Each is overridable by its own env var without touching the others
     vi.stubEnv('DAY_VOTE_TIMEOUT_MS', '5000');

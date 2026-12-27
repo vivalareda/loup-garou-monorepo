@@ -325,13 +325,13 @@ describe('a hunter pick pending across a reset', () => {
       await flush();
       expect(eventsActions.hasPendingHunterPick()).toBe(false);
       await old.run;
-      // Its 60s timeout is cancelled, not just left to fire
+      // It leaves no timer behind
       expect(vi.getTimerCount()).toBe(0);
 
       await vi.advanceTimersByTimeAsync(30_000);
       const second = await start();
       const current = await waitForPick(second.hunter.sid);
-      // Past the old pick's 60s: the new one must still be pending
+      // Nothing left of the old pick may end the new one
       await vi.advanceTimersByTimeAsync(31_000);
       expect(eventsActions.hasPendingHunterPick()).toBe(true);
 

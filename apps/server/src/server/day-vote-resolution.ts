@@ -1,5 +1,5 @@
 import type { DeathCause } from '@repo/types';
-import { Deferred, Duration, Effect, Option } from 'effect';
+import { Deferred, Effect } from 'effect';
 import type { Game } from '@/core/game';
 import type { Player } from '@/core/player';
 import type { Clip } from '@/segments/clips';
@@ -17,7 +17,7 @@ import type { Broadcaster } from '@/server/broadcaster';
  * program's position, not in flags spread across handlers.
  */
 export class DayVoteResolution {
-  private pendingHunterPick: Deferred.Deferred<string> | null = null;
+  private pendingHunterPick: Deferred.Deferred<string | null> | null = null;
   /** Players gone for good today whose death is still to be followed up. */
   private departed: Player[] = [];
 
@@ -43,6 +43,13 @@ export class DayVoteResolution {
     Deferred.doneUnsafe(pick, Effect.succeed(targetSid));
 
     return true;
+  }
+
+  /** The hunter's phone is gone for good: nobody is left to shoot. */
+  giveUpHunterPick() {
+    if (this.pendingHunterPick) {
+      Deferred.doneUnsafe(this.pendingHunterPick, Effect.succeed(null));
+    }
   }
 
   hasPendingPick() {
@@ -146,7 +153,10 @@ export class DayVoteResolution {
    * any of the dead was the hunter he takes a revenge shot — recursively,
    * since the revenge target can itself be a lover.
    */
-  private resolveConsequences(dead: Player): Effect.Effect<void> {
+  private resolveConsequences(
+    dead: Player,
+    diedOfGrief = false
+  ): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
       const partner = this.game.isPlayerLover(dead)
         ? this.game.getPartner(dead)
@@ -155,12 +165,16 @@ export class DayVoteResolution {
       if (partner?.isAlive) {
         yield* this.play('day/victim-had-a-lover');
         this.killPlayer(partner, 'PARTNER_SUICIDE');
-        yield* this.resolveConsequences(partner);
+        yield* this.resolveConsequences(partner, true);
       }
 
       // A hunter who left the game has nobody holding the phone to shoot
       if (dead.getRole() === 'HUNTER' && !dead.hasLeft) {
-        yield* this.play('day/hunter-takes-last-shot');
+        yield* this.play(
+          diedOfGrief
+            ? 'day/grieving-lover-is-hunter'
+            : 'day/hunter-takes-last-shot'
+        );
 
         const targetSid = yield* this.awaitHunterPick();
 
@@ -184,19 +198,17 @@ export class DayVoteResolution {
       const targets = this.game.getHunterTargets();
 
       // Nobody to ask, or nobody left to shoot
-      if (!hunter || targets.length === 0) {
+      if (!hunter || hunter.hasLeft || targets.length === 0) {
         return null;
       }
 
-      const pick = yield* Deferred.make<string>();
+      const pick = yield* Deferred.make<string | null>();
       this.pendingHunterPick = pick;
       this.io.to(hunter.getSocketId()).emit('hunter:pick-required', targets);
 
-      const result = yield* Effect.timeoutOption(
-        Deferred.await(pick),
-        Duration.seconds(60)
-      ).pipe(
-        // Picked, timed out or interrupted: the pick is no longer pending.
+      // He takes all the time he needs
+      return yield* Deferred.await(pick).pipe(
+        // Picked, given up or interrupted: the pick is no longer pending.
         // A newer pick may be pending by now, so only clear our own
         Effect.ensuring(
           Effect.sync(() => {
@@ -206,19 +218,6 @@ export class DayVoteResolution {
           })
         )
       );
-
-      return Option.match(result, {
-        onNone: () => {
-          console.warn('Hunter pick timed out — skipping revenge kill');
-          // His phone still asks for a shot that no longer counts
-          this.io
-            .to(hunter.getSocketId())
-            .emit('game:phase-timed-out', 'HUNTER');
-
-          return null;
-        },
-        onSome: (target) => target,
-      });
     });
   }
 

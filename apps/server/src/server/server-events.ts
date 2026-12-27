@@ -931,7 +931,11 @@ export class GameEvents {
       return;
     }
 
-    if (!player.isAlive || this.segmentsManager.hasFinished()) {
+    // Of the dead, only the hunter may still be waited on, for his last shot
+    if (
+      this.segmentsManager.hasFinished() ||
+      (!player.isAlive && player.role !== 'HUNTER')
+    ) {
       return;
     }
 
@@ -977,11 +981,14 @@ export class GameEvents {
 
   /** The grace ran out: the disconnect now counts as a death. */
   private expireGrace(player: Player) {
-    if (
-      player.isConnected ||
-      !player.isAlive ||
-      this.segmentsManager.hasFinished()
-    ) {
+    if (player.isConnected || this.segmentsManager.hasFinished()) {
+      return;
+    }
+
+    if (!player.isAlive) {
+      player.hasLeft = true;
+      this.giveUpShotOf(player);
+
       return;
     }
 
@@ -1001,6 +1008,7 @@ export class GameEvents {
     }
 
     this.game.recordNightDeparture(player);
+    this.giveUpShotOf(player);
 
     // Unless deaths are still queued for dawn, this may decide the game
     if (this.segmentsManager.isGameOver()) {
@@ -1009,6 +1017,13 @@ export class GameEvents {
 
     this.askVotersAgain(player, 'werewolf:pick-required');
     this.reevaluatePhaseCompletion();
+  }
+
+  /** Nothing else ends the wait for the last shot of a hunter who left. */
+  private giveUpShotOf(player: Player) {
+    if (player.role === 'HUNTER') {
+      this.eventsActions.giveUpHunterPick();
+    }
   }
 
   private handleDayDeparture(player: Player) {

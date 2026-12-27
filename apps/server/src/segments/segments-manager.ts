@@ -69,6 +69,8 @@ export class SegmentsManager {
   private isFirstNight = true;
   /** A night begins with the next segment played: the narrator says so. */
   private isNightfall = true;
+  /** Healing is over but not the witch's turn: her eyes are still open. */
+  private isWitchAwake = false;
   /**
    * The segment's action ran and its players may answer it. Not yet while
    * the intro plays (everyone's eyes may still be open), and no longer once
@@ -177,6 +179,8 @@ export class SegmentsManager {
     this.gameFinished = false;
     this.isFirstNight = true;
     this.isNightfall = true;
+    this.isWitchAwake = false;
+    this.audioManager.isBrief = false;
   }
 
   isHunterInDeathQueue() {
@@ -264,7 +268,9 @@ export class SegmentsManager {
             yield* this.audioManager.playNightfallAudio();
           }
 
-          yield* this.audioManager.playSegmentAudio(segmentType, true);
+          yield* segmentType === 'WITCH-POISON' && !this.isWitchAwake
+            ? this.audioManager.playWitchWakesUpToPoisonAudio()
+            : this.audioManager.playSegmentAudio(segmentType, true);
           this.actionOpen = true;
           this.actions[segmentType]();
           this.startDeadline(segmentType);
@@ -465,7 +471,10 @@ export class SegmentsManager {
 
     await this.runInSegment(
       Effect.gen({ self: this }, function* () {
-        if (playEndAudio && !this.staysAwakeAfter(segmentType)) {
+        // A segment that was passed over woke nobody up
+        this.isWitchAwake = playEndAudio && this.staysAwakeAfter(segmentType);
+
+        if (playEndAudio && !this.isWitchAwake) {
           yield* this.audioManager.playSegmentAudio(segmentType, false);
         }
 
@@ -475,6 +484,7 @@ export class SegmentsManager {
         if (this.currentSegment === 0) {
           this.isFirstNight = false;
           this.isNightfall = true;
+          this.audioManager.isBrief = true;
         }
 
         void this.playSegment();

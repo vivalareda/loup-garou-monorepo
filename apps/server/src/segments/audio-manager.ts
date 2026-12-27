@@ -1,7 +1,7 @@
 import type { SegmentType, WinningFaction } from '@repo/types';
 import { Effect, Semaphore } from 'effect';
 import type { DeathManager } from '@/core/death-manager';
-import type { Clip } from './clips';
+import { type Clip, SHORT_CLIPS } from './clips';
 import { type Narrator, silentNarrator } from './narrator';
 
 /**
@@ -14,6 +14,8 @@ export class AudioManager {
   private readonly narrator: Narrator;
   /** Held while a clip is heard: the narrator says one thing at a time. */
   private readonly speaker = Semaphore.makeUnsafe(1);
+  /** The table heard the full lines already: see SHORT_CLIPS. */
+  isBrief = false;
 
   constructor(deathManager: DeathManager, narrator: Narrator = silentNarrator) {
     this.deathManager = deathManager;
@@ -76,6 +78,11 @@ export class AudioManager {
     }
 
     return 'dawn/nobody-died';
+  }
+
+  /** The witch has nobody to heal tonight: she only wakes up to poison. */
+  playWitchWakesUpToPoisonAudio() {
+    return this.playAudio('witch/wakes-up-with-a-potion-left');
   }
 
   playVillagersWonAudio() {
@@ -169,8 +176,7 @@ export class AudioManager {
       case 'villagers':
         return this.playVillagersWonAudio();
       case 'lovers':
-        // No clip was recorded for them: the phones tell
-        return Effect.void;
+        return this.playAudio('end/lovers-won');
       default:
         throw new Error(`Unknown faction: ${winner satisfies never}`);
     }
@@ -187,13 +193,17 @@ export class AudioManager {
     return Effect.uninterruptibleMask((restore) =>
       Effect.gen({ self: this }, function* () {
         yield* restore(Semaphore.take(this.speaker, 1));
-        const heard = this.speak(file);
+
+        const heard = this.speak(
+          this.isBrief ? (SHORT_CLIPS[file] ?? file) : file
+        );
+
         yield* restore(Effect.promise(() => heard));
       })
     );
   }
 
-  private async speak(file: string) {
+  private async speak(file: Clip) {
     try {
       await this.narrator.play(file);
     } catch (error) {

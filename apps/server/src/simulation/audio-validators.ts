@@ -30,7 +30,11 @@ export const HUNTER_CUES = [
   'dawn/hunter-shot-a-lover',
 ] as const;
 
-export const WINNER_CUES = ['end/villagers-won', 'end/werewolves-won'] as const;
+export const WINNER_CUES = [
+  'end/villagers-won',
+  'end/werewolves-won',
+  'end/lovers-won',
+] as const;
 
 function intersects(log: string[], cues: readonly string[]) {
   return cues.some((cue) => log.includes(cue));
@@ -43,8 +47,7 @@ function intersects(log: string[], cues: readonly string[]) {
 export function assertCompleted(sim: GameSimulator) {
   expect(sim.error).toBeNull();
   expect(sim.winner).not.toBeNull();
-  // The lovers' victory has no clip
-  expect(intersects(sim.audioLog, WINNER_CUES)).toBe(sim.winner !== 'lovers');
+  expect(intersects(sim.audioLog, WINNER_CUES)).toBe(true);
 }
 
 /**

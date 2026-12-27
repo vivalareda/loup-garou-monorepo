@@ -21,8 +21,9 @@ export const CLIPS = [
 
   // Only while the witch has the healing potion, and there is a victim
   'witch/wakes-up-to-a-victim',
-  // Before the witch may poison someone
+  // Before the witch may poison someone, still awake from healing or not
   'witch/has-a-potion-left',
+  'witch/wakes-up-with-a-potion-left',
   'witch/falls-asleep',
 
   // Opens every dawn; one of the next clips then tells the night
@@ -48,6 +49,33 @@ export const CLIPS = [
 
   'end/villagers-won',
   'end/werewolves-won',
+  'end/lovers-won',
+
+  // See SHORT_CLIPS
+  'night/village-falls-asleep-short',
+  'seer/wakes-up-short',
+  'seer/falls-asleep-short',
+  'werewolves/wake-up-short',
+  'werewolves/fall-asleep-short',
+  'witch/wakes-up-to-a-victim-short',
+  'witch/has-a-potion-left-short',
+  'day/debate-begins-short',
 ] as const;
 
 export type Clip = (typeof CLIPS)[number];
+
+/**
+ * What the narrator says instead once the first night and day are over:
+ * everyone knows these lines by then, and waits for them with their eyes
+ * closed. Whatever tells a death is left out, to stay dramatic every time.
+ */
+export const SHORT_CLIPS: Partial<Record<Clip, Clip>> = {
+  'night/village-falls-asleep': 'night/village-falls-asleep-short',
+  'seer/wakes-up': 'seer/wakes-up-short',
+  'seer/falls-asleep': 'seer/falls-asleep-short',
+  'werewolves/wake-up': 'werewolves/wake-up-short',
+  'werewolves/fall-asleep': 'werewolves/fall-asleep-short',
+  'witch/wakes-up-to-a-victim': 'witch/wakes-up-to-a-victim-short',
+  'witch/has-a-potion-left': 'witch/has-a-potion-left-short',
+  'day/debate-begins': 'day/debate-begins-short',
+};

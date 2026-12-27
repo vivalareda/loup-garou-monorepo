@@ -268,8 +268,8 @@ function referee(table: Table, players: CarelessPlayer[], watcher: Phone) {
     `the narrator talked over himself: ${table.overlaps.join()}`
   );
 
-  const nights = table.clips.filter(
-    (clip) => clip === 'night/village-falls-asleep'
+  const nights = table.clips.filter((clip) =>
+    clip.startsWith('night/village-falls-asleep')
   ).length;
 
   for (const player of players) {

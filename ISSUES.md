@@ -32,10 +32,3 @@ event.
   boundary in `server-events.ts`), plus a per-socket event budget. Also
   add a top-level error boundary so one throwing handler cannot crash the
   process.
-
-## 12. No clip for a lovers' victory
-
-The two lovers can win together, but no narration was recorded for it: the
-screens announce that victory in silence. `audio-manager.ts` skips it on
-purpose (`playWinnerAudio`); add the clip under
-`apps/dashboard/public/audio/end/` and play it there.

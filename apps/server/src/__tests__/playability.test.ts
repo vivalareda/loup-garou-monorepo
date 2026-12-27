@@ -504,8 +504,8 @@ describe('a table that plays through its phones locking', () => {
     ]);
     expect(table.clips.slice(-3)).toEqual([
       'day/village-has-voted',
-      'night/village-falls-asleep',
-      'seer/wakes-up',
+      'night/village-falls-asleep-short',
+      'seer/wakes-up-short',
     ]);
   });
 });
@@ -526,6 +526,57 @@ describe('the narration', () => {
       'seer/wakes-up',
       'seer/falls-asleep',
       'werewolves/wake-up',
+    ]);
+  });
+
+  it('is brief from the second night on, until a new game', async () => {
+    const table = seatTable(ROLES);
+    const [wolf, , witch, , seer, victim, bystander] = table.phones;
+    await playUntilVictim(table, [witch, seer], victim);
+    await table.untilPrompted(witch, 'witch:can-heal');
+    witch.send('witch:healed-player');
+    await table.untilPrompted(witch, 'witch:pick-poison-player');
+    witch.send('witch:skipped-poison');
+    await table.untilPrompted(wolf, 'day:voting-phase-start');
+
+    expect(table.clips).toContain('witch/has-a-potion-left');
+    expect(table.clips.at(-1)).toBe('day/debate-begins');
+
+    voteOut(table, bystander);
+    await table.untilPrompted(seer, 'seer:pick-required');
+    const secondNight = table.clips.indexOf('night/village-falls-asleep-short');
+    seer.send('seer:picked-player', wolf.sid);
+    await table.untilPrompted(wolf, 'werewolf:pick-required');
+    wolf.send('werewolf:player-voted', victim.sid);
+    await table.untilPrompted(witch, 'witch:pick-poison-player');
+    witch.send('witch:skipped-poison');
+    await table.untilPrompted(wolf, 'day:voting-phase-start');
+
+    // The healing potion is gone: the witch wakes up for the poison alone
+    expect(table.clips.slice(secondNight)).toEqual([
+      'night/village-falls-asleep-short',
+      'seer/wakes-up-short',
+      'seer/falls-asleep-short',
+      'werewolves/wake-up-short',
+      'werewolves/fall-asleep-short',
+      'witch/wakes-up-with-a-potion-left',
+      'witch/falls-asleep',
+      'dawn/village-wakes-up',
+      'dawn/someone-died',
+      'day/debate-begins-short',
+    ]);
+
+    table.runtime.reset();
+
+    for (const phone of table.phones) {
+      phone.send('player:join', phone.name);
+    }
+
+    await table.untilPrompted(table.phone(1), 'cupid:pick-required');
+
+    expect(table.clips.slice(-2)).toEqual([
+      'night/village-falls-asleep',
+      'cupid/wakes-up',
     ]);
   });
 
@@ -604,6 +655,7 @@ describe('a werewolf in love with a villager', () => {
     // He holds his fire until his time runs out
     await table.untilPhase('FINISHED');
 
+    expect(table.clips.at(-1)).toBe('end/lovers-won');
     expect(wolf.last('alert:player-won')[0].winningFaction).toBe('lovers');
     expect(witch.count('alert:player-won')).toBe(1);
     expect(cupid.count('alert:player-lost')).toBe(1);

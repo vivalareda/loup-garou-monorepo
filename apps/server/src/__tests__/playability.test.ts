@@ -508,6 +508,50 @@ describe('a table that plays through its phones locking', () => {
 });
 
 describe('the narration', () => {
+  it('finishes the lovers clip before it moves on, however fast they tap', async () => {
+    // As long as the real recording, and the lovers tap within it
+    const table = seatTable(ROLES, 13_000);
+    await playUntilWolves(table, [table.phone(2), table.phone(4)]);
+
+    expect(table.overlaps).toEqual([]);
+    expect(table.clips).toEqual([
+      'Intro',
+      'Cupidon/Cupidon-1',
+      'Cupidon/Cupidon-2',
+      'Lovers/combined_lover',
+      'Lovers/Lover-3',
+      'Seer/Seer-1',
+      'Seer/Seer-2',
+      'Werewolves/Werewolves-1',
+    ]);
+  });
+
+  it('finishes the victory clip before the next game begins', async () => {
+    const table = seatTable(ROLES);
+    await playUntilVictim(
+      table,
+      [table.phone(2), table.phone(4)],
+      table.phone(5)
+    );
+    await playUntilDayVote(table);
+    voteOut(table, table.phone(0));
+    await table.untilPhase('FINISHED');
+    table.runtime.reset();
+
+    for (const phone of table.phones) {
+      phone.send('player:join', phone.name);
+    }
+
+    await table.untilPrompted(table.phone(1), 'cupid:pick-required');
+
+    expect(table.overlaps).toEqual([]);
+    expect(table.clips.slice(-3)).toEqual([
+      'End-game/Villagers-won',
+      'Intro',
+      'Cupidon/Cupidon-1',
+    ]);
+  });
+
   it('does not open the debate when the night decided the game', async () => {
     const table = seatTable(['WEREWOLF', 'CUPID', 'WITCH', 'HUNTER']);
     const wolf = table.phone(0);

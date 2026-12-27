@@ -1,5 +1,5 @@
 import type { SegmentType, WinningFaction } from '@repo/types';
-import { Effect } from 'effect';
+import { Effect, Semaphore } from 'effect';
 import type { DeathManager } from '@/core/death-manager';
 import { type Narrator, silentNarrator } from './narrator';
 
@@ -11,6 +11,8 @@ import { type Narrator, silentNarrator } from './narrator';
 export class AudioManager {
   deathManager: DeathManager;
   private readonly narrator: Narrator;
+  /** Held while a clip is heard: the narrator says one thing at a time. */
+  private readonly speaker = Semaphore.makeUnsafe(1);
 
   constructor(deathManager: DeathManager, narrator: Narrator = silentNarrator) {
     this.deathManager = deathManager;
@@ -177,17 +179,29 @@ export class AudioManager {
   }
 
   /**
-   * Plays one clip. Interrupting it stops the wait, not the narrator:
-   * the clip itself plays on, but nothing sequenced after it starts. A
-   * clip that fails to play is skipped: the game goes on without it.
+   * Plays one clip, once the clip being heard is over. Interrupting it
+   * stops the wait, not the narrator: a clip that has started plays on, and
+   * the next one, whoever asks for it, still waits for its end. A clip
+   * interrupted before its turn is never heard. A clip that fails to play
+   * is skipped: the game goes on without it.
    */
   playAudio(file: string) {
-    return Effect.promise(async () => {
-      try {
-        await this.narrator.play(file);
-      } catch (error) {
-        console.error(`Could not play ${file}:`, error);
-      }
-    });
+    return Effect.uninterruptibleMask((restore) =>
+      Effect.gen({ self: this }, function* () {
+        yield* restore(Semaphore.take(this.speaker, 1));
+        const heard = this.speak(file);
+        yield* restore(Effect.promise(() => heard));
+      })
+    );
+  }
+
+  private async speak(file: string) {
+    try {
+      await this.narrator.play(file);
+    } catch (error) {
+      console.error(`Could not play ${file}:`, error);
+    } finally {
+      Effect.runSync(Semaphore.release(this.speaker, 1));
+    }
   }
 }

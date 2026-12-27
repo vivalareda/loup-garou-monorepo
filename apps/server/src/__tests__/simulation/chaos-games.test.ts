@@ -263,6 +263,11 @@ function referee(table: Table, players: CarelessPlayer[], watcher: Phone) {
   const isMixedCouple =
     game.getLovers().filter((lover) => lover.role === 'WEREWOLF').length === 1;
 
+  check(
+    table.overlaps.length === 0,
+    `the narrator talked over himself: ${table.overlaps.join()}`
+  );
+
   const nights = table.clips.filter((clip) => clip === 'Intro').length;
 
   for (const player of players) {
@@ -382,7 +387,7 @@ describe('games among careless players', () => {
         () => random() - 0.5
       );
 
-      const table = seatTable(roles, 3000);
+      const table = seatTable(roles, 13_000);
 
       const players = table.phones.map(
         (phone, seat) =>

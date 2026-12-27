@@ -105,6 +105,9 @@ export function seatTable(roles: readonly Role[], clipMs = CLIP_MS) {
 
   const host = newHost();
   const clips: string[] = [];
+  /** Clips that started while another one was still being heard. */
+  const overlaps: string[] = [];
+  let playing: string | undefined;
 
   const runtime = createGameRuntime({
     host,
@@ -113,7 +116,18 @@ export function seatTable(roles: readonly Role[], clipMs = CLIP_MS) {
       play: (clip) => {
         clips.push(clip);
 
-        return new Promise((resolve) => setTimeout(resolve, clipMs));
+        if (playing !== undefined) {
+          overlaps.push(`${clip} over ${playing}`);
+        }
+
+        playing = clip;
+
+        return new Promise((resolve) =>
+          setTimeout(() => {
+            playing = undefined;
+            resolve();
+          }, clipMs)
+        );
       },
     },
   });
@@ -145,6 +159,7 @@ export function seatTable(roles: readonly Role[], clipMs = CLIP_MS) {
     host,
     runtime,
     clips,
+    overlaps,
     phones,
     phone,
     phase,

@@ -254,6 +254,11 @@ function referee(table: Table, players: CarelessPlayer[], watcher: Phone) {
     'the lovers won in company'
   );
 
+  check(
+    new Set(game.getLovers().map((lover) => lover.isAlive)).size < 2,
+    'a lover outlived the other'
+  );
+
   // A werewolf and a villager in love win together or not at all
   const isMixedCouple =
     game.getLovers().filter((lover) => lover.role === 'WEREWOLF').length === 1;

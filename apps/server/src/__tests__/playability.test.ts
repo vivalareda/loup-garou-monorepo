@@ -17,12 +17,8 @@ const ROLES: Role[] = [
   'VILLAGER',
 ];
 
-/** Plays the first night up to the werewolves' vote for `victim`. */
-async function playUntilVictim(
-  table: Table,
-  lovers: readonly [Phone, Phone],
-  victim: Phone
-) {
+/** Plays the first night until the werewolf is asked for a victim. */
+async function playUntilWolves(table: Table, lovers: readonly [Phone, Phone]) {
   const wolf = table.phone(0);
   const cupid = table.phone(1);
   const witch = table.phone(2);
@@ -41,7 +37,16 @@ async function playUntilVictim(
   await table.untilPrompted(seer, 'seer:pick-required');
   seer.send('seer:picked-player', witch.sid);
   await table.untilPrompted(wolf, 'werewolf:pick-required');
-  wolf.send('werewolf:player-voted', victim.sid);
+}
+
+/** Plays the first night up to the werewolves' vote for `victim`. */
+async function playUntilVictim(
+  table: Table,
+  lovers: readonly [Phone, Phone],
+  victim: Phone
+) {
+  await playUntilWolves(table, lovers);
+  table.phone(0).send('werewolf:player-voted', victim.sid);
 }
 
 /** The witch keeps both potions; plays on until the village votes. */
@@ -402,6 +407,34 @@ describe('a table that plays through its phones locking', () => {
     expect(table.clips).toContain('Night-end/one-death');
     expect(table.clips).not.toContain('Night-end/No-deaths');
   });
+
+  it.each(['before', 'after'])(
+    'lets a healed victim die of grief when their lover left %s the bite',
+    async (moment) => {
+      const leaver = table.phone(4);
+      const victim = table.phone(6);
+      const wolf = table.phone(0);
+      const witch = table.phone(2);
+      await playUntilWolves(table, [leaver, victim]);
+      leaver.drop();
+      const graceMs = 91_000;
+      const biteAtMs = moment === 'before' ? graceMs : 50_000;
+      await vi.advanceTimersByTimeAsync(biteAtMs);
+      wolf.send('werewolf:player-voted', victim.sid);
+      await table.untilPrompted(witch, 'witch:can-heal');
+      await vi.advanceTimersByTimeAsync(graceMs - biteAtMs);
+      witch.send('witch:healed-player');
+      await table.untilPrompted(witch, 'witch:pick-poison-player');
+      witch.send('witch:skipped-poison');
+      await table.untilPrompted(wolf, 'day:voting-phase-start');
+
+      expect(table.livingNames()).not.toContain('p6');
+      expect(wolf.last('night:deaths-announced')[0]).toMatchObject([
+        { playerName: 'p4', cause: 'LEFT_GAME' },
+        { playerName: 'p6', cause: 'PARTNER_SUICIDE' },
+      ]);
+    }
+  );
 
   it('says so when nobody died, so phones forget the previous dawn', async () => {
     await firstNight();

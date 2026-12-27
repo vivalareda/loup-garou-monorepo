@@ -788,17 +788,25 @@ export class Game {
     this.handlePlayerDeath(player);
 
     if (this.lovers.isLover(player)) {
-      const partner = this.lovers.getPartner(player);
+      this.queueGrief();
+    }
+  }
 
-      if (
-        partner?.isAlive &&
-        !this.deathManager.isInDeathQueue(partner.getSocketId())
-      ) {
-        this.deathManager.addPartnerSuicide(
-          partner.getSocketId(),
-          player.getSocketId()
-        );
-      }
+  /** Dooms the lover whose partner is dead, unless they already are. */
+  private queueGrief() {
+    const lovers = this.lovers.get();
+    const dead = lovers.find((lover) => !lover.isAlive);
+    const survivor = lovers.find((lover) => lover.isAlive);
+
+    if (
+      dead &&
+      survivor &&
+      !this.deathManager.isInDeathQueue(survivor.getSocketId())
+    ) {
+      this.deathManager.addPartnerSuicide(
+        survivor.getSocketId(),
+        dead.getSocketId()
+      );
     }
   }
 
@@ -868,6 +876,8 @@ export class Game {
 
   healWerewolfVictim() {
     this.deathManager.healWerewolvesVictim();
+    // The potion cures the bite, not the loss of a lover who left tonight
+    this.queueGrief();
     this.witchHasHealPotion = false;
   }
 

@@ -384,6 +384,25 @@ describe('a table that plays through its phones locking', () => {
     expect(table.phone(1).rejoin().news?.dayDeaths).toEqual(expected);
   });
 
+  it('does not narrate a quiet night when someone left during it', async () => {
+    table.phone(6).drop();
+    await firstNight();
+    const witch = table.phone(2);
+    await table.untilPrompted(witch, 'witch:can-heal');
+    // p6's grace runs out while the witch thinks
+    await vi.advanceTimersByTimeAsync(50_000);
+    witch.send('witch:healed-player');
+    await table.untilPrompted(witch, 'witch:pick-poison-player');
+    witch.send('witch:skipped-poison');
+    await table.untilPrompted(table.phone(0), 'day:voting-phase-start');
+
+    expect(table.phone(0).last('night:deaths-announced')[0]).toMatchObject([
+      { playerName: 'p6', cause: 'LEFT_GAME' },
+    ]);
+    expect(table.clips).toContain('Night-end/one-death');
+    expect(table.clips).not.toContain('Night-end/No-deaths');
+  });
+
   it('says so when nobody died, so phones forget the previous dawn', async () => {
     await firstNight();
     const witch = table.phone(2);
@@ -512,6 +531,25 @@ describe('a werewolf in love with a villager', () => {
 
     witch.drop();
     expect(witch.rejoin().didWin).toBe(true);
+  });
+
+  it('loses with them, even when the camp they left wins', async () => {
+    const table = seatTable(ROLES);
+    const wolf = table.phone(0);
+    const lover = table.phone(6);
+    await playUntilVictim(table, [wolf, lover], table.phone(5));
+    await playUntilDayVote(table);
+    voteOut(table, wolf);
+    await table.untilPhase('FINISHED');
+
+    expect(table.phone(1).last('alert:player-won')[0].winningFaction).toBe(
+      'villagers'
+    );
+    expect(wolf.count('alert:player-lost')).toBe(1);
+    expect(lover.count('alert:player-lost')).toBe(1);
+
+    lover.drop();
+    expect(lover.rejoin().didWin).toBe(false);
   });
 });
 

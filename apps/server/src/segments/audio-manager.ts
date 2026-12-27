@@ -68,7 +68,7 @@ export class AudioManager {
   }
 
   getDeathAnnouncementAudio() {
-    if (this.deathManager.getPendingDeaths().length > 0) {
+    if (this.deathManager.hasDeathsToTell()) {
       return 'Night-end/one-death';
     }
 

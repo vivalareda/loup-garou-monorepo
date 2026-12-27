@@ -42,8 +42,6 @@ export class Game {
   private lastGameResult: GameEndResult | null = null;
   /** What the village was told since the last dawn, for snapshots. */
   private news: VillageNews | null = null;
-  /** Players who left for good during the night, told at the next dawn. */
-  private nightDepartures: DeathInfo[] = [];
   /** Injectable for tests that need deterministic role assignment. */
   private readonly shuffleRoles: (roles: Role[]) => Role[];
 
@@ -88,7 +86,6 @@ export class Game {
     this.witchHasPoisonPotion = true;
     this.lastGameResult = null;
     this.news = null;
-    this.nightDepartures = [];
 
     for (const player of this.players.values()) {
       player.role = null;
@@ -203,12 +200,6 @@ export class Game {
     this.werewolfVotes.remapSocketId(oldSid, newSid);
     this.dayVotes.remapSocketId(oldSid, newSid);
     this.deathManager.remapSocketId(oldSid, newSid);
-
-    for (const departure of this.nightDepartures) {
-      if (departure.playerId === oldSid) {
-        departure.playerId = newSid;
-      }
-    }
   }
 
   /**
@@ -632,11 +623,9 @@ export class Game {
 
     // Whoever left during the night is part of the dawn's news; a queued
     // death of theirs tells the better story
-    const deathInfos = this.nightDepartures.filter(
-      ({ playerId }) => !this.deathManager.isInDeathQueue(playerId)
-    );
-
-    this.nightDepartures = [];
+    const deathInfos = this.deathManager
+      .takeNightDepartures()
+      .filter(({ playerId }) => !this.deathManager.isInDeathQueue(playerId));
 
     for (const pendingDeath of allDeaths) {
       const player = this.players.get(pendingDeath.playerId);
@@ -735,7 +724,9 @@ export class Game {
 
   /** Someone left for good at night: the next dawn tells the village. */
   recordNightDeparture(player: Player) {
-    this.nightDepartures.push(this.describeDeath(player, 'LEFT_GAME'));
+    this.deathManager.recordNightDeparture(
+      this.describeDeath(player, 'LEFT_GAME')
+    );
   }
 
   /** Forgets a queued death (it was carried out another way). */
@@ -998,14 +989,21 @@ export class Game {
   private getWinners(winner: WinningFaction): readonly Player[] {
     switch (winner) {
       case 'villagers':
-        return this.deathManager.getTeamVillagers();
+        return this.withoutMixedCouple(this.deathManager.getTeamVillagers());
       case 'werewolves':
-        return this.deathManager.getTeamWerewolves();
+        return this.withoutMixedCouple(this.deathManager.getTeamWerewolves());
       case 'lovers':
         return this.lovers.get();
       default:
         throw new Error(`Unknown faction: ${winner satisfies never}`);
     }
+  }
+
+  /** A werewolf and a villager in love left their camps: no win there. */
+  private withoutMixedCouple(team: readonly Player[]) {
+    return this.lovers.isMixedCouple()
+      ? team.filter((player) => !this.lovers.isLover(player))
+      : team;
   }
 
   alertWinnersAndLosers(winner: WinningFaction) {

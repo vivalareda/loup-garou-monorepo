@@ -254,6 +254,10 @@ function referee(table: Table, players: CarelessPlayer[], watcher: Phone) {
     'the lovers won in company'
   );
 
+  // A werewolf and a villager in love win together or not at all
+  const isMixedCouple =
+    game.getLovers().filter((lover) => lover.role === 'WEREWOLF').length === 1;
+
   const nights = table.clips.filter((clip) => clip === 'Intro').length;
 
   for (const player of players) {
@@ -277,10 +281,13 @@ function referee(table: Table, players: CarelessPlayer[], watcher: Phone) {
     phone.drop();
     const { phase, didWin, gameResult } = phone.rejoin();
 
+    const isLover = lovers.includes(phone.name);
+
     const shouldWin =
       winner === 'lovers'
-        ? lovers.includes(phone.name)
-        : (role === 'WEREWOLF') === (winner === 'werewolves');
+        ? isLover
+        : !(isMixedCouple && isLover) &&
+          (role === 'WEREWOLF') === (winner === 'werewolves');
 
     check(
       phase === 'FINISHED' && gameResult?.winningFaction === winner,

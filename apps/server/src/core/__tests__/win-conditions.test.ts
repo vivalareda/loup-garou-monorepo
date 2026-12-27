@@ -7,6 +7,7 @@ const midGame = {
   livingVillagerCount: 3,
   livingWerewolfCount: 1,
   witchCanStillAct: false,
+  mixedCoupleAlive: false,
 };
 
 describe('checkWinner', () => {
@@ -36,13 +37,21 @@ describe('checkWinner', () => {
       'villagers'
     );
     expect(
-      checkWinner({ ...midGame, livingVillagerCount: 0, livingWerewolfCount: 0 })
+      checkWinner({
+        ...midGame,
+        livingVillagerCount: 0,
+        livingWerewolfCount: 0,
+      })
     ).toBe('villagers');
   });
 
   it('gives the wolves the win at parity', () => {
     expect(
-      checkWinner({ ...midGame, livingVillagerCount: 1, livingWerewolfCount: 1 })
+      checkWinner({
+        ...midGame,
+        livingVillagerCount: 1,
+        livingWerewolfCount: 1,
+      })
     ).toBe('werewolves');
   });
 
@@ -55,5 +64,29 @@ describe('checkWinner', () => {
         witchCanStillAct: true,
       })
     ).toBeNull();
+  });
+
+  describe('with a werewolf in love with a villager', () => {
+    const inLove = { ...midGame, mixedCoupleAlive: true };
+
+    it('gives the couple the win once they are alone', () => {
+      expect(
+        checkWinner({
+          ...inLove,
+          livingVillagerCount: 1,
+          livingWerewolfCount: 1,
+        })
+      ).toBe('lovers');
+    });
+
+    it('does not count parity as a werewolf win', () => {
+      expect(
+        checkWinner({
+          ...inLove,
+          livingVillagerCount: 1,
+          livingWerewolfCount: 2,
+        })
+      ).toBeNull();
+    });
   });
 });

@@ -45,6 +45,9 @@ export function isValidPlayerCount(count: unknown): count is number {
 
 export type PlayerListItem = Pick<Player, 'name' | 'socketId'>;
 
+/** A listed player, flagged while their connection is down. */
+export type LobbyPlayer = PlayerListItem & { isDisconnected?: true };
+
 export type WaitingRoomPlayer = Pick<GamePlayer, 'name' | 'socketId'> & {
   type: 'waiting';
   sessionToken?: string;
@@ -63,7 +66,13 @@ export type RevealedPlayer = {
   isAlive: boolean;
 };
 
+/**
+ * Who can win: a camp, or the two lovers alone when one is a werewolf and
+ * the other is not.
+ */
+export type WinningFaction = 'villagers' | 'werewolves' | 'lovers';
+
 export type GameEndResult = {
-  winningFaction: 'villagers' | 'werewolves';
+  winningFaction: WinningFaction;
   players: RevealedPlayer[];
 };

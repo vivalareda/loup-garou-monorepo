@@ -23,6 +23,19 @@ export class VotePool {
     this.votes.delete(voterSid);
   }
 
+  /** Drops every vote against `targetSid`; returns who had cast them. */
+  removeVotesAgainst(targetSid: string) {
+    const voterSids = [...this.votes.entries()].flatMap(
+      ([voterSid, votedSid]) => (votedSid === targetSid ? [voterSid] : [])
+    );
+
+    for (const voterSid of voterSids) {
+      this.votes.delete(voterSid);
+    }
+
+    return voterSids;
+  }
+
   clear() {
     this.votes.clear();
   }

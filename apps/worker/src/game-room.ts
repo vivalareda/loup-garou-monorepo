@@ -115,10 +115,10 @@ export class GameRoom extends DurableObject<Env> {
   }
 
   /**
-   * When the last socket leaves, the room's expiry starts. A lobby or a
-   * finished game also starts over, so no player or timer is left to keep
-   * the object awake; a game in progress is kept for its players'
-   * reconnect grace.
+   * When the last socket leaves, the room's expiry starts. A finished game
+   * also starts over; a lobby or a game in progress is kept for its
+   * players' reconnect grace (the host alone in the lobby may just be
+   * sending the room's code to the others).
    */
   private handleLeave() {
     const room = this.room;
@@ -131,8 +131,8 @@ export class GameRoom extends DurableObject<Env> {
       console.error('Could not schedule the room expiry:', error);
     });
 
-    if (!this.isPlaying(room)) {
-      console.log('Room is empty, resetting it');
+    if (room.runtime.segmentsManager.hasFinished()) {
+      console.log('Everyone left the finished game, resetting it');
       room.runtime.reset();
     }
   }

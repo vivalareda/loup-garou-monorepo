@@ -215,10 +215,9 @@ describe('Seer phase', () => {
   it('runs every night, unlike the first-night-only Cupid and Lovers segments', async () => {
     addPlayer('Seer', 'seer-sid', 'SEER');
     setSegment('DAY');
-    vi.spyOn(
-      segmentsManager.audioManager,
-      'playSegmentAudio'
-    ).mockReturnValue(Effect.void);
+    vi.spyOn(segmentsManager.audioManager, 'playSegmentAudio').mockReturnValue(
+      Effect.void
+    );
 
     // Ending the first day wraps into night two
     await segmentsManager.finishSegment();

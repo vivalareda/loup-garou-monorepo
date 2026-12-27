@@ -68,20 +68,23 @@ const act = (
       'cupid:lovers-pick',
       choices.map((p) => p.socketId)
     );
-  } else if (prompt.kind === 'WEREWOLF' || prompt.kind === 'DAY-VOTE') {
-    if (target)
-      client.socket.emit(
-        prompt.kind === 'WEREWOLF'
-          ? 'werewolf:player-voted'
-          : 'day:player-voted',
-        target.socketId
-      );
+  } else if (prompt.kind === 'WEREWOLF') {
+    // The same one for every werewolf, as they must agree
+    const [victim] = prompt.targets;
+
+    if (victim) client.socket.emit('werewolf:player-voted', victim.socketId);
+  } else if (prompt.kind === 'DAY-VOTE') {
+    if (target) client.socket.emit('day:player-voted', target.socketId);
+  } else if (prompt.kind === 'SEER') {
+    if (target) client.socket.emit('seer:picked-player', target.socketId);
   } else if (prompt.kind === 'WITCH-HEAL') {
     client.socket.emit('witch:skipped-heal');
   } else if (prompt.kind === 'WITCH-POISON') {
     client.socket.emit('witch:skipped-poison');
   } else if (prompt.kind === 'HUNTER') {
-    if (target) client.socket.emit('hunter:killed-player', target.socketId);
+    const [hunted] = prompt.targets;
+
+    if (hunted) client.socket.emit('hunter:killed-player', hunted.socketId);
   } else if (prompt.kind === 'LOVERS') {
     client.socket.emit('alert:lover-closed-alert');
   }
@@ -118,6 +121,8 @@ function startAgent(name: string) {
 
   const promptEvents: (keyof ServerToClientEvents)[] = [
     'cupid:pick-required',
+    'alert:player-is-lover',
+    'seer:pick-required',
     'werewolf:pick-required',
     'witch:can-heal',
     'witch:pick-poison-player',

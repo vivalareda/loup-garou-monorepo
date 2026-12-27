@@ -489,7 +489,7 @@ describe('room lifecycle', () => {
     ).toBeNull();
   });
 
-  it('resets a lobby its last client left', async () => {
+  it('keeps the seat of a host who left alone to share the code', async () => {
     const code = await newRoom();
     const alice = await connect(code);
     alice.emit('player:join', 'Alice');
@@ -497,11 +497,13 @@ describe('room lifecycle', () => {
     alice.close();
     await emptied(code);
 
-    // The name is free again: the old lobby was reset
     const again = await connect(code);
     again.emit('player:join', 'Alice');
-    const data = await again.event('lobby:player-data');
-    expect(data.args[0]).toMatchObject({ name: 'Alice' });
+    const snapshot = await again.event('game:snapshot');
+    expect(snapshot.args[0]).toMatchObject({
+      phase: 'LOBBY',
+      self: { name: 'Alice' },
+    });
   });
 
   it('resets a finished game its last client left', async () => {

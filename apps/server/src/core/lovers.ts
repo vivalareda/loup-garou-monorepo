@@ -42,6 +42,18 @@ export class Lovers {
     );
   }
 
+  /**
+   * A living couple of a werewolf and a non-werewolf: they belong to no
+   * camp anymore and win together as the last two alive.
+   */
+  isMixedCoupleAlive() {
+    return (
+      this.list.length === 2 &&
+      this.list.every((lover) => lover.isAlive) &&
+      this.list.filter((lover) => lover.role === 'WEREWOLF').length === 1
+    );
+  }
+
   isAnyInDeathQueue(isInDeathQueue: (sid: string) => boolean) {
     return this.list.some((lover) => isInDeathQueue(lover.getSocketId()));
   }

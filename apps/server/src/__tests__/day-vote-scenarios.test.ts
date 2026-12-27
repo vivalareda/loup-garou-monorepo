@@ -14,6 +14,7 @@ import { AudioManager } from '@/segments/audio-manager';
 import { SegmentsManager } from '@/segments/segments-manager';
 import { EventsActions } from '@/server/events-actions';
 import type { Broadcaster } from '@/server/broadcaster';
+import { enterSegment } from './helpers/segments';
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -46,6 +47,10 @@ describe('Post day-vote death scenarios (notes.md)', () => {
       new SpecialScenarios(game, audioManager)
     );
     eventsActions = new EventsActions(game, segmentsManager, mockIo);
+
+    enterSegment(segmentsManager, 'DAY');
+    segmentsManager.getGameActions().startDayVote();
+    emitSpy.mockClear();
 
     playAudioSpy = vi.spyOn(audioManager, 'playAudio');
   });

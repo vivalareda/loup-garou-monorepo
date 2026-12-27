@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { expect } from 'vitest';
 
 import type { GameSimulator } from '@/simulation/game-simulator';
@@ -38,9 +40,6 @@ export const WINNER_CUES = [
   'End-game/Werewolves-won',
 ] as const;
 
-/** Sentinel returned by `getSegmentEndAudio('WITCH-HEAL')` — a known gap. */
-export const PLACEHOLDER_SENTINEL = 'not implemented yet';
-
 function intersects(log: string[], cues: readonly string[]) {
   return cues.some((cue) => log.includes(cue));
 }
@@ -51,8 +50,9 @@ function intersects(log: string[], cues: readonly string[]) {
  */
 export function assertCompleted(sim: GameSimulator) {
   expect(sim.error).toBeNull();
-  expect(sim.winner === 'villagers' || sim.winner === 'werewolves').toBe(true);
-  expect(intersects(sim.audioLog, WINNER_CUES)).toBe(true);
+  expect(sim.winner).not.toBeNull();
+  // The lovers' victory has no clip
+  expect(intersects(sim.audioLog, WINNER_CUES)).toBe(sim.winner !== 'lovers');
 }
 
 /**
@@ -80,24 +80,16 @@ export function assertDeathAudioInvariants(sim: GameSimulator) {
   }
 }
 
-/**
- * Returns every placeholder sentinel in the audio log. Today the only one is
- * `getSegmentEndAudio('WITCH-HEAL')` → `'not implemented yet'`, which plays
- * every night the witch-heal segment runs. The companion assertion
- * `assertOnlyKnownPlaceholders` fails if any OTHER placeholder appears (e.g.
- * a future HUNTER segment start leaking its placeholder), so this stays a
- * useful guard as the game grows.
- */
-export function placeholderAudio(sim: GameSimulator): string[] {
-  return [
-    ...new Set(sim.audioLog.filter((f) => f.includes(PLACEHOLDER_SENTINEL))),
-  ];
-}
+/** Where the dashboard serves the clips from (and the local narrator reads). */
+const AUDIO_DIR = fileURLToPath(
+  new URL('../../../dashboard/public/audio/', import.meta.url)
+);
 
-export function assertOnlyKnownPlaceholders(sim: GameSimulator) {
-  const placeholders = placeholderAudio(sim);
+/** Every clip the game asked for exists: a missing one is silence. */
+export function assertClipsExist(sim: GameSimulator) {
+  const missing = [...new Set(sim.audioLog)].filter(
+    (clip) => !existsSync(`${AUDIO_DIR}${clip}.mp3`)
+  );
 
-  for (const file of placeholders) {
-    expect(file).toBe(PLACEHOLDER_SENTINEL);
-  }
+  expect(missing).toEqual([]);
 }

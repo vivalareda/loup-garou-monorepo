@@ -107,13 +107,10 @@ describe('Night dawn scenarios', () => {
 
     // mock-id-1 dies (queued death processed by dayAction);
     // mock-id-3 dies (hunter revenge kill, immediate);
-    // mock-id-2 stays alive — isHunterInLove() overwrote mock-id-1's
-    // queue cause to PARTNER_SUICIDE, which suppresses the grief-death
-    // cascade in processPendingDeaths pass 1. This is a known quirk
-    // preserved by the port (same outcome as the old flow).
+    // mock-id-2 dies of grief, after his last shot
     expect(player1.isAlive).toBe(false);
     expect(player3.isAlive).toBe(false);
-    expect(player2.isAlive).toBe(true);
+    expect(player2.isAlive).toBe(false);
     expect(game.getDeathQueue()).toHaveLength(0);
   });
 });

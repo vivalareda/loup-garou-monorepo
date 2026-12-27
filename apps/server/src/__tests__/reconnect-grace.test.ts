@@ -231,6 +231,7 @@ describe('disconnect grace period and reconnection', () => {
     const witch = addPlayer('Witch', 'witch-sid', 'WITCH');
     addPlayer('Wolf', 'wolf-sid', 'WEREWOLF');
     addPlayer('A', 'a-sid', 'VILLAGER');
+    addPlayer('B', 'b-sid', 'VILLAGER');
     setSegment('WITCH-HEAL');
     const witchSocket = connect('witch-sid');
 
@@ -252,7 +253,7 @@ describe('disconnect grace period and reconnection', () => {
     addPlayer('Witch', 'witch-sid', 'WITCH');
     addPlayer('Wolf', 'wolf-sid', 'WEREWOLF');
     const victim = addPlayer('A', 'a-sid', 'VILLAGER');
-    game.handleWerewolfVote('wolf-sid', 'a-sid');
+    game.addPendingDeath('a-sid', 'WEREWOLVES');
     setSegment('WITCH-HEAL');
 
     const witch = game.getPlayerBySocketId('witch-sid');
@@ -311,6 +312,12 @@ describe('disconnect grace period and reconnection', () => {
     vi.spyOn(eventsActions, 'hasPendingHunterPick').mockReturnValue(true);
     expect(gameEvents.buildSnapshotFor(hunter).pendingPrompt).toEqual({
       kind: 'HUNTER',
+      targets: ['cupid-sid', 'witch-sid', 'wolf-sid', 'a-sid'].map(
+        (socketId) => ({
+          socketId,
+          name: game.getPlayerBySocketId(socketId)?.getName(),
+        })
+      ),
     });
   });
 
@@ -470,7 +477,10 @@ describe('disconnect grace period and reconnection', () => {
       'game:snapshot',
       expect.objectContaining({
         phase: 'WEREWOLF',
-        pendingPrompt: { kind: 'WEREWOLF' },
+        pendingPrompt: {
+          kind: 'WEREWOLF',
+          targets: [{ name: 'B', socketId: 'b-sid' }],
+        },
         self: expect.objectContaining({
           name: 'Alice',
           socketId: 'alice-new-sid',
@@ -514,14 +524,15 @@ describe('disconnect grace period and reconnection', () => {
     expect(game.getPlayerList().size).toBe(2);
   });
 
-  it('removes a player who disconnects in the lobby instead of killing them', () => {
+  it('frees the seat of a player who drops from the lobby and stays away', () => {
+    vi.useFakeTimers();
     expect(segmentsManager.hasStarted()).toBe(false);
     const socket = connect('a-sid');
     socket.fire('player:join', 'Alice');
+    socket.fire('disconnect');
     expect(game.getPlayerList().size).toBe(1);
 
-    socket.fire('disconnect');
-
+    vi.advanceTimersByTime(120_000);
     expect(game.getPlayerList().size).toBe(0);
   });
 });

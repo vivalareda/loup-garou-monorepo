@@ -1,4 +1,4 @@
-import type { SegmentType } from '@repo/types';
+import type { SegmentType, WinningFaction } from '@repo/types';
 import { Effect } from 'effect';
 import type { DeathManager } from '@/core/death-manager';
 import { type Narrator, silentNarrator } from './narrator';
@@ -17,29 +17,25 @@ export class AudioManager {
     this.narrator = narrator;
   }
 
-  playDayVoteHunterHasPartner() {
-    return Effect.gen({ self: this }, function* () {
-      yield* this.playDayEndAudio();
-      yield* this.playAudio('Day-vote/Hunter');
-    });
+  /** Night falls and the whole village closes its eyes. */
+  playNightfallAudio() {
+    return this.playAudio('Intro');
   }
 
-  getSegmentStartAudio(segment: SegmentType) {
+  getSegmentStartAudio(segment: Exclude<SegmentType, 'HUNTER'>) {
     switch (segment) {
       case 'CUPID':
         return 'Cupidon/Cupidon-1';
       case 'LOVERS':
         return 'Lovers/combined_lover';
       case 'SEER':
-        return 'Seer/Seer-wake-up';
+        return 'Seer/Seer-1';
       case 'WEREWOLF':
         return 'Werewolves/Werewolves-1';
       case 'WITCH-HEAL':
-        return 'Witch/Witch-wake-up';
+        return 'Witch/Witch-1';
       case 'WITCH-POISON':
         return 'Witch/Witch-poison';
-      case 'HUNTER':
-        return 'not implemented yet';
       case 'DAY':
         return this.getDeathAnnouncementAudio();
       default:
@@ -56,11 +52,10 @@ export class AudioManager {
       case 'LOVERS':
         return 'Lovers/Lover-3';
       case 'SEER':
-        return 'Seer/Seer-end';
+        return 'Seer/Seer-2';
       case 'WEREWOLF':
         return 'Werewolves/Werewolves-2';
       case 'WITCH-HEAL':
-        return 'not implemented yet';
       case 'WITCH-POISON':
         return 'Witch/Witch-end';
       case 'DAY':
@@ -72,38 +67,14 @@ export class AudioManager {
     }
   }
 
-  playDayEndAudio() {
-    return this.playAudio('Day-vote/Vote-Death');
-  }
-
-  // isConditionnalEndingAudioSegment(segment: SegmentType) {
-  //   if (segment === 'WITCH-HEAL') {
-  //     // This segment doesn't have a specific ending audio
-  //     return true;
-  //   }
-  //
-  //   return false;
-  // }
-
   getDeathAnnouncementAudio() {
     if (this.deathManager.getPendingDeaths().length > 0) {
       return 'Night-end/one-death';
     }
 
-    return 'Night-end/no-death';
-  }
-
-  playSpecialScenarioAudio(scenario: string) {
-    return Effect.gen({ self: this }, function* () {
-      switch (scenario) {
-        case 'hunter died and has lover':
-          console.log('player hunter died and has lover audio');
-          yield* this.playAudio('Special-death/pre-day-vote-hunter-has-lover');
-          break;
-        default:
-          throw new Error('special scenario audio doest exist');
-      }
-    });
+    // Not the lower-case `no-death` clip, which also wakes the village up:
+    // the wake-up clip has just played
+    return 'Night-end/No-deaths';
   }
 
   playVillagersWonAudio() {
@@ -116,44 +87,35 @@ export class AudioManager {
 
   playSegmentAudio(segment: SegmentType, isStarting: boolean) {
     return Effect.gen({ self: this }, function* () {
-      if (isStarting) {
-        const startAudioFile = this.getSegmentStartAudio(segment);
-
-        switch (segment) {
-          case 'LOVERS':
-            // Dont wait for the audio to finish if it's the lovers or day segment.
-            // It starts right away, as a child of the caller's fiber, so it
-            // can't begin after its segment ended
-            yield* Effect.forkChild(this.playAudio(startAudioFile), {
-              startImmediately: true,
-            });
-            break;
-          case 'DAY':
-            yield* this.playAudio('Night-end/Wake-up-everyone');
-            yield* this.playAudio(this.getDeathAnnouncementAudio());
-            yield* this.playAudio('day-vote-start');
-            break;
-          default:
-            yield* this.playAudio(startAudioFile);
-        }
-
-        // Return early after playing start audio - don't play ending audio yet!
-        return;
-      }
-
-      // Only play ending audio when isStarting = false
+      // The hunter's pick has no clips of its own: the resolution it
+      // happens in tells the story
       if (segment === 'HUNTER') {
         return;
       }
 
-      const lastAudioFile = this.getSegmentEndAudio(segment);
+      if (!isStarting) {
+        yield* this.playAudio(this.getSegmentEndAudio(segment));
 
-      if (!lastAudioFile) {
-        // This mean we would be inside the WITCH-HEAL segment and we need to skip it
         return;
       }
 
-      yield* this.playAudio(lastAudioFile);
+      switch (segment) {
+        case 'LOVERS':
+          // Dont wait for the audio to finish if it's the lovers segment.
+          // It starts right away, as a child of the caller's fiber, so it
+          // can't begin after its segment ended
+          yield* Effect.forkChild(
+            this.playAudio(this.getSegmentStartAudio(segment)),
+            { startImmediately: true }
+          );
+          break;
+        case 'DAY':
+          yield* this.playAudio('Night-end/Wake-up-everyone');
+          yield* this.playAudio(this.getDeathAnnouncementAudio());
+          break;
+        default:
+          yield* this.playAudio(this.getSegmentStartAudio(segment));
+      }
     });
   }
 
@@ -165,6 +127,15 @@ export class AudioManager {
     });
   }
 
+  /** The hunter died, and a couple he is not part of was struck too. */
+  playHunterAndLoverAudio() {
+    return Effect.gen({ self: this }, function* () {
+      yield* this.playAudio('Night-end/Wake-up-everyone');
+      yield* this.playAudio('Special-death/pre-day-vote-lover-2');
+      yield* this.playAudio('Hunter/Hunter');
+    });
+  }
+
   playSecondLoverIsHunterAudio() {
     return Effect.gen({ self: this }, function* () {
       console.log('playing Pre-day-vote/Second-lover-hunter');
@@ -172,30 +143,12 @@ export class AudioManager {
     });
   }
 
-  playDayVoteAudio() {
-    return this.playAudio('day-vote-start-universal');
-  }
-
-  playDayVoteLoversDeath() {
-    return Effect.gen({ self: this }, function* () {
-      yield* this.playDayEndAudio();
-      yield* this.playAudio('Day-vote/Lover');
-    });
-  }
-
-  playPostHunterAudio() {
-    return this.playAudio('Hunter/Hunter-start-vote');
-  }
-
   nightHasEndedAudio() {
     return this.playAudio('Night-end/Wake-up-everyone');
   }
 
   playHunterIsLoverAudio() {
-    return Effect.gen({ self: this }, function* () {
-      yield* this.playAudio('Special-scenarios/hunter-is-lover');
-      yield* this.playAudio('day-vote-start');
-    });
+    return this.playAudio('Special-scenarios/hunter-is-lover');
   }
 
   playHunterKilledLover() {
@@ -206,27 +159,35 @@ export class AudioManager {
     return Effect.gen({ self: this }, function* () {
       yield* this.playAudio('Night-end/Wake-up-everyone');
       yield* this.playAudio('Special-death/pre-day-vote-lover-2');
-      yield* this.playAudio('day-vote-start');
     });
   }
 
-  playWinnerAudio(winner: 'werewolves' | 'villagers') {
-    return Effect.gen({ self: this }, function* () {
-      if (winner === 'werewolves') {
-        yield* this.playWerewolvesWonAudio();
-
-        return;
-      }
-
-      yield* this.playVillagersWonAudio();
-    });
+  playWinnerAudio(winner: WinningFaction): Effect.Effect<void> {
+    switch (winner) {
+      case 'werewolves':
+        return this.playWerewolvesWonAudio();
+      case 'villagers':
+        return this.playVillagersWonAudio();
+      case 'lovers':
+        // No clip was recorded for them: the phones tell
+        return Effect.void;
+      default:
+        throw new Error(`Unknown faction: ${winner satisfies never}`);
+    }
   }
 
   /**
    * Plays one clip. Interrupting it stops the wait, not the narrator:
-   * the clip itself plays on, but nothing sequenced after it starts.
+   * the clip itself plays on, but nothing sequenced after it starts. A
+   * clip that fails to play is skipped: the game goes on without it.
    */
   playAudio(file: string) {
-    return Effect.promise(() => this.narrator.play(file));
+    return Effect.promise(async () => {
+      try {
+        await this.narrator.play(file);
+      } catch (error) {
+        console.error(`Could not play ${file}:`, error);
+      }
+    });
   }
 }

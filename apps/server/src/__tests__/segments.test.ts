@@ -82,14 +82,18 @@ describe('Audio segment order', () => {
 
       segmentsManager.currentSegment = daySegmentIndex;
 
-      // A hunter victim would park the dawn on the revenge pick; this test
-      // covers the plain death-announcement path
+      // A hunter victim would park the dawn on the revenge pick, and the
+      // only werewolf's death would end the game; this test covers the
+      // plain death-announcement path
       const victim = players.find(
-        (player, index) => index >= 2 && player.getRole() !== 'HUNTER'
+        (player, index) =>
+          index >= 2 &&
+          player.getRole() !== 'HUNTER' &&
+          player.getRole() !== 'WEREWOLF'
       );
 
       if (!victim) {
-        throw new Error('no non-hunter victim available');
+        throw new Error('no plain victim available');
       }
 
       game.addPendingDeath(victim.getSocketId(), 'WEREWOLVES');

@@ -283,7 +283,12 @@ describe('live-socket happy path', () => {
       const [snapshot] = await wolf2.events.take('game:snapshot');
 
       expect(snapshot.phase).toBe('WEREWOLF');
-      expect(snapshot.pendingPrompt).toEqual({ kind: 'WEREWOLF' });
+      expect(snapshot.pendingPrompt).toEqual({
+        kind: 'WEREWOLF',
+        targets: players
+          .filter((player) => player.role !== 'WEREWOLF')
+          .map(({ name, sid }) => ({ name, socketId: sid })),
+      });
       expect(snapshot.loverName).toBe(wolf1.name);
       wolf2.sid = snapshot.self.socketId;
 

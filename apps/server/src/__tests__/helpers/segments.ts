@@ -23,6 +23,9 @@ export function enterSegment(segmentsManager: SegmentsManager, type: string) {
   if (index !== -1) {
     segmentsManager.currentSegment = index;
   }
+
+  // As if its action had run: its players may act
+  segmentsManager['actionOpen'] = true;
 }
 
 /**

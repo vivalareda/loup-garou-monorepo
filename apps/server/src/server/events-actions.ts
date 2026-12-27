@@ -7,13 +7,11 @@ import { DayVoteResolution } from '@/server/day-vote-resolution';
 export class EventsActions {
   private readonly game: Game;
   private readonly segmentsManager: SegmentsManager;
-  private readonly io: Broadcaster;
   private readonly dayVoteResolution: DayVoteResolution;
 
   constructor(game: Game, segmentsManager: SegmentsManager, io: Broadcaster) {
     this.game = game;
     this.segmentsManager = segmentsManager;
-    this.io = io;
     this.dayVoteResolution = new DayVoteResolution(game, segmentsManager, io);
   }
 
@@ -34,6 +32,19 @@ export class EventsActions {
       this.dayVoteResolution.hasPendingPick() ||
       this.segmentsManager.nightDawnResolution.hasPendingPick()
     );
+  }
+
+  /**
+   * A player left for good (their death is already recorded) while the
+   * village was debating or voting: their lover follows them, and the vote
+   * may now be complete.
+   */
+  async resolveDayDeparture(player: Player) {
+    await this.dayVoteResolution.runDeparture(player);
+
+    if (this.segmentsManager.isCurrentSegment('DAY')) {
+      await this.tryCompleteDayVote();
+    }
   }
 
   /** Direct entry into the elimination chain, used by mock scenarios. */
@@ -69,6 +80,10 @@ export class EventsActions {
     return true;
   }
 
+  /**
+   * Records a vote and resolves the day once it was the last one. Returns
+   * false when the vote was refused (either player is dead or unknown).
+   */
   async handleDayVote(voterSid: string, targetPlayer: string) {
     const voter = this.game.getPlayerBySocketId(voterSid);
 
@@ -77,7 +92,7 @@ export class EventsActions {
         `day:player-voted rejected from ${voterSid} (voter not alive)`
       );
 
-      return;
+      return false;
     }
 
     const target = this.game.getPlayerBySocketId(targetPlayer);
@@ -87,22 +102,36 @@ export class EventsActions {
         `day:player-voted rejected: target ${targetPlayer} not alive or not found`
       );
 
-      return;
+      return false;
     }
 
     this.game.handleDayVote(voterSid, targetPlayer);
     await this.tryCompleteDayVote();
+
+    return true;
   }
 
   /**
    * Resolve the day vote when every required (living, connected) player
    * has voted. Also called when a player disconnects, since that can be
-   * the event that completes the vote.
+   * the event that completes the vote. The vote closes right then: the
+   * resolution narrates for a while, and nothing in the meantime may
+   * resolve the same votes again.
    */
   async tryCompleteDayVote() {
-    if (!(this.game.hasAllPlayersVoted() && this.game.hasAnyDayVote())) {
+    const gameActions = this.segmentsManager.getGameActions();
+
+    if (
+      !(
+        gameActions.isDayVotingOpen() &&
+        this.game.hasAllPlayersVoted() &&
+        this.game.hasAnyDayVote()
+      )
+    ) {
       return;
     }
+
+    gameActions.closeDayVote();
 
     const result = this.game.getDayVoteResult();
 
@@ -111,7 +140,7 @@ export class EventsActions {
         `☀ Day vote tie between: ${result.tiedPlayerNames.join(', ')} — nobody dies`
       );
       this.game.clearDayVotes();
-      this.io.emit('day:vote-tie', result.tiedPlayerNames);
+      this.game.announceDayVoteTie(result.tiedPlayerNames);
       await this.segmentsManager.advanceSegment({ playEndAudio: false });
 
       return;

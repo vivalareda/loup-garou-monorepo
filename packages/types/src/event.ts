@@ -1,5 +1,10 @@
 import type { DeathInfo } from './death';
-import type { GameEndResult, Player, PlayerListItem } from './player';
+import type {
+  GameEndResult,
+  LobbyPlayer,
+  Player,
+  PlayerListItem,
+} from './player';
 import type { Role } from './role';
 import type { SegmentType } from './segment';
 
@@ -12,11 +17,11 @@ export type PendingPrompt =
   | { kind: 'CUPID' }
   | { kind: 'LOVERS'; partnerName: string }
   | { kind: 'SEER' }
-  | { kind: 'WEREWOLF' }
+  | { kind: 'WEREWOLF'; targets: PlayerListItem[] }
   | { kind: 'WITCH-HEAL'; victimSid: string; victimName: string }
   | { kind: 'WITCH-POISON' }
   | { kind: 'DAY-VOTE' }
-  | { kind: 'HUNTER' };
+  | { kind: 'HUNTER'; targets: PlayerListItem[] };
 
 /** Public roster entry: alive/dead is public knowledge once announced. */
 export type SnapshotPlayer = PlayerListItem & { isAlive: boolean };
@@ -59,6 +64,19 @@ export type PlayerGameSnapshot = {
   didWin?: boolean;
   /** The running deadline (or discussion window), when one is active. */
   countdown?: Countdown;
+  /** What the village was last told; absent before the first dawn. */
+  news?: VillageNews;
+};
+
+/**
+ * The public news since the last dawn: who died in the night, and how the
+ * day's vote ended. A new dawn starts it over.
+ */
+export type VillageNews = {
+  nightDeaths: DeathInfo[];
+  dayDeaths: DeathInfo[];
+  /** The tied players' names when the day vote ended in a tie. */
+  dayVoteTie: string[];
 };
 
 /**
@@ -82,8 +100,9 @@ export type ServerToClientEvents = EventMap<{
   'lobby:update-players-list': (player: PlayerListItem) => void;
   // The full lobby: who joined, how many players start the game, and the
   // host (the earliest joined player, who sets that count), if anyone joined
+  // Once the game started, only its living players are listed
   'lobby:players-list': (
-    playersList: PlayerListItem[],
+    playersList: LobbyPlayer[],
     requiredPlayerCount: number,
     hostSocketId: string | null
   ) => void;
@@ -123,14 +142,19 @@ export type ServerToClientEvents = EventMap<{
   'witch:can-heal': (playerSid: string) => void;
   'witch:pick-poison-player': () => void;
 
-  // Night phase events
+  // Dawn: everyone who died in the night. Sent on every dawn, with an
+  // empty list when nobody died
   'night:deaths-announced': (deaths: DeathInfo[]) => void;
 
   // Day phase events
   'day:voting-phase-start': () => void;
   'day:vote-tie': (tiedPlayerNames: string[]) => void;
+  // Everyone who died since dawn, resent whole each time someone more does
+  // (the vote's victim, then a lover, then the hunter's target)
+  'day:deaths-announced': (deaths: DeathInfo[]) => void;
 
-  'hunter:pick-required': () => void;
+  // Who the hunter may take along: the living who are not already doomed
+  'hunter:pick-required': (targets: PlayerListItem[]) => void;
 
   // TODO: remove this, temporary for testing
   'hunter:killed-player': (selectedPlayer: string) => void;
@@ -149,6 +173,9 @@ export type ClientToServerEvents = EventMap<{
   // (at once if they already have). MIN_PLAYER_COUNT..MAX_PLAYER_COUNT
   'lobby:set-player-count': (count: number) => void;
   'player:rejoin': (sessionToken: string) => void;
+  // Give up the lobby seat now. Without it a dropped connection keeps the
+  // seat for a grace period, as it may only be a phone locking
+  'lobby:leave': () => void;
   // Play-again after a finished game; any player may trigger it
   'game:restart': () => void;
 
@@ -234,6 +261,7 @@ const serverEventNames: Record<keyof ServerToClientEvents, true> = {
   'night:deaths-announced': true,
   'day:voting-phase-start': true,
   'day:vote-tie': true,
+  'day:deaths-announced': true,
   'hunter:pick-required': true,
   'hunter:killed-player': true,
   'narrator:play': true,
@@ -245,6 +273,7 @@ const clientEventNames: Record<keyof ClientToServerEvents, true> = {
   'player:join': true,
   'lobby:set-player-count': true,
   'player:rejoin': true,
+  'lobby:leave': true,
   'game:restart': true,
   'admin:start-game': true,
   'admin:next-segment': true,

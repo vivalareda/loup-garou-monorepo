@@ -1,4 +1,3 @@
-import type { DeathInfo } from '@repo/types';
 import type { SegmentsManager } from '@/segments/segments-manager';
 import type { Broadcaster } from '@/server/broadcaster';
 import type { Game } from './game';
@@ -19,6 +18,8 @@ export class GameActions {
   private readonly io: Broadcaster;
   private readonly segmentsManager: SegmentsManager;
   private dayVotingOpen = false;
+  /** Today's dawn has announced the night's deaths. */
+  private nightRevealed = false;
   private discussionTimer: NodeJS.Timeout | null = null;
   private discussionEndsAt: number | null = null;
 
@@ -78,14 +79,14 @@ export class GameActions {
     // forever (the surviving werewolves would never reach agreement).
     this.game.clearWerewolfVotes();
 
-    for (const werewolf of this.game.getWerewolfList()) {
+    for (const werewolf of this.game.getLivingWerewolves()) {
       this.io.to(werewolf.getSocketId()).emit('werewolf:pick-required');
     }
   }
 
   witchHealAction() {
     const witch = this.game.getSpecialRolePlayer('WITCH');
-    const werewolfVictimSid = this.game.getWerewolfTarget();
+    const werewolfVictimSid = this.game.getWerewolfVictimSid();
 
     if (!witch) {
       console.log('No witch in the game, skipping witch heal action');
@@ -132,41 +133,43 @@ export class GameActions {
   }
 
   broadcastWerewolfVotes() {
-    const voteTallies = this.game.getWerewolfVoteTallies();
-    const werewolves = this.game.getWerewolfList();
-
-    for (const werewolf of werewolves) {
-      this.io
-        .to(werewolf.getSocketId())
-        .emit('werewolf:current-votes', voteTallies);
-    }
+    this.game.broadcastWerewolfVotes();
   }
 
-  announceNightDeaths(deaths: DeathInfo[]) {
-    this.io.emit('night:deaths-announced', deaths);
-
-    for (const death of deaths) {
-      console.log(
-        `Announcing death: Player ${death.playerId} died from ${death.cause}`
-      );
-    }
+  /** A new day dawns: nothing of the night has been told yet. */
+  beginDawn() {
+    this.nightRevealed = false;
   }
 
+  isNightRevealed() {
+    return this.nightRevealed;
+  }
+
+  /** The whole start of a day at once: the deaths, then the debate. */
   async dayAction() {
-    this.closeDayVote();
-    const deaths = this.game.processPendingDeaths();
-
-    if (deaths.length > 0) {
-      this.announceNightDeaths(deaths);
+    if (this.revealNightDeaths()) {
+      this.openDay();
     }
+  }
+
+  /**
+   * Carries out and announces the night's deaths. Returns false when they
+   * end the game.
+   */
+  revealNightDeaths() {
+    this.closeDayVote();
+    this.nightRevealed = true;
+    // Announced even when nobody died, so phones drop yesterday's news
+    this.game.announceDawn(this.game.processPendingDeaths());
 
     // Delegate the victory check so the segments manager records the
     // FINISHED state — a local checkIfWinner would end the game without
     // marking it finished, leaving game:restart permanently rejected.
-    if (this.segmentsManager.isGameOver()) {
-      return;
-    }
+    return !this.segmentsManager.isGameOver();
+  }
 
+  /** Opens the debate, and the vote once its time is up. */
+  openDay() {
     const discussionMs = resolveDayDiscussionMs();
 
     if (!Number.isFinite(discussionMs) || discussionMs <= 0) {

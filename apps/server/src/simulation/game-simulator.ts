@@ -1,4 +1,4 @@
-import type { Role } from '@repo/types';
+import type { Role, WinningFaction } from '@repo/types';
 import { Schema } from 'effect';
 import { DeathManager } from '@/core/death-manager';
 import { Game } from '@/core/game';
@@ -13,7 +13,7 @@ import { RecordingIO } from '@/simulation/recording-io';
 /** `lobby:player-died` carries the dead player's socket id. */
 const isSocketId = Schema.is(Schema.String);
 
-export type SimWinner = 'villagers' | 'werewolves' | null;
+export type SimWinner = WinningFaction | null;
 
 export type LoversSpec =
   | 'random' // two random distinct players
@@ -444,7 +444,7 @@ export class GameSimulator {
       return;
     }
 
-    let lastVote = Promise.resolve();
+    let lastVote: Promise<unknown> = Promise.resolve();
 
     // The last vote makes hasAllPlayersVoted() true and triggers the day-vote
     // resolution (an async program); that's the promise to feed picks into.

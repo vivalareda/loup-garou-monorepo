@@ -67,6 +67,14 @@ export class SegmentsManager {
   private gameFinished = false;
   /** Cleared once the cycle wraps: Cupid and Lovers only run on night one. */
   private isFirstNight = true;
+  /** A night begins with the next segment played: the narrator says so. */
+  private isNightfall = true;
+  /**
+   * The segment's action ran and its players may answer it. Not yet while
+   * the intro plays (everyone's eyes may still be open), and no longer once
+   * the segment ends.
+   */
+  private actionOpen = false;
   private readonly actions = {
     CUPID: () => this.gameActions.cupidAction(),
     LOVERS: () => this.gameActions.loversAction(),
@@ -128,9 +136,7 @@ export class SegmentsManager {
 
     this.gameStarted = true;
     this.gameFinished = false;
-    //TODO: add intro back audio (need to put async in front of firstNightSegment)
-    // await this.playAudio('Intro');
-    this.playSegment();
+    void this.playSegment();
   }
 
   getCurrentSegmentType(): GamePhase {
@@ -149,6 +155,11 @@ export class SegmentsManager {
     return this.getCurrentSegmentType() === type;
   }
 
+  /** Whether `segmentType` is waiting for its players to act right now. */
+  isAwaitingAction(segmentType: SegmentType) {
+    return this.actionOpen && this.isCurrentSegment(segmentType);
+  }
+
   hasStarted() {
     return this.gameStarted;
   }
@@ -165,6 +176,7 @@ export class SegmentsManager {
     this.gameStarted = false;
     this.gameFinished = false;
     this.isFirstNight = true;
+    this.isNightfall = true;
   }
 
   isHunterInDeathQueue() {
@@ -204,12 +216,15 @@ export class SegmentsManager {
   afterDelay(delayMs: number, callback: () => void) {
     void this.runInSegment(
       Effect.sleep(delayMs).pipe(Effect.andThen(Effect.sync(callback)))
-    );
+    ).catch((error) => {
+      console.error('[SEGMENT] delayed action failed:', error);
+    });
   }
 
   /** Stops everything the current segment runs, its deadline included. */
   private interruptSegment() {
     this.deadlineEndsAt = null;
+    this.actionOpen = false;
     Effect.runFork(FiberSet.clear(this.segmentFibers));
   }
 
@@ -229,27 +244,70 @@ export class SegmentsManager {
     if (segmentType === 'DAY') {
       // Dawn (night-death reveal + day start) runs as one resolution
       // program; it pauses internally when the hunter must pick
+      this.gameActions.beginDawn();
       this.startDeadline(segmentType);
       this.nightDawnResolution.run().catch((error) => {
         console.error('night dawn resolution failed:', error);
+        this.recoverDay();
       });
 
       return;
     }
 
-    await this.runInSegment(
-      Effect.gen({ self: this }, function* () {
-        yield* this.audioManager.playSegmentAudio(segmentType, true);
-        this.actions[segmentType]();
-        this.startDeadline(segmentType);
-      })
-    );
+    const isNightfall = this.isNightfall;
+    this.isNightfall = false;
+
+    try {
+      await this.runInSegment(
+        Effect.gen({ self: this }, function* () {
+          if (isNightfall) {
+            yield* this.audioManager.playNightfallAudio();
+          }
+
+          yield* this.audioManager.playSegmentAudio(segmentType, true);
+          this.actionOpen = true;
+          this.actions[segmentType]();
+          this.startDeadline(segmentType);
+        })
+      );
+    } catch (error) {
+      // Nobody can answer a prompt that was never sent: pass the segment
+      // over rather than leave the table waiting
+      console.error(`[SEGMENT] ${segmentType} failed, skipping it:`, error);
+      await this.advanceSegment();
+    }
+  }
+
+  /** The dawn broke down halfway: still give the village its day. */
+  private recoverDay() {
+    const isDayUnderway =
+      this.gameActions.isDayVotingOpen() ||
+      this.gameActions.isDiscussionActive();
+
+    if (!this.isCurrentSegment('DAY') || isDayUnderway) {
+      return;
+    }
+
+    if (this.game.getDeathQueue().length === 0) {
+      this.gameActions.openDay();
+
+      return;
+    }
+
+    this.gameActions.dayAction().catch((error) => {
+      // The DAY deadline moves the game on
+      console.error('day action failed:', error);
+    });
   }
 
   /** Whether `segmentType` has anything to do in the current game state. */
   private shouldRun(segmentType: CycleSegment) {
-    if (segmentType === 'CUPID' || segmentType === 'LOVERS') {
+    if (segmentType === 'CUPID') {
       return this.isFirstNight;
+    }
+
+    if (segmentType === 'LOVERS') {
+      return this.isFirstNight && this.game.getLovers().length === 2;
     }
 
     if (segmentType === 'SEER') {
@@ -263,7 +321,7 @@ export class SegmentsManager {
       return (
         witchAlive &&
         this.game.canWitchHeal() &&
-        Boolean(this.game.getWerewolfTarget())
+        this.game.getWerewolfVictimSid() !== undefined
       );
     }
 
@@ -302,7 +360,9 @@ export class SegmentsManager {
       Effect.sleep(timeoutMs).pipe(
         Effect.andThen(Semaphore.withPermit(this.resolving, timeOut))
       )
-    );
+    ).catch((error) => {
+      console.error(`[SEGMENT] ${segmentType} deadline failed:`, error);
+    });
   }
 
   getRemainingDeadlineMs() {
@@ -313,6 +373,16 @@ export class SegmentsManager {
     return Math.max(0, this.deadlineEndsAt - Date.now());
   }
 
+  /**
+   * Ends the current segment as if its deadline had passed: whoever it
+   * waited on is gone for good.
+   */
+  giveUpOnSegment() {
+    if (this.gameStarted && !this.gameFinished && !this.ending) {
+      this.handleSegmentTimeout(SEGMENT_ORDER[this.currentSegment]);
+    }
+  }
+
   private handleSegmentTimeout(segmentType: SegmentType) {
     this.io.emit('game:phase-timed-out', segmentType);
 
@@ -320,6 +390,7 @@ export class SegmentsManager {
       // Whatever partial votes exist are dropped: nobody dies, the night
       // begins. Matches the nobody-dies tie rule in spirit.
       this.game.clearDayVotes();
+      this.gameActions.closeDayVote();
     }
 
     if (segmentType === 'CUPID' && this.game.getLovers().length === 0) {
@@ -336,29 +407,27 @@ export class SegmentsManager {
       }
     }
 
-    void this.advanceSegment({ playEndAudio: false });
+    // The end clip of a night segment is what sends its players back to
+    // sleep, so it plays whether or not they acted
+    void this.advanceSegment({ playEndAudio: segmentType !== 'DAY' });
   }
 
   isGameOver() {
+    if (this.gameFinished) {
+      return true;
+    }
+
     const winner = this.game.checkIfWinner();
 
-    if (winner === 'villagers') {
-      Effect.runFork(this.audioManager.playVillagersWonAudio());
-      this.game.alertWinnersAndLosers(winner);
-      this.markFinished();
-
-      return true;
+    if (winner === null) {
+      return false;
     }
 
-    if (winner === 'werewolves') {
-      Effect.runFork(this.audioManager.playWerewolvesWonAudio());
-      this.game.alertWinnersAndLosers(winner);
-      this.markFinished();
+    Effect.runFork(this.audioManager.playWinnerAudio(winner));
+    this.game.alertWinnersAndLosers(winner);
+    this.markFinished();
 
-      return true;
-    }
-
-    return false;
+    return true;
   }
 
   /**
@@ -396,7 +465,7 @@ export class SegmentsManager {
 
     await this.runInSegment(
       Effect.gen({ self: this }, function* () {
-        if (playEndAudio) {
+        if (playEndAudio && !this.staysAwakeAfter(segmentType)) {
           yield* this.audioManager.playSegmentAudio(segmentType, false);
         }
 
@@ -405,10 +474,16 @@ export class SegmentsManager {
 
         if (this.currentSegment === 0) {
           this.isFirstNight = false;
+          this.isNightfall = true;
         }
 
-        this.playSegment();
+        void this.playSegment();
       })
     );
+  }
+
+  /** The witch is only told to sleep once she is done with both potions. */
+  private staysAwakeAfter(segmentType: CycleSegment) {
+    return segmentType === 'WITCH-HEAL' && this.shouldRun('WITCH-POISON');
   }
 }

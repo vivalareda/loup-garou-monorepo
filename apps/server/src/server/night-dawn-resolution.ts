@@ -11,12 +11,14 @@ import type { Broadcaster } from '@/server/broadcaster';
  * submitHunterPick.
  *
  * Unlike the day-vote flow, deaths here stay queued until
- * GameActions.dayAction() → Game.processPendingDeaths() runs them;
- * the resolution only queues, plays audio, pauses for the pick, and
- * then calls dayAction().
+ * GameActions.revealNightDeaths() → Game.processPendingDeaths() runs
+ * them; the resolution only queues, plays audio, pauses for the pick,
+ * and then reveals the deaths and opens the day.
  */
 export class NightDawnResolution {
   private pendingHunterPick: Deferred.Deferred<string> | null = null;
+  /** The hunter was asked for a target this dawn (he shoots only once). */
+  private hunterHadHisShot = false;
 
   constructor(
     private readonly game: Game,
@@ -30,6 +32,8 @@ export class NightDawnResolution {
    * it, pending pick included, while the DAY deadline waits for it.
    */
   run(): Promise<void> {
+    this.hunterHadHisShot = false;
+
     return this.segmentsManager.runResolution(this.resolveDawn());
   }
 
@@ -69,27 +73,24 @@ export class NightDawnResolution {
           );
         }
 
-        if (this.game.isPlayerLover(hunter)) {
-          const partner = this.game.getPartner(hunter);
+        const partner = this.game.getPartner(hunter);
 
-          if (!partner) {
-            throw new Error('lover could not be found');
+        if (partner?.isAlive) {
+          // A partner the night already struck keeps their own cause
+          if (!this.game.isInDeathQueue(partner.getSocketId())) {
+            this.game.addPartnerSuicide(
+              hunter.getSocketId(),
+              partner.getSocketId()
+            );
           }
 
-          this.game.addPartnerSuicide(
-            hunter.getSocketId(),
-            partner.getSocketId()
-          );
           yield* specialScenarios.hunterIsLover();
+        } else if (!partner && this.game.isOneOfLoversInDeathQueue()) {
+          yield* audioManager.playHunterAndLoverAudio();
         } else {
           yield* audioManager.playHunterAudio();
-
-          if (this.game.isOneOfLoversInDeathQueue()) {
-            yield* audioManager.playLoverAudio();
-          }
         }
 
-        this.game.updateHunterPlayerList();
         yield* this.hunterPickAndContinue();
 
         return;
@@ -100,7 +101,6 @@ export class NightDawnResolution {
         if (this.game.isPartnerHunter()) {
           // Branch B — surviving partner is the hunter
           yield* specialScenarios.partnerIsHunter();
-          this.game.updateHunterPlayerList();
           yield* this.hunterPickAndContinue();
 
           return;
@@ -108,48 +108,62 @@ export class NightDawnResolution {
 
         // Branch C — lover died, partner is not the hunter
         yield* audioManager.playLoverAudio();
-
-        if (!this.segmentsManager.isGameOver()) {
-          yield* Effect.promise(() =>
-            this.segmentsManager.getGameActions().dayAction()
-          );
-        }
+        yield* this.startDay('day-vote-start');
 
         return;
       }
 
       // Branch D — no special deaths
       yield* audioManager.playSegmentAudio('DAY', true);
-      yield* Effect.promise(() =>
-        this.segmentsManager.getGameActions().dayAction()
-      );
+      yield* this.startDay('day-vote-start');
     });
   }
 
   /**
-   * Steps shared by Branches A and B: pause for the hunter's pick,
-   * run post-pick consequences, then continue to the day action.
+   * Carries out the night's deaths, which may end the game, then opens the
+   * debate with `debateClip`. A player who left for good while the dawn was
+   * narrated may have doomed the hunter meanwhile: he still gets his shot.
+   */
+  private startDay(debateClip: string): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      const gameActions = this.segmentsManager.getGameActions();
+
+      if (!this.hunterHadHisShot && this.game.hunterIsInDeathQueue()) {
+        yield* this.segmentsManager.audioManager.playSecondLoverIsHunterAudio();
+        yield* this.hunterPickAndContinue();
+
+        return;
+      }
+
+      if (!gameActions.revealNightDeaths()) {
+        return;
+      }
+
+      yield* this.segmentsManager.audioManager.playAudio(debateClip);
+      gameActions.openDay();
+    });
+  }
+
+  /**
+   * Steps shared by every branch the hunter dies in: pause for the
+   * hunter's pick, run post-pick consequences, then start the day.
    */
   private hunterPickAndContinue(): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
-      const audioManager = this.segmentsManager.audioManager;
+      this.game.updateHunterPlayerList();
+      this.hunterHadHisShot = true;
 
       // Pause until the socket handler feeds in the pick
       const targetSid = yield* this.awaitHunterPick();
 
-      if (targetSid === null) {
-        console.warn(
-          'Night-dawn hunter pick timed out — skipping revenge kill'
-        );
+      const target =
+        targetSid === null
+          ? undefined
+          : this.game.getPlayerBySocketId(targetSid);
 
-        if (this.segmentsManager.isGameOver()) {
-          return;
-        }
-
-        yield* audioManager.playDayVoteAudio();
-        yield* Effect.promise(() =>
-          this.segmentsManager.getGameActions().dayAction()
-        );
+      if (targetSid === null || !target?.isAlive) {
+        console.warn('Night-dawn hunter took no shot — no revenge kill');
+        yield* this.startDay('day-vote-start-universal');
 
         return;
       }
@@ -157,45 +171,33 @@ export class NightDawnResolution {
       // Post-pick consequences
       this.game.killHunterRevenge(targetSid);
 
-      if (this.game.isHunterVictimInLove(targetSid)) {
-        const lover = this.game.getPlayerBySocketId(targetSid);
+      const partner = this.game.getPartner(target);
 
-        if (!lover) {
-          throw new Error(`Target ${targetSid} not found`);
-        }
-
-        const partner = this.game.getPartner(lover);
-
-        if (!partner) {
-          throw new Error(`Partner not found for ${targetSid}`);
-        }
-
-        this.game.addPendingDeath(partner.getSocketId(), 'PARTNER_SUICIDE');
-        yield* audioManager.playHunterKilledLover();
+      if (
+        partner?.isAlive &&
+        !this.game.isInDeathQueue(partner.getSocketId())
+      ) {
+        this.game.addPartnerSuicide(targetSid, partner.getSocketId());
+        yield* this.segmentsManager.audioManager.playHunterKilledLover();
       }
 
-      this.game.isHunterInLove();
-
-      if (this.segmentsManager.isGameOver()) {
-        return;
-      }
-
-      yield* audioManager.playDayVoteAudio();
-      yield* Effect.promise(() =>
-        this.segmentsManager.getGameActions().dayAction()
-      );
+      yield* this.startDay('day-vote-start-universal');
     });
   }
 
   private awaitHunterPick(): Effect.Effect<string | null> {
     return Effect.gen({ self: this }, function* () {
+      const hunter = this.game.getSpecialRolePlayer('HUNTER');
+      const targets = this.game.getHunterTargets();
+
+      // Nobody to ask, or nobody left to shoot
+      if (!hunter || hunter.hasLeft || targets.length === 0) {
+        return null;
+      }
+
       const pick = yield* Deferred.make<string>();
       this.pendingHunterPick = pick;
-      const hunter = this.game.getSpecialRolePlayer('HUNTER');
-
-      if (hunter) {
-        this.io.to(hunter.getSocketId()).emit('hunter:pick-required');
-      }
+      this.io.to(hunter.getSocketId()).emit('hunter:pick-required', targets);
 
       const result = yield* Effect.timeoutOption(
         Deferred.await(pick),

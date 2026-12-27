@@ -103,7 +103,7 @@ describe('Night dawn death scenarios', () => {
     segmentsManager.playSegment();
     await tick();
 
-    expect(playedAudio()).toContain('Night-end/no-death');
+    expect(playedAudio()).toContain('Night-end/No-deaths');
     expect(game.getAlivePlayers().length).toBe(4);
   });
 
@@ -188,12 +188,9 @@ describe('Night dawn death scenarios', () => {
 
     expect(victim.isAlive).toBe(false);
     // lover (l-id) dies — queued death processed by dayAction.
-    // hunterPartner (h-id) survives: isHunterInLove() overwrites
-    // l-id's queue cause from WEREWOLVES to PARTNER_SUICIDE, which
-    // suppresses the grief-death cascade in processPendingDeaths
-    // pass 1. Known quirk, preserved identically by the port.
+    // hunterPartner (h-id) dies of grief, after his last shot.
     expect(lover.isAlive).toBe(false);
-    expect(hunterPartner.isAlive).toBe(true);
+    expect(hunterPartner.isAlive).toBe(false);
     expect(game.getDeathQueue()).toHaveLength(0);
   });
 

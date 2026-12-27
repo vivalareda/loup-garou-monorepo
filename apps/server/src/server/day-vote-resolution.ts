@@ -1,3 +1,4 @@
+import type { DeathCause } from '@repo/types';
 import { Deferred, Duration, Effect, Option } from 'effect';
 import type { Game } from '@/core/game';
 import type { Player } from '@/core/player';
@@ -57,15 +58,32 @@ export class DayVoteResolution {
     );
   }
 
+  /**
+   * `player` left the game for good during the day: whoever loved them
+   * dies of grief, with the same chain as after a vote. The day goes on
+   * unless that decides the game.
+   */
+  runDeparture(player: Player) {
+    return this.segmentsManager.runResolution(
+      Effect.gen({ self: this }, function* () {
+        yield* this.resolveConsequences(player);
+        this.segmentsManager.isGameOver();
+      })
+    );
+  }
+
   private resolveElimination(votedPlayer: Player): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
       // "The village has spoken"
       yield* this.play('Day-vote/Vote-Death');
 
-      this.killPlayer(votedPlayer);
       this.game.clearDayVotes();
 
-      yield* this.resolveConsequences(votedPlayer);
+      // They may have left for good, or died of grief, since the vote
+      if (votedPlayer.isAlive) {
+        this.killPlayer(votedPlayer, 'DAY_VOTE');
+        yield* this.resolveConsequences(votedPlayer);
+      }
 
       if (!this.segmentsManager.isGameOver()) {
         // The chain above already told the story of this day — skip the
@@ -90,11 +108,12 @@ export class DayVoteResolution {
 
       if (partner?.isAlive) {
         yield* this.play('Day-vote/Lover');
-        this.killPlayer(partner);
+        this.killPlayer(partner, 'PARTNER_SUICIDE');
         yield* this.resolveConsequences(partner);
       }
 
-      if (dead.getRole() === 'HUNTER') {
+      // A hunter who left the game has nobody holding the phone to shoot
+      if (dead.getRole() === 'HUNTER' && !dead.hasLeft) {
         yield* this.play('Day-vote/Hunter');
 
         const targetSid = yield* this.awaitHunterPick();
@@ -106,7 +125,7 @@ export class DayVoteResolution {
         const target = this.game.getPlayerBySocketId(targetSid);
 
         if (target?.isAlive) {
-          this.killPlayer(target);
+          this.killPlayer(target, 'HUNTER_REVENGE');
           yield* this.resolveConsequences(target);
         }
       }
@@ -115,13 +134,17 @@ export class DayVoteResolution {
 
   private awaitHunterPick(): Effect.Effect<string | null> {
     return Effect.gen({ self: this }, function* () {
+      const hunter = this.game.getSpecialRolePlayer('HUNTER');
+      const targets = this.game.getHunterTargets();
+
+      // Nobody to ask, or nobody left to shoot
+      if (!hunter || targets.length === 0) {
+        return null;
+      }
+
       const pick = yield* Deferred.make<string>();
       this.pendingHunterPick = pick;
-      const hunter = this.game.getSpecialRolePlayer('HUNTER');
-
-      if (hunter) {
-        this.io.to(hunter.getSocketId()).emit('hunter:pick-required');
-      }
+      this.io.to(hunter.getSocketId()).emit('hunter:pick-required', targets);
 
       const result = yield* Effect.timeoutOption(
         Deferred.await(pick),
@@ -149,8 +172,26 @@ export class DayVoteResolution {
     });
   }
 
-  private killPlayer(player: Player) {
+  private killPlayer(player: Player, cause: DeathCause) {
+    // They may have left for good while the narrator told their story
+    if (!player.isAlive) {
+      return;
+    }
+
+    // Someone who left may have queued this same death for the next dawn
+    this.game.removePendingDeath(player.getSocketId());
     this.game.handlePlayerDeath(player);
+    this.game.announceDayDeath(player, cause);
+
+    // Someone who left took their lover along while the village votes:
+    // whoever voted for the lover must pick someone else
+    if (this.segmentsManager.getGameActions().isDayVotingOpen()) {
+      for (const voterSid of this.game.removeVotesAgainst(
+        player.getSocketId()
+      )) {
+        this.io.to(voterSid).emit('day:voting-phase-start');
+      }
+    }
   }
 
   private play(file: string) {

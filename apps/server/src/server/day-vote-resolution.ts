@@ -2,6 +2,7 @@ import type { DeathCause } from '@repo/types';
 import { Deferred, Duration, Effect, Option } from 'effect';
 import type { Game } from '@/core/game';
 import type { Player } from '@/core/player';
+import type { Clip } from '@/segments/clips';
 import type { SegmentsManager } from '@/segments/segments-manager';
 import type { Broadcaster } from '@/server/broadcaster';
 
@@ -243,7 +244,7 @@ export class DayVoteResolution {
     }
   }
 
-  private play(file: string) {
+  private play(file: Clip) {
     return this.segmentsManager.audioManager.playAudio(file);
   }
 }

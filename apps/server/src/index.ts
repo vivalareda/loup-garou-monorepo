@@ -1,6 +1,7 @@
 import { resolvePlayerCount } from '@/config';
 import { createGameRuntime } from '@/game-runtime';
 import { DashboardNarrator } from '@/server/dashboard-narrator';
+import { crashOnMissingClips } from '@/server/clip-files';
 import { startServer } from '@/server/http-server';
 import { LocalNarrator } from '@/server/local-narrator';
 import { host } from '@/server/sockets';
@@ -34,6 +35,13 @@ if (narrator instanceof DashboardNarrator) {
   console.log(
     'Narration plays in a dashboard tab: open it and press "Play narration here"'
   );
+}
+
+// `pnpm dev` runs the TypeScript sources, `pnpm start` the compiled ones
+const isDev = import.meta.url.endsWith('.ts');
+
+if (isDev) {
+  crashOnMissingClips(narrator);
 }
 
 // A living-room game in progress is worth more than a clean crash: log what

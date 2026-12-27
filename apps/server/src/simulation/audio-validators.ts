@@ -1,7 +1,5 @@
-import { existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { expect } from 'vitest';
-
+import { findMissingClips } from '@/server/clip-files';
 import type { GameSimulator } from '@/simulation/game-simulator';
 
 /**
@@ -80,16 +78,7 @@ export function assertDeathAudioInvariants(sim: GameSimulator) {
   }
 }
 
-/** Where the dashboard serves the clips from (and the local narrator reads). */
-const AUDIO_DIR = fileURLToPath(
-  new URL('../../../dashboard/public/audio/', import.meta.url)
-);
-
 /** Every clip the game asked for exists: a missing one is silence. */
 export function assertClipsExist(sim: GameSimulator) {
-  const missing = [...new Set(sim.audioLog)].filter(
-    (clip) => !existsSync(`${AUDIO_DIR}${clip}.mp3`)
-  );
-
-  expect(missing).toEqual([]);
+  expect(findMissingClips([...new Set(sim.audioLog)])).toEqual([]);
 }

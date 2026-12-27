@@ -1,5 +1,6 @@
 import { Deferred, Duration, Effect, Option } from 'effect';
 import type { Game } from '@/core/game';
+import type { Clip } from '@/segments/clips';
 import type { SegmentsManager } from '@/segments/segments-manager';
 import type { Broadcaster } from '@/server/broadcaster';
 
@@ -124,7 +125,7 @@ export class NightDawnResolution {
    * debate with `debateClip`. A player who left for good while the dawn was
    * narrated may have doomed the hunter meanwhile: he still gets his shot.
    */
-  private startDay(debateClip: string): Effect.Effect<void> {
+  private startDay(debateClip: Clip): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
       const gameActions = this.segmentsManager.getGameActions();
 

@@ -1,6 +1,7 @@
 import type { SegmentType, WinningFaction } from '@repo/types';
 import { Effect, Semaphore } from 'effect';
 import type { DeathManager } from '@/core/death-manager';
+import type { Clip } from './clips';
 import { type Narrator, silentNarrator } from './narrator';
 
 /**
@@ -185,7 +186,7 @@ export class AudioManager {
    * interrupted before its turn is never heard. A clip that fails to play
    * is skipped: the game goes on without it.
    */
-  playAudio(file: string) {
+  playAudio(file: Clip) {
     return Effect.uninterruptibleMask((restore) =>
       Effect.gen({ self: this }, function* () {
         yield* restore(Semaphore.take(this.speaker, 1));

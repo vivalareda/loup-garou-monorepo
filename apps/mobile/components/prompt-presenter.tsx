@@ -1,9 +1,9 @@
 import { isGamePlayer, type PlayerListItem, type Role } from '@repo/types';
 import { ImpactFeedbackStyle, impactAsync } from 'expo-haptics';
-import LottieView from 'lottie-react-native';
 import { useEffect } from 'react';
-import { Text, View } from 'react-native';
-import { Eyebrow } from '@/components/ui';
+import { StyleSheet, Text, View } from 'react-native';
+import { RoleAnimation } from '@/components/role-animation';
+import { CARD_COLORS } from '@/components/role-card-art';
 import { isPromptAllowed, type PromptType } from '@/hooks/prompt-rules';
 import { useGameStore } from '@/hooks/use-game-store';
 import { type ModalData, useModalStore } from '@/hooks/use-modal-store';
@@ -22,56 +22,54 @@ const emitWitch: WitchEmit = socket.emit.bind(socket);
 
 function WitchVictim({ name }: { name: string | null }) {
   return (
-    <View className="w-full items-center gap-4">
-      <View className="w-full items-center rounded-2xl border border-blood/50 bg-blood/15 p-5">
-        <Eyebrow className="text-blood-300">Victime des loups-garous</Eyebrow>
-        <Text className="mt-2 text-2xl font-bold text-moon-100">
-          {name ?? 'Personne cette nuit'}
-        </Text>
-      </View>
-      <Text className="text-center text-sm text-ink-300">
-        🧪 Votre potion de guérison ne sert qu'une fois.
-      </Text>
+    <View style={body.center}>
+      <Text style={body.bigName}>{name ?? 'Personne cette nuit'}</Text>
     </View>
   );
 }
 
-function SeerVision({
-  vision,
-}: {
-  vision: { playerName: string; role: Role };
-}) {
-  const role = ROLES[vision.role];
-
+// Only the role is shown: the vision stays about the role, not the player
+function SeerVision({ role }: { role: Role }) {
   return (
-    <View className="items-center gap-2">
-      <Text className="text-6xl">{role.emblem}</Text>
-      <Text className="mt-2 text-lg text-ink-200">{vision.playerName} est</Text>
-      <Text className="text-3xl font-bold text-moon">{role.label}</Text>
+    <View style={body.center}>
+      <RoleAnimation name={role} size={160} />
+      <Text style={body.note}>Le joueur est</Text>
+      <Text style={body.bigName}>{ROLES[role].label}</Text>
     </View>
   );
 }
 
 function LoverReveal({ partnerName }: { partnerName: string | null }) {
   return (
-    <View className="my-5 items-center justify-center">
-      <View className="h-48 w-48 items-center justify-center">
-        <LottieView
-          autoPlay
-          loop
-          source={require('../assets/cupid-animation.json')}
-          style={{ width: 192, height: 192 }}
-        />
-      </View>
+    <View style={body.center}>
+      <RoleAnimation name="LOVER" size={160} />
       {partnerName && (
-        <Text className="mt-2 text-center text-lg text-ink-200">
-          Vous aimez <Text className="font-bold text-rose">{partnerName}</Text>
-          {'\n'}Si l'un de vous meurt, l'autre meurt aussi.
-        </Text>
+        <>
+          <Text style={body.note}>Vous êtes en amour avec</Text>
+          <Text style={body.bigName}>{partnerName}</Text>
+        </>
       )}
     </View>
   );
 }
+
+const body = StyleSheet.create({
+  center: { alignItems: 'center', gap: 8, paddingVertical: 8 },
+  bigName: {
+    fontFamily: 'BebasNeue_400Regular',
+    fontSize: 44,
+    lineHeight: 46,
+    letterSpacing: 1.5,
+    color: CARD_COLORS.cream,
+    textAlign: 'center',
+  },
+  note: {
+    fontSize: 15,
+    lineHeight: 21,
+    color: CARD_COLORS.lilac,
+    textAlign: 'center',
+  },
+});
 
 type PromptContext = {
   /** The other living players, who most prompts choose among. */
@@ -102,7 +100,8 @@ function buildPrompt(type: PromptType, context: PromptContext): ModalData {
     case 'CUPID':
       return {
         type: 'selection',
-        title: 'Choisissez les amoureux',
+        title: 'Choisissez deux amoureux',
+        icon: 'CUPID',
         data: socketIds(context.others), // Cupid cannot pick themself
         selectionCount: 2,
         confirmLabel: 'Unir les amoureux',
@@ -112,6 +111,7 @@ function buildPrompt(type: PromptType, context: PromptContext): ModalData {
       return {
         type: 'selection',
         title: 'Qui voulez-vous sonder ?',
+        icon: 'SEER',
         data: socketIds(context.others),
         selectionCount: 1,
         confirmLabel: 'Sonder',
@@ -120,13 +120,17 @@ function buildPrompt(type: PromptType, context: PromptContext): ModalData {
     case 'SEER-RESULT':
       return {
         type: 'confirm',
-        title: 'Votre vision',
-        data: context.seerVision && <SeerVision vision={context.seerVision} />,
+        icon: 'SEER',
+        data: context.seerVision && (
+          <SeerVision role={context.seerVision.role} />
+        ),
+        confirmLabel: 'Compris',
       };
     case 'WEREWOLVES':
       return {
         type: 'selection',
         title: 'Choisissez votre victime',
+        icon: 'WEREWOLF',
         data: socketIds(context.villagers),
         werewolfModal: true,
         hideConfirmButton: true,
@@ -135,6 +139,7 @@ function buildPrompt(type: PromptType, context: PromptContext): ModalData {
       return {
         type: 'yes-no',
         title: 'Voulez-vous sauver la victime ?',
+        icon: 'WITCH',
         data: <WitchVictim name={context.werewolvesVictim} />,
         confirmLabel: 'Sauver',
         declineLabel: 'Laisser mourir',
@@ -147,6 +152,7 @@ function buildPrompt(type: PromptType, context: PromptContext): ModalData {
       return {
         type: 'selection',
         title: 'Choisissez une victime à empoisonner',
+        icon: 'WITCH',
         data: socketIds(context.others), // The witch cannot poison herself
         selectionCount: 1,
         confirmLabel: 'Empoisonner',
@@ -160,6 +166,7 @@ function buildPrompt(type: PromptType, context: PromptContext): ModalData {
       return {
         type: 'selection',
         title: 'Emportez quelqu’un avec vous',
+        icon: 'HUNTER',
         data: socketIds(context.hunterTargets),
         selectionCount: 1,
         confirmLabel: 'Tirer',
@@ -169,6 +176,7 @@ function buildPrompt(type: PromptType, context: PromptContext): ModalData {
       return {
         type: 'selection',
         title: 'Qui voulez-vous éliminer ?',
+        icon: 'VILLAGER',
         data: socketIds(context.others), // No self-votes
         selectionCount: 1,
         confirmLabel: 'Voter',

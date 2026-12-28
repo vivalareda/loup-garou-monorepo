@@ -1,58 +1,93 @@
 import type { GameEndResult, WinningFaction } from '@repo/types';
-import { clsx } from 'clsx';
 import { useRouter } from 'expo-router';
-import { ScrollView, Text, View } from 'react-native';
-import { Avatar, Backdrop, Button, Eyebrow } from '@/components/ui';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { EbonyButton, GhostButton } from '@/components/ebony-button';
+import { BLOOD, FateHeading } from '@/components/fate-heading';
+import { RoleAnimation } from '@/components/role-animation';
+import { CARD_COLORS } from '@/components/role-card-art';
+import {
+  FallenRoleIcon,
+  RoleIcon,
+  type RoleIconName,
+} from '@/components/role-icons';
+import { SheetFrame } from '@/components/sheet-frame';
+import { Backdrop } from '@/components/ui';
 import { useGameStore } from '@/hooks/use-game-store';
 import { usePlayerStore } from '@/hooks/use-player-store';
 import { ROLES } from '@/lib/game-labels';
 import { rooms } from '@/utils/rooms';
 import { socket } from '@/utils/sockets';
 
-const WINNERS: Record<WinningFaction, string> = {
-  werewolves: 'Les loups-garous ont dévoré le village',
-  villagers: 'Le village a vaincu les loups-garous',
-  lovers: "Les amoureux ont survécu à tous : l'amour l'emporte",
+const FACTION_LINES: Record<WinningFaction, string> = {
+  villagers: 'Le village l’emporte',
+  werewolves: 'Les loups-garous l’emportent',
+  lovers: 'Les amoureux l’emportent',
 };
 
-/** Every player's role and fate, revealed once the game is over. */
-function RoleReveal({ result }: { result: GameEndResult }) {
+const FACTION_ANIMATIONS: Record<WinningFaction, RoleIconName> = {
+  villagers: 'VILLAGER',
+  werewolves: 'WEREWOLF',
+  lovers: 'LOVER',
+};
+
+const ICON_SIZE = 34;
+
+/** Every player's role, revealed once the game is over; the dead fallen. */
+function RoleReveal({
+  result,
+  ownSocketId,
+}: {
+  result: GameEndResult;
+  ownSocketId: string | undefined;
+}) {
   return (
-    <View className="w-full gap-2 rounded-3xl border border-ink-700 bg-ink-900/80 p-4">
-      <Eyebrow className="mb-1">Les rôles</Eyebrow>
+    <ScrollView
+      contentContainerStyle={styles.rows}
+      showsVerticalScrollIndicator={false}
+      style={styles.rowsBox}
+    >
       {result.players.map((revealed) => {
-        const role = revealed.role ? ROLES[revealed.role] : null;
+        const { role } = revealed;
 
         return (
-          <View className="flex-row items-center gap-3" key={revealed.socketId}>
-            <Avatar dead={!revealed.isAlive} name={revealed.name} size={32} />
+          <View key={revealed.socketId} style={styles.row}>
+            {role && revealed.isAlive && (
+              <RoleIcon name={role} size={ICON_SIZE} />
+            )}
+            {role && !revealed.isAlive && (
+              <FallenRoleIcon name={role} size={ICON_SIZE} />
+            )}
             <Text
-              className={clsx(
-                'flex-1 text-base',
-                revealed.isAlive ? 'text-moon-100' : 'text-ink-400 line-through'
-              )}
+              numberOfLines={1}
+              style={[
+                styles.name,
+                revealed.socketId === ownSocketId && styles.ownName,
+                !revealed.isAlive && styles.dead,
+              ]}
             >
               {revealed.name}
             </Text>
-            <Text className="text-base font-semibold text-ink-200">
-              {role ? `${role.emblem} ${role.label}` : '?'}
+            <Text style={[styles.role, !revealed.isAlive && styles.dead]}>
+              {role ? ROLES[role].label : '?'}
             </Text>
           </View>
         );
       })}
-    </View>
+    </ScrollView>
   );
 }
 
 /**
- * The winner and loser screens: which side won, every player's role and
- * fate, and the play-again control (any player may trigger the server
- * reset).
+ * The winner and loser screens: the winning side's animation and title,
+ * then a sheet with every player's role and the play-again control (any
+ * player may trigger the server reset).
  */
 export function EndGameScreen({ won }: { won: boolean }) {
   const { player } = usePlayerStore();
   const { gameResult } = useGameStore();
 
+  const insets = useSafeAreaInsets();
   const router = useRouter();
 
   const leaveRoom = () => {
@@ -60,44 +95,57 @@ export function EndGameScreen({ won }: { won: boolean }) {
     router.replace('/');
   };
 
+  const faction = gameResult?.winningFaction;
+
   return (
-    <Backdrop variant={won ? 'victory' : 'defeat'}>
-      <ScrollView contentContainerClassName="flex-grow items-center justify-center gap-6 px-6 py-8">
-        <View className="items-center">
-          <Text className="text-7xl">{won ? '🏆' : '🥀'}</Text>
-          <Text
-            className={clsx(
-              'mt-4 text-4xl font-bold',
-              won ? 'text-moon' : 'text-blood-300'
-            )}
-          >
-            {won ? 'Victoire !' : 'Défaite'}
-          </Text>
-          {gameResult && (
-            <Text className="mt-2 text-center text-base text-ink-200">
-              {WINNERS[gameResult.winningFaction]}
-            </Text>
-          )}
-          {player && (
-            <Text className="mt-1 text-sm text-ink-400">{player.name}</Text>
-          )}
+    <Backdrop bleedBottom variant="moonlit">
+      <View style={styles.hero}>
+        <FateHeading
+          art={
+            faction && (
+              <RoleAnimation name={FACTION_ANIMATIONS[faction]} size={140} />
+            )
+          }
+          line={faction ? FACTION_LINES[faction] : null}
+          title={won ? 'Victoire' : 'Défaite'}
+          titleColor={won ? CARD_COLORS.cream : BLOOD}
+        />
+      </View>
+
+      <SheetFrame
+        id="end-sheet"
+        style={[styles.sheet, { paddingBottom: insets.bottom + 18 }]}
+      >
+        {gameResult && (
+          <RoleReveal ownSocketId={player?.socketId} result={gameResult} />
+        )}
+        <View style={styles.actions}>
+          <EbonyButton
+            label="Rejouer"
+            onPress={() => socket.emit('game:restart')}
+          />
+          <GhostButton label="Quitter la partie" onPress={leaveRoom} />
         </View>
-
-        {gameResult && <RoleReveal result={gameResult} />}
-
-        <Button
-          className="self-stretch"
-          label="Rejouer"
-          onPress={() => socket.emit('game:restart')}
-        />
-        <Button
-          className="self-stretch"
-          label="Quitter la partie"
-          onPress={leaveRoom}
-          size="sm"
-          variant="ghost"
-        />
-      </ScrollView>
+      </SheetFrame>
     </Backdrop>
   );
 }
+
+const styles = StyleSheet.create({
+  hero: { flex: 1, justifyContent: 'center' },
+  sheet: { paddingHorizontal: 20, paddingTop: 22, gap: 16 },
+  rowsBox: { maxHeight: 300 },
+  rows: { gap: 6 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  name: {
+    flex: 1,
+    fontFamily: 'BebasNeue_400Regular',
+    fontSize: 22,
+    letterSpacing: 1.2,
+    color: CARD_COLORS.cream,
+  },
+  ownName: { textDecorationLine: 'underline' },
+  role: { fontSize: 14, color: CARD_COLORS.lilac },
+  dead: { opacity: 0.55 },
+  actions: { gap: 4 },
+});

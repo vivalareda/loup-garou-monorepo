@@ -31,7 +31,12 @@ type BackdropProps = {
    * `artwork` shows the title art behind the content (entry screens);
    * `moonlit` is the purple night of the role card (game screen).
    */
-  variant?: 'artwork' | 'moonlit' | 'night' | 'victory' | 'defeat';
+  variant?: 'artwork' | 'moonlit' | 'night';
+  /**
+   * Lets the content run under the home indicator, for a sheet resting on
+   * the screen's bottom edge; that sheet then pads the inset itself.
+   */
+  bleedBottom?: boolean;
 };
 
 // Top-to-bottom sky gradients for the plain variants
@@ -40,12 +45,18 @@ const SKIES: Record<
   [string, string]
 > = {
   night: [palette.ink[800], palette.ink[950]],
-  victory: ['#1E3F33', palette.ink[950]],
-  defeat: [palette.blood[900], palette.ink[950]],
 };
 
 /** Full-screen background with safe-area padding for its content. */
-export function Backdrop({ children, variant = 'night' }: BackdropProps) {
+export function Backdrop({
+  children,
+  variant = 'night',
+  bleedBottom = false,
+}: BackdropProps) {
+  const edges = bleedBottom
+    ? (['top', 'left', 'right'] as const)
+    : (['top', 'left', 'right', 'bottom'] as const);
+
   if (variant === 'moonlit') {
     return (
       <View className="flex-1 bg-ink-950">
@@ -60,7 +71,9 @@ export function Backdrop({ children, variant = 'night' }: BackdropProps) {
           </Defs>
           <Rect fill="url(#moonlit)" height="100%" width="100%" />
         </Svg>
-        <SafeAreaView className="flex-1">{children}</SafeAreaView>
+        <SafeAreaView className="flex-1" edges={edges}>
+          {children}
+        </SafeAreaView>
       </View>
     );
   }
@@ -82,7 +95,9 @@ export function Backdrop({ children, variant = 'night' }: BackdropProps) {
             style={{ flex: 1 }}
           />
         </ImageBackground>
-        <SafeAreaView className="flex-1">{children}</SafeAreaView>
+        <SafeAreaView className="flex-1" edges={edges}>
+          {children}
+        </SafeAreaView>
       </View>
     );
   }
@@ -93,7 +108,9 @@ export function Backdrop({ children, variant = 'night' }: BackdropProps) {
       locations={[0, 0.6]}
       style={{ flex: 1 }}
     >
-      <SafeAreaView className="flex-1">{children}</SafeAreaView>
+      <SafeAreaView className="flex-1" edges={edges}>
+        {children}
+      </SafeAreaView>
     </LinearGradient>
   );
 }

@@ -1,269 +1,392 @@
-import { clsx } from 'clsx';
-import { useEffect, useState } from 'react';
-import { FlatList, Modal, Pressable, Text, View } from 'react-native';
-import { Avatar, Button } from '@/components/ui';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { scheduleOnRN } from 'react-native-worklets';
+import { EbonyButton, GhostButton } from '@/components/ebony-button';
+import { CARD_COLORS } from '@/components/role-card-art';
+import { RoleIcon } from '@/components/role-icons';
+import { SheetFrame } from '@/components/sheet-frame';
 import { useGameStore } from '@/hooks/use-game-store';
-import { type ModalState, useModalStore } from '@/hooks/use-modal-store';
+import {
+  type ModalData,
+  type ModalState,
+  useModalStore,
+} from '@/hooks/use-modal-store';
 import { socket } from '@/utils/sockets';
 
-function renderChildren(children: React.ReactNode) {
+/**
+ * The game's prompts (pick a player, yes or no, acknowledge news) as a
+ * sheet rising from the bottom of the screen, over the night card.
+ *
+ * GlobalModal follows the modal store; PromptSheet is one prompt on screen.
+ * The store closes a prompt at once, but the sheet still has to slide down,
+ * so GlobalModal holds on to the last prompt until the sheet has left.
+ */
+
+const BADGE = 96;
+
+// Rising in takes a beat; leaving is quicker, the player is done with it
+const ENTER = { duration: 300, easing: Easing.bezier(0.32, 0.72, 0, 1) };
+const EXIT = { duration: 220, easing: Easing.bezier(0.32, 0.72, 0, 1) };
+
+type ShownPrompt = {
+  data: ModalData;
+  state: ModalState;
+  /** Counts prompts, so each new one mounts a fresh sheet. */
+  id: number;
+};
+
+export function GlobalModal() {
+  const { isOpen, modalData, modalState } = useModalStore();
+  const [shown, setShown] = useState<ShownPrompt | null>(null);
+  const clearShown = useCallback(() => setShown(null), []);
+
+  // Follow the store during render: a new prompt replaces the shown one,
+  // and new data under the same prompt (the roster changed) updates it
+  // without replaying the entrance
+  if (isOpen && modalData && shown?.data !== modalData) {
+    const isSamePrompt = shown?.state === modalState;
+
+    setShown({
+      data: modalData,
+      state: modalState,
+      id: isSamePrompt ? shown.id : (shown?.id ?? 0) + 1,
+    });
+  }
+
+  if (!shown) {
+    return null;
+  }
+
   return (
-    <View className="my-3 w-full items-center justify-center">{children}</View>
+    <Modal
+      animationType="none"
+      // Android's back button: the game waits on this answer, so it stays
+      onRequestClose={() => undefined}
+      statusBarTranslucent
+      transparent
+      visible
+    >
+      <PromptSheet
+        data={shown.data}
+        isClosing={!isOpen}
+        key={shown.id}
+        onExited={clearShown}
+      />
+    </Modal>
   );
 }
 
-export function GlobalModal() {
-  const { isOpen, modalData, modalState, closeModal } = useModalStore();
+/** Seconds left before a delayed confirm button unlocks; 0 once it has. */
+function useCountdown(ms: number) {
+  const [left, setLeft] = useState(ms);
 
-  const {
-    villagersList,
-    playersList,
-    getPlayerNameFromSid,
-    werewolfVotes: votes,
-  } = useGameStore();
+  useEffect(() => {
+    if (left <= 0) {
+      return;
+    }
 
-  // Selection and the confirm-button delay belong to the prompt they were
-  // made for. `modalState` is a new object for every prompt (and on every
-  // close), while `modalData` is also replaced under an open prompt when
-  // the roster changes: tagging them with the prompt keeps a pick through
-  // that, and never leaks it into a later prompt.
-  const [picked, setPicked] = useState<{
-    prompt: ModalState | null;
-    items: string[];
-  }>({ prompt: null, items: [] });
+    const timer = setTimeout(() => setLeft((value) => value - 1000), 1000);
 
-  const choices = Array.isArray(modalData?.data) ? modalData.data : [];
+    return () => clearTimeout(timer);
+  }, [left]);
+
+  return Math.max(0, Math.ceil(left / 1000));
+}
+
+function PromptSheet({
+  data,
+  isClosing,
+  onExited,
+}: {
+  data: ModalData;
+  isClosing: boolean;
+  onExited: () => void;
+}) {
+  const closeModal = useModalStore((state) => state.closeModal);
+
+  const { villagersList, playersList, getPlayerNameFromSid, werewolfVotes } =
+    useGameStore();
+
+  const insets = useSafeAreaInsets();
+  const { height: screenHeight } = useWindowDimensions();
+  const [picked, setPicked] = useState<string[]>([]);
+  const lockSeconds = useCountdown(data.buttonDelay ?? 0);
+
+  // --- Selection ---
+
+  const choices = Array.isArray(data.data) ? data.data : null;
 
   // A picked player may have died or left since
-  const selection =
-    picked.prompt === modalState
-      ? picked.items.filter((item) => choices.includes(item))
-      : [];
+  const selection = picked.filter((item) => choices?.includes(item));
 
-  const setSelection = (items: string[]) =>
-    setPicked({ prompt: modalState, items });
-
-  const [delayElapsedFor, setDelayElapsedFor] = useState<ModalState | null>(
-    null
-  );
-
-  const buttonDelay = modalData?.buttonDelay;
-  const isDelayActive = Boolean(buttonDelay) && delayElapsedFor !== modalState;
+  const isFull =
+    data.selectionCount !== undefined &&
+    selection.length >= data.selectionCount;
 
   // playersList leaves this player out
   const totalWerewolves = playersList.length - villagersList.length + 1;
 
-  const handleModalClose = () => {
-    if (modalData?.selectionCount === 1) {
-      modalData.onConfirm?.(selection[0]); // Single item for single selection
-    } else {
-      modalData?.onConfirm?.(selection); // Full array for multi-selection
-    }
-
-    closeModal();
-  };
-
-  const handleSkip = () => {
-    modalData?.onSkip?.();
-    closeModal();
-  };
-
-  const handleAnswer = (answer: 'yes' | 'no') => {
-    modalData?.onConfirm?.(answer);
-    closeModal();
-  };
-
-  useEffect(() => {
-    if (!buttonDelay) {
-      return;
-    }
-
-    const timer = setTimeout(() => {
-      setDelayElapsedFor(modalState);
-    }, buttonDelay);
-
-    return () => clearTimeout(timer);
-  }, [buttonDelay, modalState]);
-
-  if (!(isOpen && modalData)) {
-    return null;
-  }
-
-  const isSelected = (item: string) => selection.includes(item);
-
-  const isItemDisabled = (item: string) => {
-    if (modalData.selectionCount && !isSelected(item)) {
-      return selection.length >= modalData.selectionCount;
-    }
-
-    return false;
-  };
-
-  const isButtonDisabled = () => {
-    if (isDelayActive) {
-      return true;
-    }
-
-    if (modalData.disableButtonCondition) {
-      return modalData.disableButtonCondition(selection);
-    }
-
-    if (modalData.selectionCount) {
-      return selection.length < modalData.selectionCount;
-    }
-
-    return false;
-  };
-
-  const handleSelection = (item: string) => {
+  const toggle = (item: string) => {
     // Each tap is a werewolf's vote, replacing the previous one; a vote can
     // move but not be taken back
-    if (modalData.werewolfModal) {
-      setSelection([item]);
+    if (data.werewolfModal) {
+      setPicked([item]);
       socket.emit('werewolf:player-voted', item);
 
       return;
     }
 
-    setSelection(
-      isSelected(item)
-        ? selection.filter((i) => i !== item)
+    setPicked(
+      selection.includes(item)
+        ? selection.filter((other) => other !== item)
         : [...selection, item]
     );
   };
 
-  const getVoteCount = (item: string) => {
-    return votes[item] || 0;
-  };
-
-  const renderPlayerList = () => {
-    if (!(modalData.data && Array.isArray(modalData.data))) {
-      console.error('Modal data is not an array:', modalData.data);
-
-      return null;
+  const isConfirmDisabled = () => {
+    if (lockSeconds > 0) {
+      return true;
     }
 
-    return (
-      <View className="mb-2 max-h-80">
-        {modalData.selectionCount && modalData.selectionCount > 1 && (
-          <Text className="mb-3 text-center text-sm text-ink-300">
-            {selection.length} / {modalData.selectionCount} sélectionnés
-          </Text>
-        )}
-        <FlatList
-          contentContainerClassName="gap-2"
-          data={modalData.data}
-          keyExtractor={(item) => item}
-          renderItem={({ item }) => {
-            const name = getPlayerNameFromSid(item);
-            const selected = isSelected(item);
-
-            return (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{
-                  selected,
-                  disabled: isItemDisabled(item),
-                }}
-                className={clsx(
-                  'flex-row items-center gap-3 rounded-2xl border px-3 py-2.5',
-                  selected
-                    ? 'border-moon bg-moon/15'
-                    : 'border-ink-700 bg-ink-900/70',
-                  isItemDisabled(item) && 'opacity-40'
-                )}
-                disabled={isItemDisabled(item)}
-                onPress={() => handleSelection(item)}
-              >
-                <Avatar name={name} size={34} />
-                <Text
-                  className={clsx(
-                    'flex-1 text-base',
-                    selected ? 'font-bold text-moon' : 'text-moon-100'
-                  )}
-                >
-                  {name}
-                </Text>
-                {modalData.werewolfModal && (
-                  <Text className="text-sm font-semibold text-blood-300">
-                    🐺 {getVoteCount(item)}/{totalWerewolves}
-                  </Text>
-                )}
-                {selected && <Text className="text-lg text-moon">✓</Text>}
-              </Pressable>
-            );
-          }}
-          showsVerticalScrollIndicator={false}
-        />
-      </View>
-    );
-  };
-
-  const renderButton = () => {
-    if (modalData.hideConfirmButton) {
-      return null;
+    if (data.disableButtonCondition) {
+      return data.disableButtonCondition(selection);
     }
 
-    if (modalData.type === 'yes-no') {
-      return (
-        <View className="mt-4 flex-row gap-3">
-          <Button
-            className="flex-1"
-            label={modalData.declineLabel ?? 'Non'}
-            onPress={() => handleAnswer('no')}
-            variant="secondary"
-          />
-          <Button
-            className="flex-1"
-            label={modalData.confirmLabel ?? 'Oui'}
-            onPress={() => handleAnswer('yes')}
-          />
-        </View>
+    return data.selectionCount !== undefined && !isFull;
+  };
+
+  // --- Answers: each one tells the game, then closes the prompt ---
+
+  const confirm = () => {
+    if (data.type === 'yes-no') {
+      data.onConfirm?.('yes');
+    } else if (data.selectionCount === 1) {
+      data.onConfirm?.(selection[0]);
+    } else {
+      data.onConfirm?.(selection);
+    }
+
+    closeModal();
+  };
+
+  const decline = () => {
+    if (data.type === 'yes-no') {
+      data.onConfirm?.('no');
+    } else {
+      data.onSkip?.();
+    }
+
+    closeModal();
+  };
+
+  // --- Motion: rise on mount, slide down once the store has closed ---
+
+  const reduceMotion = useReducedMotion();
+  const shown = useSharedValue(0);
+  // The sheet's own height, so it slides fully off screen whatever its size
+  const sheetHeight = useSharedValue(screenHeight);
+
+  useEffect(() => {
+    if (isClosing) {
+      shown.set(
+        withTiming(0, EXIT, (finished) => {
+          if (finished) {
+            scheduleOnRN(onExited);
+          }
+        })
       );
+    } else {
+      shown.set(withTiming(1, ENTER));
     }
+  }, [isClosing, shown, onExited]);
 
-    return (
-      <View className="mt-4 gap-2">
-        <Button
-          disabled={isButtonDisabled()}
-          label={modalData.confirmLabel ?? 'Confirmer'}
-          onPress={handleModalClose}
-        />
-        {modalData.onSkip && (
-          <Button
-            label={modalData.skipLabel ?? 'Passer'}
-            onPress={handleSkip}
-            variant="ghost"
-          />
-        )}
-      </View>
-    );
-  };
+  const sheetStyle = useAnimatedStyle(() => ({
+    opacity: reduceMotion ? shown.value : 1,
+    transform: reduceMotion
+      ? []
+      : [{ translateY: (1 - shown.value) * sheetHeight.value }],
+  }));
+
+  const scrimStyle = useAnimatedStyle(() => ({ opacity: shown.value }));
+
+  const confirmLabel =
+    data.confirmLabel ?? (data.type === 'yes-no' ? 'Oui' : 'Confirmer');
+
+  // The quiet second button: a yes-no's no, or a skippable prompt's skip
+  const declineLabel =
+    data.type === 'yes-no'
+      ? (data.declineLabel ?? 'Non')
+      : data.onSkip && (data.skipLabel ?? 'Passer');
 
   return (
-    <Modal
-      animationType="fade"
-      // Android's back button: the game waits on this answer, so it stays
-      onRequestClose={() => undefined}
-      statusBarTranslucent
-      transparent
-      visible={isOpen}
+    <View
+      // A closing sheet takes no more taps, so nothing is answered twice
+      pointerEvents={isClosing ? 'none' : 'auto'}
+      style={StyleSheet.absoluteFill}
     >
-      <View className="flex-1 justify-center bg-black/70 px-5">
-        <View className="rounded-[28px] border border-ink-600 bg-ink-800 p-6">
-          {modalData.title && (
-            <Text className="mb-4 text-center text-xl font-bold text-moon-100">
-              {modalData.title}
-            </Text>
+      <Animated.View style={[styles.scrim, scrimStyle]} />
+      <Animated.View
+        onLayout={(event) => sheetHeight.set(event.nativeEvent.layout.height)}
+        style={[styles.sheetBox, sheetStyle]}
+      >
+        <SheetFrame
+          id="prompt-sheet"
+          style={[
+            styles.sheet,
+            data.icon && styles.sheetWithBadge,
+            { paddingBottom: insets.bottom + 18 },
+          ]}
+        >
+          {data.icon && (
+            <View style={styles.badge}>
+              <RoleIcon name={data.icon} size={BADGE} />
+            </View>
+          )}
+          {data.title && <Text style={styles.title}>{data.title}</Text>}
+
+          {choices ? (
+            <ScrollView
+              contentContainerStyle={styles.grid}
+              showsVerticalScrollIndicator={false}
+              style={{ maxHeight: screenHeight * 0.45 }}
+            >
+              {choices.map((item) => {
+                const selected = selection.includes(item);
+                const locked = !(selected || data.werewolfModal) && isFull;
+                const votes = werewolfVotes[item] ?? 0;
+
+                return (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ selected, disabled: locked }}
+                    disabled={locked}
+                    key={item}
+                    onPress={() => toggle(item)}
+                    style={({ pressed }) => [
+                      styles.tile,
+                      selected && styles.tileSelected,
+                      locked && styles.tileLocked,
+                      pressed && styles.tilePressed,
+                    ]}
+                  >
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        styles.tileName,
+                        selected && styles.tileNameSelected,
+                      ]}
+                    >
+                      {getPlayerNameFromSid(item)}
+                    </Text>
+                    {data.werewolfModal && votes > 0 && (
+                      <View style={styles.voteBadge}>
+                        <Text style={styles.voteText}>
+                          {votes}/{totalWerewolves}
+                        </Text>
+                      </View>
+                    )}
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          ) : (
+            data.data
           )}
 
-          {Array.isArray(modalData.data)
-            ? renderPlayerList()
-            : renderChildren(modalData.data)}
-
-          {renderButton()}
-        </View>
-      </View>
-    </Modal>
+          {!data.hideConfirmButton && (
+            <View style={styles.actions}>
+              <EbonyButton
+                disabled={isConfirmDisabled()}
+                label={
+                  lockSeconds > 0
+                    ? `${confirmLabel} (${lockSeconds})`
+                    : confirmLabel
+                }
+                onPress={confirm}
+              />
+              {declineLabel && (
+                <GhostButton label={declineLabel} onPress={decline} />
+              )}
+            </View>
+          )}
+        </SheetFrame>
+      </Animated.View>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  scrim: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(8, 7, 20, 0.55)',
+  },
+  sheetBox: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  sheet: { paddingHorizontal: 20, paddingTop: 28 },
+  // Room for the badge's lower half, which overlaps the sheet
+  sheetWithBadge: { paddingTop: BADGE / 2 + 8 },
+  badge: { position: 'absolute', top: -BADGE / 2, alignSelf: 'center' },
+  title: {
+    fontFamily: 'BebasNeue_400Regular',
+    fontSize: 32,
+    lineHeight: 34,
+    letterSpacing: 1.5,
+    color: CARD_COLORS.cream,
+    textAlign: 'center',
+  },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 18 },
+  tile: {
+    width: '48.4%',
+    height: 64,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+    backgroundColor: '#2b2745',
+    borderWidth: 1,
+    borderColor: 'rgba(193, 187, 217, 0.16)',
+  },
+  tileSelected: {
+    backgroundColor: CARD_COLORS.cream,
+    borderColor: CARD_COLORS.cream,
+  },
+  tileLocked: { opacity: 0.35 },
+  tilePressed: { transform: [{ scale: 0.97 }] },
+  tileName: {
+    fontFamily: 'BebasNeue_400Regular',
+    fontSize: 26,
+    letterSpacing: 1.5,
+    color: CARD_COLORS.cream,
+  },
+  tileNameSelected: { color: '#151322' },
+  voteBadge: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    paddingHorizontal: 6,
+    borderRadius: 6,
+    backgroundColor: '#ed4841',
+  },
+  voteText: {
+    fontFamily: 'BebasNeue_400Regular',
+    fontSize: 14,
+    letterSpacing: 1,
+    color: '#fff',
+  },
+  actions: { marginTop: 20, gap: 4 },
+});

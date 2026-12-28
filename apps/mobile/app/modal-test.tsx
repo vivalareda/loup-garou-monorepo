@@ -137,7 +137,7 @@ export default function ModalTestScreen() {
         <LottieView
           autoPlay
           loop
-          source={require('../assets/cupid-animation.json')}
+          source={require('../assets/role-animations/lovers.json')}
           style={{
             width: 192,
             height: 192,

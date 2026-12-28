@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Easing,
@@ -75,15 +74,13 @@ export function EbonyButton({
   onPress: () => void;
   disabled?: boolean;
 }) {
-  const [width, setWidth] = useState(0);
   const pressed = useSharedValue(0);
-
-  const scale = width / GRID_WIDTH;
-  // How far the face sinks: all the way onto the lip
-  const travel = (GRID_HEIGHT - FACE_HEIGHT) * scale;
+  // How far the face sinks, all the way onto the lip; known once measured,
+  // which only matters by the time someone presses
+  const travel = useSharedValue(0);
 
   const faceStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: pressed.value * travel }],
+    transform: [{ translateY: pressed.value * travel.value }],
   }));
 
   return (
@@ -92,7 +89,12 @@ export function EbonyButton({
       accessibilityRole="button"
       accessibilityState={{ disabled }}
       disabled={disabled}
-      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+      onLayout={(event) =>
+        travel.set(
+          ((GRID_HEIGHT - FACE_HEIGHT) * event.nativeEvent.layout.width) /
+            GRID_WIDTH
+        )
+      }
       onPress={onPress}
       onPressIn={() => {
         pressed.set(withTiming(1, PRESS_IN));
@@ -100,24 +102,23 @@ export function EbonyButton({
       onPressOut={() => {
         pressed.set(withTiming(0, PRESS_OUT));
       }}
-      style={[
-        { width: '100%', height: GRID_HEIGHT * scale || GRID_HEIGHT },
-        disabled && styles.disabled,
-      ]}
+      // Sized by its proportions, so it has its height from the first frame
+      style={[styles.plank, disabled && styles.disabled]}
     >
-      {width > 0 && (
-        <>
-          <Lip />
-          <Animated.View style={[{ height: FACE_HEIGHT * scale }, faceStyle]}>
-            <Face />
-            <View style={styles.labelBox}>
-              <Text numberOfLines={1} style={styles.label}>
-                {label}
-              </Text>
-            </View>
-          </Animated.View>
-        </>
-      )}
+      <Lip />
+      <Animated.View style={[styles.face, faceStyle]}>
+        <Face />
+        <View style={styles.labelBox}>
+          <Text
+            adjustsFontSizeToFit
+            minimumFontScale={0.8}
+            numberOfLines={1}
+            style={styles.label}
+          >
+            {label}
+          </Text>
+        </View>
+      </Animated.View>
     </Pressable>
   );
 }
@@ -142,12 +143,15 @@ export function GhostButton({
 }
 
 const styles = StyleSheet.create({
+  plank: { width: '100%', aspectRatio: GRID_WIDTH / GRID_HEIGHT },
+  face: { height: `${(FACE_HEIGHT / GRID_HEIGHT) * 100}%` },
   disabled: { opacity: 0.4 },
   labelBox: {
     ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: '18%',
+    // Clear of the sparks at each end
+    paddingHorizontal: '16%',
   },
   label: {
     fontFamily: 'BebasNeue_400Regular',

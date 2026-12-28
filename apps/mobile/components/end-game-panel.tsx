@@ -1,6 +1,12 @@
 import type { GameEndResult, WinningFaction } from '@repo/types';
 import { useRouter } from 'expo-router';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EbonyButton, GhostButton } from '@/components/ebony-button';
 import { BLOOD, FateHeading } from '@/components/fate-heading';
@@ -41,11 +47,14 @@ function RoleReveal({
   result: GameEndResult;
   ownSocketId: string | undefined;
 }) {
+  const { height: screenHeight } = useWindowDimensions();
+
   return (
     <ScrollView
       contentContainerStyle={styles.rows}
       showsVerticalScrollIndicator={false}
-      style={styles.rowsBox}
+      // Scrolls past this, so a big game leaves the heading room on a small phone
+      style={{ maxHeight: Math.min(300, screenHeight * 0.3) }}
     >
       {result.players.map((revealed) => {
         const { role } = revealed;
@@ -112,10 +121,7 @@ export function EndGameScreen({ won }: { won: boolean }) {
         />
       </View>
 
-      <SheetFrame
-        id="end-sheet"
-        style={[styles.sheet, { paddingBottom: insets.bottom + 18 }]}
-      >
+      <SheetFrame style={[styles.sheet, { paddingBottom: insets.bottom + 18 }]}>
         {gameResult && (
           <RoleReveal ownSocketId={player?.socketId} result={gameResult} />
         )}
@@ -134,7 +140,6 @@ export function EndGameScreen({ won }: { won: boolean }) {
 const styles = StyleSheet.create({
   hero: { flex: 1, justifyContent: 'center' },
   sheet: { paddingHorizontal: 20, paddingTop: 22, gap: 16 },
-  rowsBox: { maxHeight: 300 },
   rows: { gap: 6 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   name: {

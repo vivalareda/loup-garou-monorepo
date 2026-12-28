@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 import { type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
 import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 
@@ -33,26 +33,26 @@ function bracketPath(w: number) {
 export function SheetFrame({
   children,
   style,
-  id,
 }: {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
-  /** Unique per frame on screen: SVG ids are global on web. */
-  id: string;
 }) {
   const [size, setSize] = useState({ w: 0, h: 0 });
+  // SVG ids are global on web, so each frame needs its own
+  const id = `sheet${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
 
   return (
     <View
-      onLayout={(event) =>
-        setSize({
-          w: event.nativeEvent.layout.width,
-          h: event.nativeEvent.layout.height,
-        })
-      }
+      onLayout={(event) => {
+        const { width: w, height: h } = event.nativeEvent.layout;
+
+        setSize((current) =>
+          current.w === w && current.h === h ? current : { w, h }
+        );
+      }}
       style={style}
     >
-      {size.w > 0 && (
+      {size.w > 0 && size.h > 0 && (
         <Svg height={size.h} style={StyleSheet.absoluteFill} width={size.w}>
           <Defs>
             <LinearGradient id={id} x1="0" x2="0" y1="0" y2="1">

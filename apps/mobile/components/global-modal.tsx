@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Modal,
   Pressable,
@@ -39,6 +39,7 @@ import { socket } from '@/utils/sockets';
  */
 
 const BADGE = 96;
+const CELL_GAP = 10;
 
 // Rising in takes a beat; leaving is quicker, the player is done with it
 const ENTER = { duration: 300, easing: Easing.bezier(0.32, 0.72, 0, 1) };
@@ -54,7 +55,14 @@ type ShownPrompt = {
 export function GlobalModal() {
   const { isOpen, modalData, modalState } = useModalStore();
   const [shown, setShown] = useState<ShownPrompt | null>(null);
-  const clearShown = useCallback(() => setShown(null), []);
+
+  // Only the sheet that slid out clears: a newer prompt may have replaced
+  // it while it was leaving
+  const clearShown = useCallback(
+    (id: number) =>
+      setShown((current) => (current?.id === id ? null : current)),
+    []
+  );
 
   // Follow the store during render: a new prompt replaces the shown one,
   // and new data under the same prompt (the roster changed) updates it
@@ -84,6 +92,7 @@ export function GlobalModal() {
     >
       <PromptSheet
         data={shown.data}
+        id={shown.id}
         isClosing={!isOpen}
         key={shown.id}
         onExited={clearShown}
@@ -111,12 +120,14 @@ function useCountdown(ms: number) {
 
 function PromptSheet({
   data,
+  id,
   isClosing,
   onExited,
 }: {
   data: ModalData;
+  id: number;
   isClosing: boolean;
-  onExited: () => void;
+  onExited: (id: number) => void;
 }) {
   const closeModal = useModalStore((state) => state.closeModal);
 
@@ -152,11 +163,18 @@ function PromptSheet({
       return;
     }
 
-    setPicked(
-      selection.includes(item)
-        ? selection.filter((other) => other !== item)
-        : [...selection, item]
-    );
+    // From the latest picks, so two taps in one frame both count
+    setPicked((current) => {
+      if (current.includes(item)) {
+        return current.filter((other) => other !== item);
+      }
+
+      const isAtLimit =
+        data.selectionCount !== undefined &&
+        current.length >= data.selectionCount;
+
+      return isAtLimit ? current : [...current, item];
+    });
   };
 
   const isConfirmDisabled = () => {
@@ -173,54 +191,68 @@ function PromptSheet({
 
   // --- Answers: each one tells the game, then closes the prompt ---
 
-  const confirm = () => {
-    if (data.type === 'yes-no') {
-      data.onConfirm?.('yes');
-    } else if (data.selectionCount === 1) {
-      data.onConfirm?.(selection[0]);
-    } else {
-      data.onConfirm?.(selection);
+  // Set on the first answer: a double tap, or both buttons at once, would
+  // otherwise answer twice before the closing sheet stops taking taps
+  const hasAnswered = useRef(false);
+
+  const answerOnce = (answer: () => void) => {
+    if (hasAnswered.current) {
+      return;
     }
 
+    hasAnswered.current = true;
+    answer();
     closeModal();
   };
 
-  const decline = () => {
-    if (data.type === 'yes-no') {
-      data.onConfirm?.('no');
-    } else {
-      data.onSkip?.();
-    }
+  const confirm = () =>
+    answerOnce(() => {
+      if (data.type === 'yes-no') {
+        data.onConfirm?.('yes');
+      } else if (data.selectionCount === 1) {
+        data.onConfirm?.(selection[0]);
+      } else {
+        data.onConfirm?.(selection);
+      }
+    });
 
-    closeModal();
-  };
+  const decline = () =>
+    answerOnce(() => {
+      if (data.type === 'yes-no') {
+        data.onConfirm?.('no');
+      } else {
+        data.onSkip?.();
+      }
+    });
 
   // --- Motion: rise on mount, slide down once the store has closed ---
 
   const reduceMotion = useReducedMotion();
   const shown = useSharedValue(0);
-  // The sheet's own height, so it slides fully off screen whatever its size
+  // The sheet's own height, so it slides fully off screen whatever its size;
+  // the badge sticks out above it and has to clear the edge too
   const sheetHeight = useSharedValue(screenHeight);
+  const overhang = data.icon ? BADGE / 2 : 0;
 
   useEffect(() => {
     if (isClosing) {
       shown.set(
         withTiming(0, EXIT, (finished) => {
           if (finished) {
-            scheduleOnRN(onExited);
+            scheduleOnRN(onExited, id);
           }
         })
       );
     } else {
       shown.set(withTiming(1, ENTER));
     }
-  }, [isClosing, shown, onExited]);
+  }, [isClosing, shown, onExited, id]);
 
   const sheetStyle = useAnimatedStyle(() => ({
     opacity: reduceMotion ? shown.value : 1,
     transform: reduceMotion
       ? []
-      : [{ translateY: (1 - shown.value) * sheetHeight.value }],
+      : [{ translateY: (1 - shown.value) * (sheetHeight.value + overhang) }],
   }));
 
   const scrimStyle = useAnimatedStyle(() => ({ opacity: shown.value }));
@@ -246,7 +278,6 @@ function PromptSheet({
         style={[styles.sheetBox, sheetStyle]}
       >
         <SheetFrame
-          id="prompt-sheet"
           style={[
             styles.sheet,
             data.icon && styles.sheetWithBadge,
@@ -264,7 +295,7 @@ function PromptSheet({
             <ScrollView
               contentContainerStyle={styles.grid}
               showsVerticalScrollIndicator={false}
-              style={{ maxHeight: screenHeight * 0.45 }}
+              style={[styles.gridBox, { maxHeight: screenHeight * 0.45 }]}
             >
               {choices.map((item) => {
                 const selected = selection.includes(item);
@@ -272,36 +303,37 @@ function PromptSheet({
                 const votes = werewolfVotes[item] ?? 0;
 
                 return (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityState={{ selected, disabled: locked }}
-                    disabled={locked}
-                    key={item}
-                    onPress={() => toggle(item)}
-                    style={({ pressed }) => [
-                      styles.tile,
-                      selected && styles.tileSelected,
-                      locked && styles.tileLocked,
-                      pressed && styles.tilePressed,
-                    ]}
-                  >
-                    <Text
-                      numberOfLines={1}
-                      style={[
-                        styles.tileName,
-                        selected && styles.tileNameSelected,
+                  <View key={item} style={styles.cell}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityState={{ selected, disabled: locked }}
+                      disabled={locked}
+                      onPress={() => toggle(item)}
+                      style={({ pressed }) => [
+                        styles.tile,
+                        selected && styles.tileSelected,
+                        locked && styles.tileLocked,
+                        pressed && styles.tilePressed,
                       ]}
                     >
-                      {getPlayerNameFromSid(item)}
-                    </Text>
-                    {data.werewolfModal && votes > 0 && (
-                      <View style={styles.voteBadge}>
-                        <Text style={styles.voteText}>
-                          {votes}/{totalWerewolves}
-                        </Text>
-                      </View>
-                    )}
-                  </Pressable>
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          styles.tileName,
+                          selected && styles.tileNameSelected,
+                        ]}
+                      >
+                        {getPlayerNameFromSid(item)}
+                      </Text>
+                      {data.werewolfModal && votes > 0 && (
+                        <View style={styles.voteBadge}>
+                          <Text style={styles.voteText}>
+                            {votes}/{totalWerewolves}
+                          </Text>
+                        </View>
+                      )}
+                    </Pressable>
+                  </View>
                 );
               })}
             </ScrollView>
@@ -349,9 +381,12 @@ const styles = StyleSheet.create({
     color: CARD_COLORS.cream,
     textAlign: 'center',
   },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 18 },
+  // Two columns at any width: each cell is half the row, and its padding
+  // makes the gutter (pulled back out at the sheet's edges)
+  gridBox: { marginHorizontal: -CELL_GAP / 2, marginTop: 18 - CELL_GAP / 2 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap' },
+  cell: { width: '50%', padding: CELL_GAP / 2 },
   tile: {
-    width: '48.4%',
     height: 64,
     borderRadius: 12,
     alignItems: 'center',

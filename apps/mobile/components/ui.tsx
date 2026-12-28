@@ -1,6 +1,6 @@
 import { clsx } from 'clsx';
 import { LinearGradient } from 'expo-linear-gradient';
-import type { ReactNode } from 'react';
+import { type ReactNode, useId } from 'react';
 import {
   ActivityIndicator,
   ImageBackground,
@@ -57,19 +57,22 @@ export function Backdrop({
     ? (['top', 'left', 'right'] as const)
     : (['top', 'left', 'right', 'bottom'] as const);
 
+  // SVG ids are global on web, and two screens of the stack can be mounted
+  const skyId = `moonlit${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+
   if (variant === 'moonlit') {
     return (
       <View className="flex-1 bg-ink-950">
         {/* Lighter where the card sits, dark at the edges */}
         <Svg height="100%" style={{ position: 'absolute' }} width="100%">
           <Defs>
-            <RadialGradient cx="50%" cy="40%" id="moonlit" r="75%">
+            <RadialGradient cx="50%" cy="40%" id={skyId} r="75%">
               <Stop offset="0" stopColor="#353158" />
               <Stop offset="0.61" stopColor="#171629" />
               <Stop offset="1" stopColor="#100f1c" />
             </RadialGradient>
           </Defs>
-          <Rect fill="url(#moonlit)" height="100%" width="100%" />
+          <Rect fill={`url(#${skyId})`} height="100%" width="100%" />
         </Svg>
         <SafeAreaView className="flex-1" edges={edges}>
           {children}

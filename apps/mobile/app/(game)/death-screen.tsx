@@ -24,7 +24,9 @@ export default function DeathScreen() {
   );
 
   // The news starts over each dawn, so the cause is kept once it is known
-  const [cause, setCause] = useState<DeathCause | null>(null);
+  const [cause, setCause] = useState<DeathCause | null>(
+    () => ownDeath?.cause ?? null
+  );
 
   if (ownDeath && cause === null) {
     setCause(ownDeath.cause);

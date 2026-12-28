@@ -15,7 +15,7 @@
 """Turns a French narration clip and its text into timed mouth shapes.
 
     ./lipsync.py clip.mp3 "Les ombres s'allongent..." out.json
-    ./lipsync.py --all ../../apps/dashboard/public/audio clips/texts.json ../../apps/tv/web/lipsync
+    ./lipsync.py --all audio clips/texts.json ../../apps/tv/web/lipsync
 
 espeak-ng turns the text into phonemes, which are then force-aligned against
 the recording by a phoneme recogniser: the timing comes from the voice itself.

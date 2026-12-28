@@ -232,6 +232,8 @@ apps/worker/            # Cloudflare Worker: /room/<code> → GameRoom Durable O
 
 packages/realtime/      # Typed WebSocket client (reconnect, heartbeat, acks)
 
+packages/narrator/      # The TV narrator: voice recordings (audio/), 3D model, lip-sync
+
 apps/mobile/           # React Native player app  
 ├── app/(game)/       # Game interface screens
 ├── hooks/            # Game state management hooks
@@ -240,8 +242,7 @@ apps/mobile/           # React Native player app
 apps/dashboard/        # React testing dashboard
 ├── src/components/   # UI components
 ├── src/store/       # Mock player state management  
-├── src/utils/      # Socket utilities for mock players
-└── public/audio/   # Narration clips (played by the server or a dashboard tab)
+└── src/utils/      # Socket utilities for mock players
 ```
 
 ### Key Design Patterns

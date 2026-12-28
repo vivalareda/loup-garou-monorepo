@@ -1,6 +1,6 @@
 /**
  * Every clip the game plays, as `<moment>/<what the narrator says>`: the
- * path, without extension, under the dashboard's `public/audio/`. To change
+ * path, without extension, under `packages/narrator/audio/`. To change
  * a recording, replace its file; to add one, add its name here. In
  * development the server refuses to run without one of these files.
  */

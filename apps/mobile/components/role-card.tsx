@@ -45,16 +45,39 @@ function CardFront({
   loverPartnerName: string | null;
   width: number;
 }) {
+  const descriptionSize = Math.min(15, width * 0.05);
+
   return (
     <View style={StyleSheet.absoluteFill}>
       <View style={StyleSheet.absoluteFill}>
         <CardFrontArt />
       </View>
-      {/* Inset past the top and bottom ornaments */}
-      <View style={[styles.frontContent, { paddingVertical: width * 0.2 }]}>
-        <RoleIcon name={role} size={width * 0.46} />
-        <Text style={styles.roleName}>{ROLES[role].label}</Text>
-        <Text style={styles.description}>{getRoleDescription(role)}</Text>
+      {/* Inset past the top and bottom ornaments. Everything scales with
+          the card, so the longest description (the witch, with a lover)
+          still fits a small phone's card */}
+      <View
+        style={[
+          styles.frontContent,
+          { paddingVertical: width * 0.16, paddingHorizontal: width * 0.08 },
+        ]}
+      >
+        <RoleIcon name={role} size={width * 0.38} />
+        <Text
+          style={[
+            styles.roleName,
+            { fontSize: width * 0.148, lineHeight: width * 0.155 },
+          ]}
+        >
+          {ROLES[role].label}
+        </Text>
+        <Text
+          style={[
+            styles.description,
+            { fontSize: descriptionSize, lineHeight: descriptionSize * 1.45 },
+          ]}
+        >
+          {getRoleDescription(role)}
+        </Text>
         {loverPartnerName && (
           <View style={styles.lover}>
             <RoleIcon name="LOVER" size={22} />
@@ -119,7 +142,8 @@ export function RoleCard({
 
   // The faces swap at the halfway point, so each one only ever shows its front
   const backStyle = useAnimatedStyle(() => ({
-    opacity: flip.value < 0.5 ? 1 : 0,
+    // Without the turn, the faces cross-fade instead
+    opacity: reduceMotion ? 1 - flip.value : flip.value < 0.5 ? 1 : 0,
     transform: reduceMotion
       ? []
       : [
@@ -154,7 +178,10 @@ export function RoleCard({
         accessibilityRole="button"
         onPress={reveal}
         onPressIn={() => {
-          press.set(withTiming(0.96, PRESS_TIMING));
+          // A face-up card ignores taps, so it doesn't give under them either
+          if (!isShown) {
+            press.set(withTiming(0.96, PRESS_TIMING));
+          }
         }}
         onPressOut={() => {
           press.set(withTiming(1, PRESS_TIMING));
@@ -163,12 +190,18 @@ export function RoleCard({
         <Animated.View
           style={[{ width: cardWidth, height: cardHeight }, pressStyle]}
         >
+          {/* A screen reader only reaches the face that is showing, so it
+              can't read the role out while the card is face down */}
           <Animated.View
+            accessibilityElementsHidden={isShown}
+            importantForAccessibility={isShown ? 'no-hide-descendants' : 'auto'}
             style={[StyleSheet.absoluteFill, styles.face, backStyle]}
           >
             <CardBackArt />
           </Animated.View>
           <Animated.View
+            accessibilityElementsHidden={!isShown}
+            importantForAccessibility={isShown ? 'auto' : 'no-hide-descendants'}
             style={[StyleSheet.absoluteFill, styles.face, frontStyle]}
           >
             <CardFront
@@ -205,20 +238,15 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 28,
-    gap: 14,
+    gap: 10,
   },
   roleName: {
     fontFamily: TITLE_FONT,
-    fontSize: 52,
-    lineHeight: 54,
     letterSpacing: 2,
     color: CARD_COLORS.cream,
     textAlign: 'center',
   },
   description: {
-    fontSize: 15,
-    lineHeight: 22,
     color: CARD_COLORS.lilac,
     textAlign: 'center',
   },

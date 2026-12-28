@@ -1,0 +1,54 @@
+{
+  "sky": [
+    { "at": 0, "sun": 0.6, "over": 1.5 },
+    { "at": 5.2, "sun": 0.95, "over": 3 }
+  ],
+  "effects": [
+    {
+      "name": "werewolves",
+      "cues": { "eyes": 3.3, "hunger": 3.6, "sleep": 5.0 }
+    },
+    {
+      "name": "scales",
+      "cues": { "show": 5.2, "doubt": 7.6, "trust": 9.0 },
+      "lingers": true
+    }
+  ],
+  "beats": [
+    {
+      "from": 0.1,
+      "to": 1.7,
+      "gaze": [0, 0],
+      "head": [4, -3, 0],
+      "browInnerUp": 0.55,
+      "mouthFrown": 0.3
+    },
+    {
+      "from": 2.2,
+      "to": 3.0,
+      "gaze": [0, 0],
+      "head": [2, 0, 0],
+      "gesture": 0.6
+    },
+    {
+      "from": 3.3,
+      "to": 4.9,
+      "in": 0.3,
+      "gaze": [17, 2],
+      "head": [0, 4, 15],
+      "browDown": 0.5,
+      "eyeWide": 0.3
+    },
+    { "from": 5.0, "to": 12, "in": 0.6, "out": 0.6, "palm": 1 },
+    { "from": 5.4, "to": 7.1, "gaze": [-33, -14], "head": [6, -4, -16] },
+    {
+      "from": 7.5,
+      "to": 9.8,
+      "gaze": [0, 0],
+      "head": [2, 0, 0],
+      "lean": 1,
+      "browDown": 0.55,
+      "eyeSquint": 0.35
+    }
+  ]
+}

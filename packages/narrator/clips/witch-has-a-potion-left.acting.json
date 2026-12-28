@@ -1,0 +1,73 @@
+{
+  "sky": [{ "sun": 0, "stars": 0, "over": 1.5 }],
+  "effects": [
+    {
+      "name": "potion",
+      "cues": { "poison": 2.0, "skull": 8.7 },
+      "lingers": true
+    }
+  ],
+  "beats": [
+    {
+      "from": 0.05,
+      "to": 0.5,
+      "gaze": [0, 0],
+      "head": [-5, 0, 0],
+      "in": 0.05,
+      "eyeWide": 0.7,
+      "browOuterUp": 0.6
+    },
+    {
+      "from": 0.8,
+      "to": 1.8,
+      "gaze": [-33, -14],
+      "head": [6, -4, -16],
+      "in": 0.3,
+      "browOuterUp": 0.4,
+      "eyeSquint": 0.2
+    },
+    { "from": 1.7, "to": 15, "in": 0.6, "out": 0.6, "palm": 1 },
+    {
+      "from": 2.2,
+      "to": 4.6,
+      "gaze": [-33, -14],
+      "head": [6, -4, -16],
+      "mouthSmile": 0.35,
+      "browOuterUp": 0.3
+    },
+    {
+      "from": 5.4,
+      "to": 7.2,
+      "gaze": [0, 0],
+      "head": [-2, 6, 5],
+      "mouthSmile": 0.6,
+      "cheekSquint": 0.4
+    },
+    {
+      "from": 8.7,
+      "to": 10.2,
+      "gaze": [-30, 4],
+      "head": [-3, 3, -14],
+      "eyeWide": 0.3,
+      "browInnerUp": 0.3
+    },
+    {
+      "from": 10.4,
+      "to": 11.2,
+      "gaze": [0, 0],
+      "head": [0, -5, -4],
+      "browOuterUp": 0.5
+    },
+    {
+      "from": 11.5,
+      "to": 13.3,
+      "gaze": [0, 0],
+      "head": [2, 0, 0],
+      "lean": 1,
+      "browDown": 0.4,
+      "eyeSquint": 0.35,
+      "mouthSmile": 0.35
+    },
+    { "from": 8.5, "to": 11.3, "in": 0.6, "out": 1, "flame": -0.5 }
+  ]
+}

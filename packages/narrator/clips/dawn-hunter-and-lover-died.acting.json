@@ -1,0 +1,66 @@
+{
+  "sky": [{ "at": 0, "sun": 0.5, "over": 2 }],
+  "effects": [
+    {
+      "name": "candles",
+      "cues": {
+        "count": 2,
+        "couple": [0, 1],
+        "show": 0.0,
+        "thread": 0.4,
+        "out": [
+          [0, 1.5],
+          [1, 3.8]
+        ],
+        "away": 5.2
+      }
+    },
+    {
+      "name": "gun",
+      "cues": { "show": 5.5, "bullet": 6.8, "cock": 8.2 },
+      "lingers": true
+    }
+  ],
+  "beats": [
+    { "from": -0.1, "to": 10, "in": 0.3, "out": 0.6, "palm": 1 },
+    {
+      "from": 0.1,
+      "to": 2.0,
+      "gaze": [-33, -14],
+      "head": [6, -4, -16],
+      "in": 0.2,
+      "browInnerUp": 0.5
+    },
+    {
+      "from": 2.4,
+      "to": 4.1,
+      "gaze": [-33, -14],
+      "head": [6, -4, -16],
+      "browInnerUp": 0.7,
+      "mouthFrown": 0.4
+    },
+    {
+      "from": 4.5,
+      "to": 5.4,
+      "gaze": [0, 0],
+      "head": [0, -3, 3],
+      "browDown": 0.4
+    },
+    {
+      "from": 5.7,
+      "to": 6.6,
+      "gaze": [-30, 4],
+      "head": [-3, 3, -14],
+      "eyeWide": 0.45
+    },
+    {
+      "from": 6.8,
+      "to": 9.0,
+      "gaze": [0, 0],
+      "head": [2, 0, 0],
+      "lean": 1,
+      "browDown": 0.7,
+      "eyeSquint": 0.35
+    }
+  ]
+}

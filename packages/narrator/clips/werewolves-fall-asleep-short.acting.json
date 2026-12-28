@@ -1,0 +1,22 @@
+{
+  "sky": [{ "sun": 0, "stars": 0, "over": 1.5 }],
+  "effects": [{ "name": "werewolves", "cues": { "sleep": 1.1 } }],
+  "beats": [
+    {
+      "from": 0.15,
+      "to": 0.9,
+      "in": 0.1,
+      "gaze": [16, 0],
+      "head": [0, 3, 13],
+      "browDown": 0.3
+    },
+    {
+      "from": 1.25,
+      "to": 2.1,
+      "gaze": [0, -5],
+      "head": [6, 0, 0],
+      "lids": 0.7,
+      "gesture": 0.5
+    }
+  ]
+}

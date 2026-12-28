@@ -1,0 +1,34 @@
+{
+  "sky": [{ "sun": 0, "stars": 0, "over": 1.5 }],
+  "effects": [
+    { "name": "werewolves", "cues": { "moon": 0, "eyes": 0.95, "hunger": 2.2 } }
+  ],
+  "beats": [
+    {
+      "from": 0.1,
+      "to": 0.8,
+      "in": 0.1,
+      "out": 0.3,
+      "gaze": [-10, 14],
+      "head": [-6, 3, -9],
+      "lantern": 0.8
+    },
+    {
+      "from": 1.05,
+      "to": 3.5,
+      "in": 0.3,
+      "lean": 1,
+      "gaze": [0, 0],
+      "head": [2, 0, 0],
+      "browDown": 0.55
+    },
+    { "from": 1.05, "to": 1.9, "in": 0.25, "gesture": 0.9, "eyeWide": 0.3 },
+    {
+      "from": 2.3,
+      "to": 3.7,
+      "eyeSquint": 0.35,
+      "mouthSmile": 0.4,
+      "gesture": 0.4
+    }
+  ]
+}

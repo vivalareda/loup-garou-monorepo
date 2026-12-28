@@ -1,0 +1,24 @@
+{
+  "sky": [{ "sun": 0, "stars": 0, "over": 1.5 }],
+  "effects": [{ "name": "potion", "cues": { "away": 1.9 } }],
+  "beats": [
+    { "from": -5, "to": 2.2, "in": 0.6, "out": 0.6, "palm": 1 },
+    {
+      "from": 0.0,
+      "to": 1.4,
+      "gaze": [-33, -14],
+      "head": [6, -4, -16],
+      "in": 0.2,
+      "mouthSmile": 0.2
+    },
+    {
+      "from": 1.9,
+      "to": 3.1,
+      "gaze": [0, 0],
+      "head": [2, 0, 0],
+      "in": 0.3,
+      "lids": 0.55,
+      "mouthSmile": 0.3
+    }
+  ]
+}

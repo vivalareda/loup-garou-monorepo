@@ -65,6 +65,35 @@ The recordings are inside the app: build and install it again when they change.
   textured surfaces + per-pixel specular on eyes) holding ~59 fps at 960p and a
   locked 60 fps at 840p on the Sony BRAVIA (Mali-G52)
 
+### Conjuring things on the TV
+
+Each clip has its own acting file, `clips/<role>-<clip>.acting.json`, and
+`apps/tv/build.sh` puts them in the app. Without one he improvises. Besides the
+beats, some things only exist on the TV and `perform.py` ignores them:
+
+- in a beat, `"palm": 1` turns his right palm up and `"flame": -0.6` dims the
+  lantern
+- `"effects": [{ "name", "cues", "lingers" }]` conjures things from
+  `apps/tv/src/effects`. The cues are the seconds of the clip they follow. An effect that
+  `lingers` stays after its clip. The next clip carries on with it by naming it,
+  or clears it by leaving it out: the wolves watch until
+  `werewolves/fall-asleep`
+- `"sky": [{ "at", "over", "sun", "stars" }]` moves the sky, from night
+  (`"sun": 0`) to day. It stays there for the next clips
+
+Never show more than the voice says: everybody can see the TV.
+
+`export_sky.py` renders the mask of the trees (`apps/tv/web/trees.png`) that
+puts the sun, the stars and the wolves behind the forest.
+
+Film clips as the TV shows them (needs chromium and ffmpeg):
+
+```sh
+pnpm --filter tv run preview lovers/wake-up /tmp/lovers.mp4
+pnpm --filter tv run preview lovers/wake-up /tmp/still.jpg 2.4 6.5   # stills
+pnpm --filter tv run preview werewolves/wake-up+werewolves/fall-asleep /tmp/turn.mp4
+```
+
 ## Credits
 
 Head and hands start from the MakeHuman base mesh, and the skin, eye, teeth and

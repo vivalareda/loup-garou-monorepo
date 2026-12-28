@@ -1,0 +1,39 @@
+{
+  "sky": [{ "sun": 0, "stars": 0, "over": 1.5 }],
+  "effects": [
+    {
+      "name": "potion",
+      "cues": { "poison": 1.9, "skull": 2.7 },
+      "lingers": true
+    }
+  ],
+  "beats": [
+    { "from": 1.5999999999999999, "to": 5, "in": 0.3, "out": 0.6, "palm": 1 },
+    {
+      "from": -0.1,
+      "to": 1.5,
+      "gaze": [0, 0],
+      "head": [2, 0, 0],
+      "in": 0.1,
+      "gesture": 0.4
+    },
+    {
+      "from": 2.0,
+      "to": 3.2,
+      "gaze": [-33, -14],
+      "head": [6, -4, -16],
+      "in": 0.3,
+      "browOuterUp": 0.4,
+      "mouthSmile": 0.3
+    },
+    {
+      "from": 3.8,
+      "to": 4,
+      "gaze": [0, 0],
+      "head": [2, 0, 0],
+      "lean": 0.8,
+      "eyeSquint": 0.35,
+      "mouthSmile": 0.35
+    }
+  ]
+}

@@ -1,0 +1,84 @@
+{
+  "sky": [{ "sun": 0, "stars": 0, "over": 1.5 }],
+  "effects": [
+    {
+      "name": "bow",
+      "cues": {
+        "show": 0.5,
+        "wings": 1.0,
+        "nock": 4.6,
+        "draw": 5.6,
+        "twine": 11.0,
+        "untwine": 14.0,
+        "dark": 14.8
+      },
+      "lingers": true
+    }
+  ],
+  "beats": [
+    { "from": 0.3, "to": 17, "in": 0.6, "out": 0.6, "palm": 1 },
+    {
+      "from": 0.5,
+      "to": 2.0,
+      "gaze": [-33, -14],
+      "head": [6, -4, -16],
+      "browOuterUp": 0.4,
+      "mouthSmile": 0.3
+    },
+    {
+      "from": 2.5,
+      "to": 4.3,
+      "gaze": [0, 0],
+      "head": [-4, 4, 4],
+      "mouthSmile": 0.4,
+      "cheekSquint": 0.25
+    },
+    {
+      "from": 4.6,
+      "to": 5.9,
+      "gaze": [-30, 4],
+      "head": [-3, 3, -14],
+      "eyeWide": 0.3
+    },
+    {
+      "from": 6.1,
+      "to": 8.1,
+      "gaze": [0, 0],
+      "head": [2, 0, 0],
+      "mouthSmile": 0.3,
+      "lean": 0.4
+    },
+    {
+      "from": 8.9,
+      "to": 10.6,
+      "gaze": [0, 0],
+      "head": [2, 0, 0],
+      "lean": 1,
+      "browDown": 0.4,
+      "eyeSquint": 0.35
+    },
+    {
+      "from": 10.9,
+      "to": 13.4,
+      "gaze": [-30, 4],
+      "head": [-3, 3, -14],
+      "browInnerUp": 0.4
+    },
+    {
+      "from": 13.9,
+      "to": 14.7,
+      "gaze": [0, 0],
+      "head": [-2, -4, -3],
+      "mouthSmile": 0.2
+    },
+    {
+      "from": 14.9,
+      "to": 16.1,
+      "gaze": [0, 0],
+      "head": [5, 3, 0],
+      "lean": 0.8,
+      "browDown": 0.6
+    },
+    { "from": 14.6, "to": 16.2, "in": 0.5, "out": 1, "flame": -0.55 }
+  ]
+}

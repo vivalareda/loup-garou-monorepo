@@ -1,0 +1,92 @@
+{
+  "sky": [{ "sun": 0, "stars": 0, "over": 1.5 }],
+  "effects": [
+    {
+      "name": "lovers",
+      "cues": {
+        "souls": 0.35,
+        "arrows": [2.2, 2.62],
+        "wake": 3.55,
+        "bond": 4.4,
+        "unison": 6.2,
+        "death": 8.15,
+        "follow": 9.4,
+        "gone": 11.2
+      }
+    }
+  ],
+  "beats": [
+    { "from": 0.45, "to": 11.0, "in": 0.6, "out": 0.6, "palm": 1 },
+    {
+      "from": 0.3,
+      "to": 1.5,
+      "gaze": [-33, -17],
+      "head": [7, -4, -17],
+      "mouthSmile": 0.15
+    },
+    {
+      "from": 1.85,
+      "to": 2.3,
+      "in": 0.2,
+      "out": 0.2,
+      "gaze": [-30, 5],
+      "head": [0, -4, -15],
+      "eyeWide": 0.35,
+      "browInnerUp": 0.3
+    },
+    {
+      "from": 2.5,
+      "to": 4.1,
+      "in": 0.2,
+      "gaze": [-33, -14],
+      "head": [6, -5, -18],
+      "browOuterUp": 0.35,
+      "mouthSmile": 0.3
+    },
+    {
+      "from": 4.5,
+      "to": 5.5,
+      "gaze": [0, 0],
+      "head": [0, 5, 2],
+      "mouthSmile": 0.35,
+      "cheekSquint": 0.25
+    },
+    {
+      "from": 5.8,
+      "to": 6.8,
+      "gaze": [-33, -13],
+      "head": [6, -4, -16],
+      "mouthSmile": 0.35,
+      "lids": 0.12
+    },
+    {
+      "from": 7.2,
+      "to": 7.9,
+      "in": 0.3,
+      "lean": 0.9,
+      "gaze": [0, 0],
+      "head": [3, 0, 0],
+      "browDown": 0.6,
+      "eyeSquint": 0.35
+    },
+    { "from": 7.2, "to": 9.3, "in": 0.5, "out": 1.2, "flame": -0.6 },
+    {
+      "from": 8.1,
+      "to": 9.3,
+      "gaze": [-33, -17],
+      "head": [9, -5, -16],
+      "browInnerUp": 0.55,
+      "mouthFrown": 0.35
+    },
+    {
+      "from": 9.6,
+      "to": 11.0,
+      "in": 0.6,
+      "out": 0.7,
+      "gaze": [-29, 4],
+      "head": [-7, -4, -16],
+      "browInnerUp": 0.55
+    },
+    { "from": 11.3, "to": 11.9, "in": 0.35, "lids": 0.8, "head": [10, 0, -3] }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "sky": [{ "at": 0, "sun": 0, "stars": 0.9, "over": 2 }],
+  "effects": [
+    {
+      "name": "lovers",
+      "cues": { "hearts": [0.3, 0.7], "bond": 1.2, "unison": 3.0 },
+      "lingers": true
+    },
+    {
+      "name": "heartOfStars",
+      "cues": { "show": 5.2, "rise": 0.9, "over": 1.4 },
+      "lingers": true
+    }
+  ],
+  "beats": [
+    { "from": 0.0, "to": 10, "in": 0.35, "out": 0.6, "palm": 1 },
+    {
+      "from": 0.3,
+      "to": 2.6,
+      "gaze": [-33, -14],
+      "head": [6, -4, -16],
+      "mouthSmile": 0.45,
+      "browInnerUp": 0.3
+    },
+    {
+      "from": 3.1,
+      "to": 3.8,
+      "gaze": [0, 0],
+      "head": [2, -4, -3],
+      "browInnerUp": 0.4
+    },
+    {
+      "from": 4.1,
+      "to": 5.6,
+      "gaze": [-33, -14],
+      "head": [6, -4, -16],
+      "mouthSmile": 0.45
+    },
+    {
+      "from": 5.9,
+      "to": 7.1,
+      "gaze": [18, 14],
+      "head": [-7, 4, 14],
+      "mouthSmile": 0.4
+    },
+    {
+      "from": 7.3,
+      "to": 8.4,
+      "gaze": [0, 0],
+      "head": [2, 5, 2],
+      "mouthSmile": 0.65,
+      "cheekSquint": 0.4
+    }
+  ]
+}

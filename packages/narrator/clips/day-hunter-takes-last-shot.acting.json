@@ -1,0 +1,30 @@
+{
+  "sky": [{ "at": 0, "sun": 0.62, "over": 2.5 }],
+  "effects": [
+    {
+      "name": "gun",
+      "cues": { "show": 0.2, "bullet": 1.8, "cock": 3.2 },
+      "lingers": true
+    }
+  ],
+  "beats": [
+    { "from": -0.1, "to": 6, "in": 0.3, "out": 0.6, "palm": 1 },
+    { "from": 0.3, "to": 1.6, "gaze": [-33, -14], "head": [6, -4, -16] },
+    {
+      "from": 1.8,
+      "to": 2.9,
+      "gaze": [-30, 4],
+      "head": [-3, 3, -14],
+      "eyeWide": 0.4
+    },
+    {
+      "from": 3.2,
+      "to": 4.4,
+      "gaze": [0, 0],
+      "head": [2, 0, 0],
+      "lean": 0.9,
+      "browDown": 0.6,
+      "eyeSquint": 0.35
+    }
+  ]
+}

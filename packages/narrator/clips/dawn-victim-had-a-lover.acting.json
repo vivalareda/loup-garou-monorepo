@@ -1,0 +1,74 @@
+{
+  "sky": [{ "at": 0, "sun": 0.5, "over": 2 }],
+  "effects": [
+    {
+      "name": "candles",
+      "cues": {
+        "count": 5,
+        "couple": [1, 2],
+        "show": 0.0,
+        "out": [
+          [1, 2.4],
+          [2, 13.6]
+        ]
+      }
+    }
+  ],
+  "beats": [
+    { "from": -0.1, "to": 15.2, "in": 0.3, "out": 0.6, "palm": 1 },
+    {
+      "from": 0.1,
+      "to": 1.0,
+      "gaze": [0, 0],
+      "head": [2, 0, 0],
+      "in": 0.2,
+      "browDown": 0.4
+    },
+    {
+      "from": 1.2,
+      "to": 2.9,
+      "gaze": [-33, -14],
+      "head": [6, -4, -16],
+      "browInnerUp": 0.55
+    },
+    {
+      "from": 3.5,
+      "to": 5.5,
+      "gaze": [17, 4],
+      "head": [0, 4, 15],
+      "browInnerUp": 0.35
+    },
+    {
+      "from": 5.9,
+      "to": 7.1,
+      "gaze": [-33, -14],
+      "head": [6, -4, -16],
+      "mouthFrown": 0.4,
+      "browInnerUp": 0.6
+    },
+    {
+      "from": 7.8,
+      "to": 9.2,
+      "gaze": [0, 0],
+      "head": [2, 0, 0],
+      "lean": 0.7,
+      "browDown": 0.35
+    },
+    {
+      "from": 9.6,
+      "to": 12.6,
+      "gaze": [-33, -14],
+      "head": [6, -4, -16],
+      "browInnerUp": 0.6
+    },
+    {
+      "from": 13.1,
+      "to": 15.0,
+      "gaze": [-30, 4],
+      "head": [-3, 3, -14],
+      "browInnerUp": 0.75,
+      "mouthFrown": 0.5,
+      "lids": 0.25
+    }
+  ]
+}

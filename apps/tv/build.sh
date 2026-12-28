@@ -14,11 +14,15 @@ if [ -z "${SERVER_URL:-}" ] && [ -f .env ]; then . ./.env; fi
 : "${SERVER_URL:?set it in apps/tv/.env}"
 
 rm -rf build
-mkdir -p build/web/acting/night build/classes build/dex
+mkdir -p build/web build/classes build/dex
 
 # The page
 cp -r web/. build/web
-cp ../../packages/narrator/clips/village-falls-asleep.acting.json build/web/acting/night/village-falls-asleep.json
+for file in ../../packages/narrator/clips/*.acting.json; do
+  name="$(basename "$file" .acting.json)" # role-clip
+  mkdir -p "build/web/acting/${name%%-*}"
+  cp "$file" "build/web/acting/${name%%-*}/${name#*-}.json"
+done
 rsync -a --exclude 'old_*' ../dashboard/public/audio build/web/
 pnpm exec esbuild src/main.js --bundle --minify --format=esm --target=chrome100 \
   --define:SERVER_URL="\"$SERVER_URL\"" --outfile=build/web/main.js

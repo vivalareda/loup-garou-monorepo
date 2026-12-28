@@ -1,0 +1,30 @@
+{
+  "sky": [{ "at": 0, "sun": 0.95, "over": 3 }],
+  "effects": [
+    {
+      "name": "scales",
+      "cues": { "show": 0.2, "doubt": 2.1, "trust": 3.1 },
+      "lingers": true
+    }
+  ],
+  "beats": [
+    { "from": 0.0, "to": 5, "in": 0.3, "out": 0.6, "palm": 1 },
+    {
+      "from": 0.1,
+      "to": 1.8,
+      "gaze": [0, 0],
+      "head": [2, 0, 0],
+      "in": 0.2,
+      "browOuterUp": 0.3
+    },
+    {
+      "from": 2.1,
+      "to": 3.2,
+      "gaze": [0, 0],
+      "head": [2, 0, 0],
+      "lean": 0.8,
+      "browDown": 0.5,
+      "eyeSquint": 0.35
+    }
+  ]
+}

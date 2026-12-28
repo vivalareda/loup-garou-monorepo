@@ -1,0 +1,53 @@
+{
+  "sky": [{ "sun": 0, "stars": 0, "over": 1.5 }],
+  "effects": [
+    {
+      "name": "crystal",
+      "cues": { "show": 0.2, "eye": 1.9, "cards": 3.3 },
+      "lingers": true
+    }
+  ],
+  "beats": [
+    { "from": 0.1, "to": 8.5, "in": 0.6, "out": 0.6, "palm": 1 },
+    {
+      "from": 0.2,
+      "to": 1.6,
+      "gaze": [-33, -14],
+      "head": [6, -4, -16],
+      "browOuterUp": 0.35
+    },
+    {
+      "from": 2.0,
+      "to": 3.0,
+      "gaze": [-33, -14],
+      "head": [6, -4, -16],
+      "eyeWide": 0.45,
+      "browInnerUp": 0.3
+    },
+    {
+      "from": 3.4,
+      "to": 4.9,
+      "gaze": [0, 0],
+      "head": [2, 0, 0],
+      "lean": 0.9,
+      "browDown": 0.45,
+      "eyeSquint": 0.4
+    },
+    {
+      "from": 5.1,
+      "to": 6.2,
+      "gaze": [-33, -14],
+      "head": [6, -4, -16],
+      "browDown": 0.35,
+      "eyeSquint": 0.3
+    },
+    {
+      "from": 6.4,
+      "to": 7.3,
+      "gaze": [12, 1],
+      "head": [0, 4, 12],
+      "mouthSmile": 0.3
+    },
+    { "from": 0.2, "to": 7, "in": 1, "flame": -0.35 }
+  ]
+}

@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build:apk": "./build.sh"
+    "build:apk": "./build.sh",
+    "preview": "node preview.mjs"
   },
   "dependencies": {
     "@repo/realtime": "workspace:*",

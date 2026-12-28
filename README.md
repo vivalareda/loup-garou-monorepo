@@ -80,15 +80,15 @@ pnpm --filter dashboard dev # Testing dashboard, and the narrator on Linux
    speakers and click **Play narration here**. On macOS and Windows the server
    plays the narration itself; there, only do this with `NARRATOR=dashboard`.
 3. Scan Expo's QR code with every phone. The first player taps **Créer une
-   partie** and becomes the host, who sets the number of players (4 to 16); the
-   others join with the code. The game starts once everyone is in.
+   partie** and becomes the host; the others join with the code. Once everyone
+   is in (4 to 16 players), the host taps **Lancer la partie**.
 4. Short on players? In the dashboard, check **Mock players play by
    themselves** and use **Batch Add Players** to fill the remaining seats.
 
 ### Environment Setup
 
 Everything runs without any `.env` in development. Each app's `.env.example`
-documents what can be set: timers and player count (server), another game
+documents what can be set: timers (server), another game
 server such as the Worker (mobile, dashboard).
 
 ## Available Scripts

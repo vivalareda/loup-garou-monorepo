@@ -19,7 +19,6 @@ export {
   type GameEndResult,
   type GamePlayer,
   isGamePlayer,
-  isValidPlayerCount,
   type LobbyPlayer,
   MAX_PLAYER_COUNT,
   MIN_PLAYER_COUNT,

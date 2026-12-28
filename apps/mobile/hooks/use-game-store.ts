@@ -41,9 +41,7 @@ type GameData = {
   currentPhase: GamePhase;
   /** What the village was last told: null until the first dawn. */
   news: VillageNews | null;
-  /** Players the lobby needs before the game auto-starts (from the server). */
-  requiredPlayerCount: number | null;
-  /** The lobby's host, who sets that count (from the server). */
+  /** The lobby's host, who starts the game (from the server). */
   hostSocketId: string | null;
   /**
    * The name of the victim the witch may heal. A name, not a socket ID: the
@@ -111,7 +109,6 @@ const createInitialGameState = (): GameData => ({
   werewolfVotes: {},
   currentPhase: 'LOBBY',
   news: null,
-  requiredPlayerCount: null,
   hostSocketId: null,
   werewolvesVictim: null,
   hunterTargets: [],
@@ -164,20 +161,16 @@ export const useGameStore = create<GameState>((set, get) => ({
   // Socket management
   initializeSocketListeners: (socket) => {
     // Existing socket listeners
-    socket.on(
-      'lobby:players-list',
-      (players, requiredPlayerCount, hostSocketId) => {
-        set(() => {
-          const { player } = usePlayerStore.getState();
+    socket.on('lobby:players-list', (players, hostSocketId) => {
+      set(() => {
+        const { player } = usePlayerStore.getState();
 
-          return {
-            playersList: players.filter((p) => p.socketId !== player?.socketId),
-            requiredPlayerCount,
-            hostSocketId,
-          };
-        });
-      }
-    );
+        return {
+          playersList: players.filter((p) => p.socketId !== player?.socketId),
+          hostSocketId,
+        };
+      });
+    });
 
     socket.on('lobby:update-players-list', (newPlayer) => {
       // The full list may have carried them already

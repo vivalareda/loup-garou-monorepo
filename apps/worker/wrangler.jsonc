@@ -24,15 +24,12 @@
   // The per-segment timeouts (WEREWOLF_TIMEOUT_MS, ...) are left to their
   // code defaults: setting them here would shadow SEGMENT_TIMEOUT_MS, the
   // one override for short test games (--var or .dev.vars)
-  // PLAYER_COUNT: the count a new room's game starts at; its host can
-  // change it in the lobby (4-16).
   // ENABLE_ADMIN_EVENTS: "true" turns on the dashboard's admin:* testing
   // tools, which let any client drive the game (local testing only).
   // MAX_CONNECTIONS_PER_ROOM: further upgrades get a 503.
   // ACCESS_TOKEN is deliberately absent: set it as a secret (or --var) to
   // require ?token= on /room/* and /rooms; unset, they are open
   "vars": {
-    "PLAYER_COUNT": "6",
     "DISCONNECT_GRACE_MS": "90000",
     "DAY_DISCUSSION_MS": "120000",
     "ENABLE_ADMIN_EVENTS": "false",

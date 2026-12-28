@@ -621,6 +621,7 @@ describe('the narration', () => {
       phone.send('player:join', phone.name);
     }
 
+    table.phone(0).send('lobby:start-game');
     await table.untilPrompted(table.phone(1), 'cupid:pick-required');
 
     expect(table.clips.slice(-2)).toEqual([
@@ -645,6 +646,7 @@ describe('the narration', () => {
       phone.send('player:join', phone.name);
     }
 
+    table.phone(0).send('lobby:start-game');
     await table.untilPrompted(table.phone(1), 'cupid:pick-required');
 
     expect(table.overlaps).toEqual([]);
@@ -761,10 +763,10 @@ async function askHunter(table: Table, time: 'day' | 'night') {
   return hunter;
 }
 
-/** Four seats, of which the last phone has not joined yet. */
+/** Four seats in the lobby, of which the last phone has not joined yet. */
 function almostFull() {
   const table = seatTable(['WEREWOLF', 'CUPID', 'WITCH', 'HUNTER']);
-  // Everyone joined, so the game started: play again, minus one
+  // The table started its game: play again, minus one
   table.runtime.reset();
 
   for (const phone of table.phones.slice(0, 3)) {
@@ -786,19 +788,24 @@ describe('the lobby', () => {
       isDisconnected: true,
     });
     // Someone must be able to start meanwhile
-    expect(guest.last('lobby:players-list')[2]).toBe(guest.sid);
+    expect(guest.last('lobby:players-list')[1]).toBe(guest.sid);
 
     expect(host.rejoin().phase).toBe('LOBBY');
-    expect(guest.last('lobby:players-list')[2]).toBe(host.sid);
+    expect(guest.last('lobby:players-list')[1]).toBe(host.sid);
   });
 
   it('waits for a locked phone before dealing the roles', () => {
     const table = almostFull();
     table.phone(1).drop();
     table.phone(3).send('player:join', 'p3');
+    table.phone(0).send('lobby:start-game');
     expect(table.phase()).toBe('LOBBY');
+    expect(table.phone(0).last('alert:action-error')).toEqual([
+      'A player is reconnecting',
+    ]);
 
     table.phone(1).rejoin();
+    table.phone(0).send('lobby:start-game');
     expect(table.phase()).toBe('CUPID');
     expect(table.phone(1).last('player:role-assigned')).toEqual(['CUPID']);
   });

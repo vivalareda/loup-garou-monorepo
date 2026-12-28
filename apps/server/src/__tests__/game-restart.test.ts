@@ -83,6 +83,8 @@ describe('in-place game restart', () => {
       mock.fire('player:join', `P${index + 1}`);
     }
 
+    sockets[0].fire('lobby:start-game');
+
     expect(segmentsManager.hasStarted()).toBe(true);
 
     sockets[0].fire('game:restart');
@@ -99,7 +101,7 @@ describe('in-place game restart', () => {
     vi.spyOn(segmentsManager, 'playSegment').mockResolvedValue(undefined);
     const start = vi.spyOn(segmentsManager, 'startGame');
 
-    // --- Game 1: join, auto-start, kill someone, finish
+    // --- Game 1: join, start, kill someone, finish
     const sockets = Array.from({ length: 6 }, (_, index) =>
       connect(`p${index + 1}-sid`)
     );
@@ -107,6 +109,8 @@ describe('in-place game restart', () => {
     for (const [index, mock] of sockets.entries()) {
       mock.fire('player:join', `P${index + 1}`);
     }
+
+    sockets[0].fire('lobby:start-game');
 
     expect(start).toHaveBeenCalledTimes(1);
 
@@ -130,11 +134,12 @@ describe('in-place game restart', () => {
     expect(segmentsManager.hasFinished()).toBe(false);
 
     // --- Game 2 over the exact same sockets: handlers were never
-    // re-registered, joins flow through the same objects and auto-start
-    // fires again
+    // re-registered, joins and the start flow through the same objects
     for (const [index, mock] of sockets.entries()) {
       mock.fire('player:join', `P${index + 1}`);
     }
+
+    sockets[0].fire('lobby:start-game');
 
     expect(start).toHaveBeenCalledTimes(2);
     expect(game.getPlayerList().size).toBe(6);
@@ -156,6 +161,8 @@ describe('in-place game restart', () => {
     for (const [index, mock] of sockets.entries()) {
       mock.fire('player:join', `P${index + 1}`);
     }
+
+    sockets[0].fire('lobby:start-game');
 
     markFinished();
     sockets[0].fire('game:restart');

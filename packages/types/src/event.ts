@@ -98,12 +98,11 @@ export type ServerToClientEvents = EventMap<{
   'lobby:player-died': (playerSid: string) => void;
 
   'lobby:update-players-list': (player: PlayerListItem) => void;
-  // The full lobby: who joined, how many players start the game, and the
-  // host (the earliest joined player, who sets that count), if anyone joined
+  // The full lobby: who joined, and the host (the earliest joined player, who
+  // starts the game), if anyone joined
   // Once the game started, only its living players are listed
   'lobby:players-list': (
     playersList: LobbyPlayer[],
-    requiredPlayerCount: number,
     hostSocketId: string | null
   ) => void;
   'game:snapshot': (snapshot: PlayerGameSnapshot) => void;
@@ -172,9 +171,9 @@ export type ClientToServerEvents = EventMap<{
   'agent:get-state': (callback: (snapshot: PlayerGameSnapshot) => void) => void;
 
   'player:join': (playerName: string) => void;
-  // Host only, in the lobby: the game starts once this many players joined
-  // (at once if they already have). MIN_PLAYER_COUNT..MAX_PLAYER_COUNT
-  'lobby:set-player-count': (count: number) => void;
+  // Host only: deals the roles to everyone in the lobby and starts. Takes
+  // MIN_PLAYER_COUNT players, all of them connected
+  'lobby:start-game': () => void;
   'player:rejoin': (sessionToken: string) => void;
   // Give up the lobby seat now. Without it a dropped connection keeps the
   // seat for a grace period, as it may only be a phone locking
@@ -274,7 +273,7 @@ const clientEventNames: Record<keyof ClientToServerEvents, true> = {
   'lobby:get-players-list': true,
   'agent:get-state': true,
   'player:join': true,
-  'lobby:set-player-count': true,
+  'lobby:start-game': true,
   'player:rejoin': true,
   'lobby:leave': true,
   'game:restart': true,

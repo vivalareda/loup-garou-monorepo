@@ -208,6 +208,8 @@ describe('live-socket happy path', () => {
       player.sessionToken = data.sessionToken ?? '';
     }
 
+    players[0].socket.emit('lobby:start-game');
+
     for (const player of players) {
       const [role] = await player.events.take('player:role-assigned');
 

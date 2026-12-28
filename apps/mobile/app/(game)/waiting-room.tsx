@@ -1,4 +1,4 @@
-import { MAX_PLAYER_COUNT, MIN_PLAYER_COUNT } from '@repo/types';
+import { MIN_PLAYER_COUNT } from '@repo/types';
 import { useRouter } from 'expo-router';
 import { useEffect } from 'react';
 import { ScrollView, Share, Text, View } from 'react-native';
@@ -10,91 +10,47 @@ import { usePlayerStore } from '@/hooks/use-player-store';
 import { rooms } from '@/utils/rooms';
 import { socket } from '@/utils/sockets';
 
-/** Asks the server to start the game at `count` players (host only). */
-function setCount(count: number) {
-  socket.emit('lobby:set-player-count', count);
-}
-
-/**
- * The host's lobby controls: how many players the game starts at (it
- * starts by itself once that many joined), and starting right away with
- * the players already in, which sets the count to the headcount.
- */
-function HostControls({
+/** The host's button, and what it is still waiting for. */
+function StartGame({
   joinedCount,
-  requiredPlayerCount,
+  isSomeoneAway,
 }: {
   joinedCount: number;
-  requiredPlayerCount: number;
+  isSomeoneAway: boolean;
 }) {
-  const canLower =
-    requiredPlayerCount > Math.max(MIN_PLAYER_COUNT, joinedCount);
+  const missing = MIN_PLAYER_COUNT - joinedCount;
 
-  const canRaise = requiredPlayerCount < MAX_PLAYER_COUNT;
-
-  const canStartNow =
-    joinedCount >= MIN_PLAYER_COUNT && joinedCount < requiredPlayerCount;
+  const hint =
+    missing > 0
+      ? `Encore ${missing} joueur${missing > 1 ? 's' : ''} au minimum pour commencer.`
+      : isSomeoneAway
+        ? 'Un joueur est en train de se reconnecter.'
+        : 'Lancez quand tout le monde est là.';
 
   return (
-    <View className="gap-4 rounded-3xl border border-ink-700 bg-ink-900/80 p-5">
-      <View className="flex-row items-center justify-between">
-        <View>
-          <Eyebrow>Vous êtes l'hôte</Eyebrow>
-          <Text className="mt-1 text-base text-ink-200">Nombre de joueurs</Text>
-        </View>
-        <View className="flex-row items-center gap-3">
-          <Button
-            className="w-12"
-            disabled={!canLower}
-            label="−"
-            onPress={() => setCount(requiredPlayerCount - 1)}
-            size="sm"
-            variant="secondary"
-          />
-          <Text className="w-8 text-center text-2xl font-bold text-moon-100">
-            {requiredPlayerCount}
-          </Text>
-          <Button
-            className="w-12"
-            disabled={!canRaise}
-            label="+"
-            onPress={() => setCount(requiredPlayerCount + 1)}
-            size="sm"
-            variant="secondary"
-          />
-        </View>
-      </View>
-      {canStartNow && (
-        <Button
-          label={`Lancer maintenant à ${joinedCount}`}
-          onPress={() => setCount(joinedCount)}
-        />
-      )}
+    <View className="gap-3">
+      <Button
+        disabled={missing > 0 || isSomeoneAway}
+        label="Lancer la partie"
+        onPress={() => socket.emit('lobby:start-game')}
+      />
+      <Text className="text-center text-sm text-ink-400">{hint}</Text>
     </View>
   );
 }
 
-/** One seat of the lobby: a joined player, or an empty chair. */
+/** A joined player's seat. */
 function Seat({
   name,
   isSelf,
   isHost,
   isDisconnected,
 }: {
-  name: string | null;
+  name: string;
   isSelf?: boolean;
   isHost?: boolean;
   isDisconnected?: boolean;
 }) {
-  if (name === null) {
-    return (
-      <View className="flex-row items-center gap-3 rounded-2xl border border-dashed border-ink-600 px-3 py-2.5">
-        <View className="h-9 w-9 rounded-full border border-dashed border-ink-500" />
-        <Text className="text-ink-400">En attente d'un joueur…</Text>
-      </View>
-    );
-  }
-
   return (
     <View className="flex-row items-center gap-3 rounded-2xl bg-ink-800/80 px-3 py-2.5">
       <Avatar name={name} size={36} />
@@ -115,13 +71,8 @@ function Seat({
 }
 
 export default function WaitingRoom() {
-  const {
-    playersList,
-    roleAssigned,
-    requiredPlayerCount,
-    hostSocketId,
-    actionError,
-  } = useGameStore();
+  const { playersList, roleAssigned, hostSocketId, actionError } =
+    useGameStore();
 
   const { player } = usePlayerStore();
   const roomCode = useConnectionStore((state) => state.roomCode);
@@ -144,8 +95,6 @@ export default function WaitingRoom() {
   const joinedCount = playersList.length + 1;
   const isHost = hostSocketId !== null && hostSocketId === player.socketId;
   const displayCode = roomCode ? formatRoomCode(roomCode) : null;
-
-  const emptySeats = Math.max(0, (requiredPlayerCount ?? 0) - joinedCount);
 
   const shareCode = () => {
     if (displayCode) {
@@ -188,23 +137,14 @@ export default function WaitingRoom() {
           </View>
         )}
 
-        {isHost && requiredPlayerCount !== null && (
-          <HostControls
-            joinedCount={joinedCount}
-            requiredPlayerCount={requiredPlayerCount}
-          />
-        )}
-
         {actionError && <Banner tone="error">{actionError}</Banner>}
 
         <View className="gap-2">
           <View className="mb-1 flex-row items-baseline justify-between">
             <Eyebrow>Joueurs</Eyebrow>
-            {requiredPlayerCount !== null && (
-              <Text className="text-sm font-semibold text-ink-300">
-                {joinedCount} / {requiredPlayerCount}
-              </Text>
-            )}
+            <Text className="text-sm font-semibold text-ink-300">
+              {joinedCount}
+            </Text>
           </View>
           <Seat
             isHost={hostSocketId === player.socketId}
@@ -219,14 +159,18 @@ export default function WaitingRoom() {
               name={other.name}
             />
           ))}
-          {Array.from({ length: emptySeats }, (_, seat) => (
-            <Seat key={`empty-${seat}`} name={null} />
-          ))}
         </View>
 
-        <Text className="text-center text-sm text-ink-400">
-          La partie commence d'elle-même quand tout le monde est là.
-        </Text>
+        {isHost ? (
+          <StartGame
+            isSomeoneAway={playersList.some((other) => other.isDisconnected)}
+            joinedCount={joinedCount}
+          />
+        ) : (
+          <Text className="text-center text-sm text-ink-400">
+            L'hôte lance la partie quand tout le monde est là.
+          </Text>
+        )}
 
         <Button
           label="Quitter la partie"

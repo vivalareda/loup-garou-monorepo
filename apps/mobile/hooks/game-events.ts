@@ -14,12 +14,9 @@ const ACTION_ERROR_MESSAGES = new Map([
   ['Game already started', 'La partie a déjà commencé.'],
   ['Game is finished', 'La partie est terminée.'],
   ['Game is not finished', "La partie n'est pas terminée."],
-  ['Invalid player count', 'Nombre de joueurs invalide.'],
-  ['More players have already joined', 'Plus de joueurs ont déjà rejoint.'],
-  [
-    'Only the host can change the player count',
-    "Seul l'hôte peut changer le nombre de joueurs.",
-  ],
+  ['A player is reconnecting', 'Un joueur est en train de se reconnecter.'],
+  ['Not enough players', "Il n'y a pas assez de joueurs."],
+  ['Only the host can start the game', "Seul l'hôte peut lancer la partie."],
   [
     'Hunter pick is not allowed now',
     'Le chasseur ne peut pas tirer maintenant.',

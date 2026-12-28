@@ -167,7 +167,7 @@ async function emptied(code: string) {
   throw new Error(`Room ${code} still has sockets`);
 }
 
-/** Fills a room (PLAYER_COUNT is 4), which starts its game. */
+/** Four players join a room, and its host starts the game. */
 async function startGame(code: string) {
   const players = await Promise.all(
     ['A', 'B', 'C', 'D'].map(() => connect(code))
@@ -177,6 +177,8 @@ async function startGame(code: string) {
     player.emit('player:join', `Player ${index + 1}`);
     await player.event('lobby:player-data');
   }
+
+  players[0]?.emit('lobby:start-game');
 
   for (const player of players) {
     await player.event('player:role-assigned');
@@ -304,64 +306,23 @@ describe('rooms', () => {
     expect(redWatcher.events()).toEqual(['lobby:update-players-list']);
   });
 
-  it('keeps each room its own player count', async () => {
-    const [bigCode, smallCode] = await Promise.all([newRoom(), newRoom()]);
-    const host = await connect(bigCode);
+  it('starts only the room whose host asked', async () => {
+    const [waitingCode, playingCode] = await Promise.all([
+      newRoom(),
+      newRoom(),
+    ]);
+
+    const host = await connect(waitingCode);
     host.emit('player:join', 'Host');
     await host.event('lobby:player-data');
-    host.emit('lobby:set-player-count', 6);
-    const lobby = await host.event('lobby:players-list');
-    expect(lobby.args?.slice(1)).toEqual([6, expect.any(String)]);
 
-    // Four players start the other room, at the default count
-    await startGame(smallCode);
+    await startGame(playingCode);
     expect(
-      await inRoom(bigCode, ({ runtime }) => ({
+      await inRoom(waitingCode, ({ runtime }) => ({
         started: runtime.segmentsManager.hasStarted(),
         players: runtime.game.getPlayerList().size,
       }))
     ).toEqual({ started: false, players: 1 });
-  });
-
-  it('starts a game at the count its host picked', async () => {
-    const code = await newRoom();
-
-    const players = await Promise.all(
-      Array.from({ length: 5 }, () => connect(code))
-    );
-
-    const [host, guest] = players;
-    host?.emit('player:join', 'Host');
-    await host?.event('lobby:player-data');
-    guest?.emit('player:join', 'Guest');
-    await guest?.event('lobby:player-data');
-
-    guest?.emit('lobby:set-player-count', 5);
-    const refused = await guest?.event('alert:action-error');
-    expect(refused?.args).toEqual([
-      'Only the host can change the player count',
-    ]);
-
-    host?.emit('lobby:set-player-count', 5);
-    await host?.next(
-      (frame): frame is EventFrame =>
-        'event' in frame &&
-        frame.event === 'lobby:players-list' &&
-        frame.args[1] === 5
-    );
-
-    for (const [index, player] of players.slice(2).entries()) {
-      player.emit('player:join', `Player ${index + 3}`);
-      await player.event('lobby:player-data');
-    }
-
-    await host?.event('player:role-assigned');
-    expect(
-      await inRoom(code, ({ runtime }) => ({
-        started: runtime.segmentsManager.hasStarted(),
-        players: runtime.game.getPlayerList().size,
-      }))
-    ).toEqual({ started: true, players: 5 });
   });
 
   it('treats room codes case-insensitively', async () => {

@@ -134,13 +134,11 @@ export function seatTable(roles: readonly Role[], clipMs = CLIP_MS) {
 
   const phones = roles.map((_, index) => new Phone(`p${index}`, host));
 
-  for (const [index, phone] of phones.entries()) {
+  for (const phone of phones) {
     phone.send('player:join', phone.name);
-
-    if (index === 0) {
-      phone.send('lobby:set-player-count', roles.length);
-    }
   }
+
+  phones[0]?.send('lobby:start-game');
 
   /** The phone of the `seat`-th player, who holds `roles[seat]`. */
   const phone = (seat: number) => {

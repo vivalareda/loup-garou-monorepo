@@ -128,7 +128,7 @@ describe('useGameStore socket listeners', () => {
     useGameStore.getState().initializeSocketListeners(server.socket);
     const bob = { name: 'Bob', socketId: 'bob-sid' };
 
-    server.send('lobby:players-list', [bob], 4, 'bob-sid');
+    server.send('lobby:players-list', [bob], 'bob-sid');
     server.send('lobby:update-players-list', bob);
 
     expect(useGameStore.getState().playersList).toEqual([bob]);

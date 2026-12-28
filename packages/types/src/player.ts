@@ -35,14 +35,6 @@ export type Player = GamePlayer | WaitingRoomPlayer;
 export const MIN_PLAYER_COUNT = 4;
 export const MAX_PLAYER_COUNT = 16;
 
-export function isValidPlayerCount(count: unknown): count is number {
-  return (
-    Number.isInteger(count) &&
-    Number(count) >= MIN_PLAYER_COUNT &&
-    Number(count) <= MAX_PLAYER_COUNT
-  );
-}
-
 export type PlayerListItem = Pick<Player, 'name' | 'socketId'>;
 
 /** A listed player, flagged while their connection is down. */

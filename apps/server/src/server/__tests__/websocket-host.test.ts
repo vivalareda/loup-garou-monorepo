@@ -321,10 +321,10 @@ describe('WebSocketHost', () => {
       const { socket, connection } = connect(host);
       const other = connect(host);
 
-      connection.emit('lobby:players-list', [], 6, null);
+      connection.emit('lobby:players-list', [], null);
 
       expect(socket.frames()).toEqual([
-        { event: 'lobby:players-list', args: [[], 6, null] },
+        { event: 'lobby:players-list', args: [[], null] },
       ]);
       expect(other.socket.sent).toEqual([]);
     });

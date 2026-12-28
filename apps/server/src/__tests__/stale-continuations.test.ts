@@ -51,7 +51,7 @@ class ManualNarrator implements Narrator {
   }
 }
 
-/** Four players (PLAYER_COUNT=4) join `runtime`'s host, starting the game. */
+/** Four players join `runtime`'s host, and the first one starts the game. */
 function joinFour(host: ReturnType<typeof newHost>) {
   const players = new Map<string, FakeSocket>();
 
@@ -60,6 +60,8 @@ function joinFour(host: ReturnType<typeof newHost>) {
     players.set(host.accept(player.socket).id, player);
     player.send('player:join', name);
   }
+
+  [...players.values()].at(0)?.send('lobby:start-game');
 
   return players;
 }
@@ -85,7 +87,6 @@ function bySocket(
 
 beforeEach(() => {
   vi.useFakeTimers();
-  vi.stubEnv('PLAYER_COUNT', '4');
   vi.stubEnv('LOVER_ALERT_DELAY_MS', '0');
 });
 

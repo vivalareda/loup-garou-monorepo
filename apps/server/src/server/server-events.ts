@@ -1,12 +1,12 @@
 import {
   type Countdown,
   type GamePhase,
-  isValidPlayerCount,
+  MAX_PLAYER_COUNT,
+  MIN_PLAYER_COUNT,
   type PendingPrompt,
   type PlayerGameSnapshot,
 } from '@repo/types';
 import { Schema } from 'effect';
-import { resolvePlayerCount } from '@/config';
 import type { Game } from '@/core/game';
 import type { Player } from '@/core/player';
 import { MockScenario } from '@/segments/mock-scenario';
@@ -46,8 +46,6 @@ export class GameEvents {
   private readonly game: Game;
   private readonly eventsActions: EventsActions;
   private readonly segmentsManager: SegmentsManager;
-  /** The game starts once this many players joined; the host may change it. */
-  private requiredPlayerCount = resolvePlayerCount();
   /** The lovers who closed their alert, however their phones reconnected. */
   private readonly loverAcks = new Set<Player>();
   /** Grace timers for disconnected players, keyed by session token. */
@@ -77,8 +75,8 @@ export class GameEvents {
         this.handlePlayerJoin(socket, name);
       });
 
-      socket.on('lobby:set-player-count', (count: number) => {
-        this.handleSetPlayerCount(socket, count);
+      socket.on('lobby:start-game', () => {
+        this.handleStartGame(socket);
       });
 
       socket.on('lobby:leave', () => {
@@ -253,7 +251,7 @@ export class GameEvents {
       return;
     }
 
-    if (this.game.getPlayerList().size >= this.requiredPlayerCount) {
+    if (this.game.getPlayerList().size >= MAX_PLAYER_COUNT) {
       socket.emit('lobby:join-rejected', 'Game is full');
 
       return;
@@ -275,18 +273,11 @@ export class GameEvents {
     console.log(
       `Player joined: ${trimmedName} (ID: ${socket.id}), player count: ${this.game.getPlayerList()}`
     );
-
-    this.startIfFull();
   }
 
-  /**
-   * The lobby's host (its earliest joined player) sets how many players
-   * the game starts at: within MIN/MAX_PLAYER_COUNT and never below the
-   * players already in. Reaching it starts the game at once, so setting
-   * the count to the current headcount is how the host starts early.
-   */
-  private handleSetPlayerCount(socket: Connection, count: number) {
-    const rejection = this.playerCountRejection(socket.id, count);
+  /** The lobby's host (its earliest joined player) starts the game. */
+  private handleStartGame(socket: Connection) {
+    const rejection = this.startRejection(socket.id);
 
     if (rejection) {
       socket.emit('alert:action-error', rejection);
@@ -294,59 +285,40 @@ export class GameEvents {
       return;
     }
 
-    console.log(`👥 Host set the player count to ${count}`);
-    this.requiredPlayerCount = count;
-    this.io.emit('lobby:players-list', ...this.lobbyState());
-    this.startIfFull();
+    this.game.assignRoles();
+    this.game.alertPlayersOfRoles();
+    this.sendWerewolfTargets();
+    this.segmentsManager.startGame();
   }
 
-  private playerCountRejection(senderSid: string, count: number) {
+  private startRejection(senderSid: string) {
     if (this.segmentsManager.hasStarted()) {
       return 'Game already started';
     }
 
     if (this.game.getHost()?.getSocketId() !== senderSid) {
-      return 'Only the host can change the player count';
+      return 'Only the host can start the game';
     }
 
-    if (!isValidPlayerCount(count)) {
-      return 'Invalid player count';
+    if (this.game.getPlayerList().size < MIN_PLAYER_COUNT) {
+      return 'Not enough players';
     }
 
-    if (count < this.game.getPlayerList().size) {
-      return 'More players have already joined';
+    // They would miss their role and first turn: wait for them to come back
+    // or lose their seat
+    if (!this.game.isEveryoneConnected()) {
+      return 'A player is reconnecting';
     }
 
     return null;
   }
 
-  /** `lobby:players-list`'s arguments: roster, required count and host. */
+  /** `lobby:players-list`'s arguments: roster and host. */
   private lobbyState() {
     return [
       this.game.getClientPlayerList(),
-      this.requiredPlayerCount,
       this.game.getHost()?.getSocketId() ?? null,
     ] as const;
-  }
-
-  /**
-   * Deals the roles and starts the game once the lobby is full. A player
-   * whose connection is down would miss their role and first turn: the
-   * game waits for them to come back or lose their seat.
-   */
-  private startIfFull() {
-    if (
-      this.segmentsManager.hasStarted() ||
-      this.game.getPlayerList().size !== this.requiredPlayerCount ||
-      !this.game.isEveryoneConnected()
-    ) {
-      return;
-    }
-
-    this.game.assignRoles();
-    this.game.alertPlayersOfRoles();
-    this.sendWerewolfTargets();
-    this.segmentsManager.startGame();
   }
 
   /**
@@ -427,9 +399,6 @@ export class GameEvents {
     ) {
       this.segmentsManager.getGameActions().broadcastWerewolfVotes();
     }
-
-    // The lobby may have been waiting for exactly this player
-    this.startIfFull();
   }
 
   setupCupidEvents(socket: Connection) {
@@ -969,7 +938,7 @@ export class GameEvents {
     this.graceTimers.set(player.sessionToken, timer);
   }
 
-  /** Frees a lobby seat; the game may now be waiting for one more player. */
+  /** Frees a lobby seat. */
   private leaveLobby(player: Player) {
     this.clearGraceTimer(player.sessionToken);
     this.game.removePlayer(player.getSocketId());

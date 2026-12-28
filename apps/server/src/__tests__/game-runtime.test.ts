@@ -116,11 +116,15 @@ describe('a finished game', () => {
       adminEvents: false,
     });
 
-    for (const name of ['A', 'B', 'C', 'D', 'E', 'F']) {
+    const players = ['A', 'B', 'C', 'D', 'E', 'F'].map((name) => {
       const player = fakeSocket();
       host.accept(player.socket);
       player.send('player:join', name);
-    }
+
+      return player;
+    });
+
+    players[0]?.send('lobby:start-game');
 
     expect(runtime.segmentsManager.hasStarted()).toBe(true);
     await vi.advanceTimersByTimeAsync(0);

@@ -4,11 +4,12 @@ import { fileURLToPath } from 'node:url';
 import { CLIPS } from '@/segments/clips';
 import type { Narrator } from '@/segments/narrator';
 
-// Local-only by design: the clips live with the dashboard, which serves them
-// to the browser narrator, so a Node server on the same checkout reads them
-// from there. Resolved from this file so it doesn't depend on the cwd
+// Local-only by design: the clips live in the narrator package, which the
+// dashboard and the TV app ship to the players' screens; a Node server on the
+// same checkout reads them from there. Resolved from this file so it doesn't
+// depend on the cwd
 export const AUDIO_DIR = fileURLToPath(
-  new URL('../../../dashboard/public/audio/', import.meta.url)
+  new URL('../../../../packages/narrator/audio/', import.meta.url)
 );
 
 /** Those of `clips` that have no file, capital letters included. */

@@ -23,7 +23,7 @@ for file in ../../packages/narrator/clips/*.acting.json; do
   mkdir -p "build/web/acting/${name%%-*}"
   cp "$file" "build/web/acting/${name%%-*}/${name#*-}.json"
 done
-rsync -a --exclude 'old_*' ../dashboard/public/audio build/web/
+cp -r ../../packages/narrator/audio build/web/
 pnpm exec esbuild src/main.js --bundle --minify --format=esm --target=chrome100 \
   --define:SERVER_URL="\"$SERVER_URL\"" --outfile=build/web/main.js
 

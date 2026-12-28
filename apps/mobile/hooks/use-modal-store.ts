@@ -1,5 +1,6 @@
 import type React from 'react';
 import { create } from 'zustand';
+import type { RoleIconName } from '@/components/role-icons';
 
 export type ModalState =
   | { type: 'CUPID'; open: true }
@@ -17,7 +18,11 @@ type ModalType = 'confirm' | 'selection' | 'yes-no';
 
 export type ModalData = {
   type: ModalType;
-  title: string;
+  /** Left out when the body says it all (the seer's vision). */
+  title?: string;
+  /** The role badge on the sheet's top edge; left out for news that asks
+   * nothing of the player (the lovers' alert). */
+  icon?: RoleIconName;
   data: string[] | React.ReactNode;
   selectionCount?: number;
   buttonDelay?: number;

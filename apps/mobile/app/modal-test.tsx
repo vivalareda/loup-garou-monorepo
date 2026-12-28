@@ -1,7 +1,7 @@
 import LottieView from 'lottie-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
-import { GlobalModal } from '@/components/global-modal';
+import { CARD_COLORS } from '@/components/role-card-art';
 import { useGameStore } from '@/hooks/use-game-store';
 import { useModalStore } from '@/hooks/use-modal-store';
 
@@ -14,38 +14,19 @@ const MOCK_PLAYERS = [
   { name: 'Eve', socketId: 'YTFiY2RlZjAtMjM4OS00' },
 ];
 
+// Same content as the real witch prompt: the victim's name
 function getWitchModalData() {
-  const werewolvesVictim = 'Alice';
-
   return (
-    <View className="items-center justify-center py-6">
-      {/* Victim Information Card */}
-      <View className="mb-8 w-full rounded-2xl border-2 border-red-400 bg-gradient-to-b from-red-900/20 to-slate-800/50 p-6 shadow-lg">
-        <View className="items-center">
-          <Text className="mb-3 text-sm font-medium uppercase tracking-wide text-red-300">
-            Victime des Loups-Garous
-          </Text>
-          <View className="mb-4 h-px w-20 bg-red-400" />
-          <Text className="mb-4 text-3xl font-bold text-black">
-            {werewolvesVictim}
-          </Text>
-        </View>
-      </View>
-
-      {/* Healing Potion Visual */}
-      <View className="items-center">
-        <View className="mb-3 h-16 w-10 rounded-full bg-gradient-to-b from-green-400 to-green-600 shadow-lg">
-          <View className="mx-auto mt-2 h-3 w-8 rounded-full bg-green-300" />
-          <View className="mx-auto mt-1 h-2 w-6 rounded-full bg-green-200/80" />
-        </View>
-        <Text className="text-sm font-semibold text-green-600">
-          Potion de Guérison
-        </Text>
-        <Text className="mt-1 text-xs text-gray-500">
-          Voulez-vous sauver cette personne ?
-        </Text>
-      </View>
-    </View>
+    <Text
+      style={{
+        fontFamily: 'BebasNeue_400Regular',
+        fontSize: 44,
+        color: CARD_COLORS.cream,
+        textAlign: 'center',
+      }}
+    >
+      Alice
+    </Text>
   );
 }
 
@@ -137,7 +118,7 @@ export default function ModalTestScreen() {
         <LottieView
           autoPlay
           loop
-          source={require('../assets/cupid-animation.json')}
+          source={require('../assets/role-animations/lovers.json')}
           style={{
             width: 192,
             height: 192,
@@ -320,8 +301,6 @@ export default function ModalTestScreen() {
             </Text>
           </View>
         </View>
-
-        <GlobalModal />
       </View>
     </ScrollView>
   );

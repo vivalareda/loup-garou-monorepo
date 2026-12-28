@@ -2,5 +2,5 @@
   "name": "@repo/narrator",
   "version": "0.0.0",
   "private": true,
-  "description": "The narrator's 3D model and the tools that animate it"
+  "description": "The narrator's voice recordings, 3D model and the tools that animate it"
 }

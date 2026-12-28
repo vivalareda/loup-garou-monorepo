@@ -22,7 +22,7 @@ if (!clip || !out) {
 
 const FPS = 30;
 const SIZE = [1920, 1080];
-const audio = join(here, '../dashboard/public/audio');
+const audio = join(here, '../../packages/narrator/audio');
 const clips = join(here, '../../packages/narrator/clips');
 
 const { outputFiles } = await build({

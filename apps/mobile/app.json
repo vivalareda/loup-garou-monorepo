@@ -1,9 +1,9 @@
 {
   "expo": {
     "name": "Loup-Garou",
-    "slug": "my-better-t-app",
+    "slug": "loup-garou",
     "version": "1.0.0",
-    "scheme": "my-better-t-app",
+    "scheme": "loup-garou",
     "web": {
       "bundler": "metro",
       "output": "static",
@@ -18,7 +18,7 @@
         "expo-splash-screen",
         {
           "image": "./assets/splash.png",
-          "resizeMode": "contain",
+          "imageWidth": 280,
           "backgroundColor": "#061114"
         }
       ]
@@ -33,14 +33,20 @@
     "assetBundlePatterns": ["**/*"],
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.amanvarshney01.mybettertapp"
+      "bundleIdentifier": "com.lilflare.loupgarou",
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
+        "backgroundColor": "#061114"
       },
-      "package": "com.amanvarshney01.mybettertapp"
+      "package": "com.lilflare.loupgarou"
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
     }
   }
 }

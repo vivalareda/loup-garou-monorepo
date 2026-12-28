@@ -2,7 +2,7 @@
   "expo": {
     "name": "Loup-Garou",
     "slug": "loup-garou",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "scheme": "loup-garou",
     "web": {
       "bundler": "metro",
@@ -48,6 +48,15 @@
     },
     "runtimeVersion": {
       "policy": "appVersion"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "658c509d-0ec8-4d5a-b51f-c339124aa08a"
+      }
+    },
+    "owner": "vivalareda",
+    "updates": {
+      "url": "https://u.expo.dev/658c509d-0ec8-4d5a-b51f-c339124aa08a"
     }
   }
 }

@@ -88,6 +88,8 @@ export function Backdrop({
             gradient fades its bottom edge into the solid ink below */}
         <ImageBackground
           className="absolute left-0 right-0 top-0"
+          // On web the image keeps its own height unless told otherwise
+          imageStyle={{ height: '100%' }}
           resizeMode="cover"
           source={ARTWORK}
           style={{ width: '100%', aspectRatio: ARTWORK_RATIO }}

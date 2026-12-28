@@ -12,7 +12,7 @@ origin:
   room. A bad code gets a 400, a plain request a 426, a missing or wrong
   access token (when one is set) a 401, a code that was never created
   (or expired) a 404, and a full room a 503.
-- Every other path is the built dashboard (`apps/dashboard/dist-worker`,
+- Every other path is, in local development, the built dashboard (`apps/dashboard/dist-worker`,
   built by `pnpm --filter dashboard build:worker`), including the
   narration clips under `/audio/*.mp3`.
 
@@ -39,19 +39,14 @@ A room exists once `POST /rooms` created it; there is no default room.
   minutes later. If nobody is connected then, the room is deleted (a game
   still in progress pushes the check back until it ends). A room nobody
   ever joins expires the same way.
-- **Host and player count:** the earliest joined player of the lobby is
+- **Host:** the earliest joined player of the lobby is
   its host (passed on to the next one if they leave). The mobile app
   shows a room's code only in its waiting room, so a room's creator
   cannot share it before joining: knowing the code is the only way in,
   hence the creator is always the first player and the host, with no
-  creator credential to carry through joins and restarts. The game starts on
-  its own once `requiredPlayerCount` players joined: `PLAYER_COUNT` (6)
-  for a new room, changed by the host with `lobby:set-player-count`
-  (4-16, never below the players already in). Setting it to the current
-  headcount starts the game at once; the mobile app offers that as
-  "Lancer à N joueurs". Auto-start was kept over a separate "start"
-  action: the lobby, the agents and mock players all already wait for a
-  full room, and one event covers both "wait for N" and "start now".
+  creator credential to carry through joins and restarts. The host starts the
+  game with `lobby:start-game` once 4 to 16 players are in, all of them
+  connected; it never starts by itself.
 
 The Durable Object builds one game with `createGameRuntime`
 (`apps/server/src/game-runtime.ts`, the same wiring as the Node entry) on
@@ -74,7 +69,7 @@ mobile app (`EXPO_PUBLIC_BACKEND_SERVER_URL` = the Worker's URL, see
 players, or the agent CLIs:
 
 ```sh
-# A whole game of five agents in a new room (the first sets the count to 5)
+# A whole game of five agents in a new room (the first one starts it)
 SERVER_URL=http://localhost:8787 pnpm --filter server agent:game a b c d e
 # One interactive agent in an existing room
 SERVER_URL=http://localhost:8787 ROOM_CODE=K7MQ3XPD pnpm --filter server agent Ana
@@ -88,7 +83,7 @@ Game config comes from `vars` in `wrangler.jsonc` (read through
 them per run or in a git-ignored `.dev.vars`:
 
 ```sh
-pnpm --filter worker dev --var PLAYER_COUNT:4 --var SEGMENT_TIMEOUT_MS:5000 \
+pnpm --filter worker dev --var SEGMENT_TIMEOUT_MS:5000 \
   --var ENABLE_ADMIN_EVENTS:true
 ```
 
@@ -110,14 +105,20 @@ Run `pnpm --filter worker cf-typegen` after changing `wrangler.jsonc`; it
 regenerates `worker-configuration.d.ts`. Hot reload drops the open sockets
 (clients reconnect into a fresh game).
 
-## Deploying (later)
+## Deploying
 
-Nothing has been deployed yet. With a Cloudflare account:
+The backend is deployed without the dashboard, which stays a local testing
+tool: `deploy` serves `public/` (a `robots.txt`) in its place.
 
 ```sh
-pnpm --filter worker exec wrangler login
-pnpm --filter worker deploy    # builds the dashboard, then wrangler deploy
+pnpm --filter worker exec wrangler auth create <name>    # sign in, once
+pnpm --filter worker exec wrangler auth activate <name> "$PWD"
+pnpm --filter worker run deploy
 ```
+
+The named login is used in this folder only, so it can't be mixed up with
+another Cloudflare account on the same machine. A deploy resets the games in
+progress. Right after the very first one, requests can fail for a minute or two.
 
 It prints the `https://loup-garou.<account>.workers.dev` URL to put in the
 mobile app's `EXPO_PUBLIC_BACKEND_SERVER_URL`. To check the bundle without

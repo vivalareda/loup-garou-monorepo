@@ -21,7 +21,8 @@
           "imageWidth": 280,
           "backgroundColor": "#061114"
         }
-      ]
+      ],
+      "expo-font"
     ],
     "experiments": {
       "typedRoutes": true,

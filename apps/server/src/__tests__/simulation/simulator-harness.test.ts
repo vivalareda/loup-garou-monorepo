@@ -4,7 +4,7 @@ import { GameSimulator } from '@/simulation/game-simulator';
 import {
   assertCompleted,
   assertDeathAudioInvariants,
-  assertOnlyKnownPlaceholders,
+  assertClipsExist,
 } from '@/simulation/audio-validators';
 
 /** Deterministic 32-bit PRNG so the harness scenarios are reproducible. */
@@ -46,7 +46,7 @@ describe('GameSimulator harness', () => {
 
     const sim = await runGame(1);
     assertCompleted(sim);
-    assertOnlyKnownPlaceholders(sim);
+    assertClipsExist(sim);
   });
 
   it('exercises the hunter-death and lover-death audio paths across games', async () => {
@@ -65,7 +65,7 @@ describe('GameSimulator harness', () => {
 
       assertCompleted(sim);
       assertDeathAudioInvariants(sim);
-      assertOnlyKnownPlaceholders(sim);
+      assertClipsExist(sim);
 
       // assertDeathAudioInvariants checked each death's cue above; this
       // only records that the batch reached both paths
@@ -90,7 +90,7 @@ describe('GameSimulator harness', () => {
       const sim = await runGame(500 + i);
       assertCompleted(sim);
       assertDeathAudioInvariants(sim);
-      assertOnlyKnownPlaceholders(sim);
+      assertClipsExist(sim);
 
       const werewolfDied = sim.deathLog.some(
         (sid) => sim.roleOf(sid) === 'WEREWOLF'

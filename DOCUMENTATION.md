@@ -122,12 +122,13 @@ The game follows a structured sequence of segments that repeat each night/day cy
 2. **LOVERS** - Selected lovers are notified of their bond
 
 ### Night Segments (Every Night)
-3. **WEREWOLF** - Werewolves choose a victim *(not yet implemented)*
-4. **WITCH** - Witch can use healing/poison potions *(not yet implemented)*
-5. **SEER** - Seer investigates a player's role *(not yet implemented)*
+3. **SEER** - Seer investigates a player's role
+4. **WEREWOLF** - Werewolves agree on a victim
+5. **WITCH-HEAL**, **WITCH-POISON** - Witch can use each potion once
+6. **HUNTER** - A hunter doomed in the night takes his last shot
 
 ### Day Segments
-6. **DAY** - Village discussion and voting *(not yet implemented)*
+7. **DAY** - The deaths are announced, then the village debates and votes
 
 ## Socket Events
 
@@ -137,7 +138,7 @@ The game follows a structured sequence of segments that repeat each night/day cy
 - **`lobby:player-data`** `(player: Player)` - Sends player's own data after joining
 - **`lobby:player-left`** `(playerName: string)` - Notifies when a player leaves  
 - **`lobby:update-players-list`** `(player: PlayerListItem)` - Adds new player to client's list
-- **`lobby:players-list`** `(playersList: PlayerListItem[])` - Sends complete players list
+- **`lobby:players-list`** `(playersList: LobbyPlayer[], requiredPlayerCount: number, hostSocketId: string | null)` - Sends the complete players list; once the game started, its living players
 - **`lobby:villagers-list`** `(villagers: string[])` - Sends list of villagers for voting
 
 #### Game Events  
@@ -159,12 +160,13 @@ The game follows a structured sequence of segments that repeat each night/day cy
 #### Lobby Events
 - **`lobby:get-players-list`** `()` - Requests current players list
 - **`player:join`** `(playerName: string)` - Player joins the waiting room
+- **`lobby:leave`** `()` - Gives up the lobby seat (a mere disconnect keeps it for `LOBBY_GRACE_MS`)
 
 #### Cupid Events
 - **`cupid:lovers-pick`** `(selectedPlayers: string[])` - Cupid submits lover selection
 
 #### Werewolf Events
-- **`werewolf:player-voted`** `(targetPlayer: string)` - Werewolf votes for victim
+- **`werewolf:player-voted`** `(targetPlayer: string)` - Werewolf votes for victim, replacing their previous vote
 - **`werewolf:player-update-vote`** `(targetPlayer: string, oldVote: string)` - Werewolf changes their vote
 
 #### Alert Events  
@@ -178,54 +180,32 @@ The game follows a structured sequence of segments that repeat each night/day cy
 - **VILLAGER** - Basic villager with no special abilities
 - **SEER** - Can investigate one player's role each night
 - **HUNTER** - Can eliminate another player upon death  
-- **CUPID** - Selects two lovers on the first night (dies if lovers are eliminated)
+- **CUPID** - Selects two lovers, other than themself, on the first night
 - **WITCH** - Has healing and poison potions (one-time use each)
 
 #### Werewolf Team  
 - **WEREWOLF** - Eliminates villagers each night
 
 ### Role Distribution Logic
-Based on player count (`apps/server/src/core/game.ts:32-55`):
+Based on player count (`apps/server/src/core/role-assignment.ts`), from 4 to
+16 players:
 
-- **4+ players**: 1 Werewolf, 1 Seer, remaining Villagers
-- **6+ players**: +1 Witch  
-- **8+ players**: +1 Hunter, +1 Cupid
-- **Additional Werewolves**: 1 per 3 players (rounded down)
+- **Werewolves**: 1 per 3 players, rounded down
+- **Always**: 1 Cupid, 1 Witch, 1 Hunter
+- **5+ players**: 1 Seer
+- The remaining players are Villagers
 
 ### Special Mechanics
 
 #### Lovers System
 1. Cupid selects two players on the first night
 2. If one lover dies, the other dies immediately  
-3. Lovers win together regardless of their original team
+3. A werewolf and a villager in love win together, against everyone else
 
-#### Team Victory Conditions *(planned)*
+#### Team Victory Conditions
 - **Villagers**: Eliminate all werewolves
 - **Werewolves**: Equal or outnumber villagers  
-- **Lovers**: Both survive to the end (alternative win condition)
-
-## Current Implementation Status
-
-### ✅ Implemented
-- **Lobby System**: Player joining, role assignment, real-time player list
-- **Cupid Segment**: Lover selection functionality
-- **Lovers Alert**: Notification system for selected lovers
-- **Dashboard**: Mock player testing with full lover functionality
-- **Audio System**: Segment-based audio playback
-- **Core Architecture**: Segments manager, game actions, event system
-
-### 🚧 In Progress  
-- **Socket Event Naming**: Recently standardized to `type:action` format
-- **Player Identification**: Resolving SID vs name inconsistencies
-
-### ❌ Not Yet Implemented
-- **Werewolf Night Actions**: Victim selection
-- **Witch Actions**: Healing/poison mechanics  
-- **Seer Actions**: Role investigation
-- **Day Phase**: Village discussion and voting
-- **Death System**: Player elimination and game state updates
-- **Victory Conditions**: Win/lose detection
-- **Advanced Roles**: Additional special roles
+- **Lovers**: A mixed couple are the last two alive
 
 ## Development Architecture
 
@@ -292,21 +272,18 @@ The dashboard allows creating multiple mock players for testing:
 - **Multi-client Simulation**: Test scenarios with multiple concurrent players
 
 ### Development Workflow
-1. **Server**: Start with `pnpm dev:server` (or `pnpm dev:worker` for the
+1. **Everything**: Start with `pnpm dev`
+2. **Server only**: Start with `pnpm dev:server` (or `pnpm dev:worker` for the
    Workers version on http://localhost:8787, which also serves the dashboard)
-2. **Dashboard**: Start with `pnpm dev` for testing
-3. **Mobile**: Start with `pnpm dev:native` for mobile testing
+3. **Mobile only**: Start with `pnpm dev:mobile`
 4. **Create Mock Players**: Use dashboard to simulate multiplayer scenarios
 5. **Test Game Flow**: Trigger segments and observe event handling
 
 ## Future Enhancements
 
 ### Planned Features
-- **Complete Night Phase**: Werewolf, Witch, and Seer actions
-- **Day Phase Implementation**: Discussion timer, voting system
 - **Advanced Roles**: Mayor, Little Girl, Wild Child, etc.
 - **Game Variants**: Different rule sets and role combinations
-- **Spectator Mode**: Observer functionality for eliminated players
 - **Game Statistics**: Player performance tracking and game history
 
 ### Technical Improvements

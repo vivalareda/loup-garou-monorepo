@@ -1,4 +1,4 @@
-import type { GameEndResult } from '@repo/types';
+import type { GameEndResult, Player } from '@repo/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerGameEventListeners } from '@/hooks/game-events';
 import { useGameStore } from '@/hooks/use-game-store';
@@ -8,6 +8,14 @@ import { createFakeGameServer } from './fake-game-server';
 import { createMemorySessionTokens } from './memory-session-tokens';
 
 const createRouter = () => ({ replace: vi.fn() });
+
+const alice: Player = {
+  type: 'game',
+  name: 'Alice',
+  socketId: 'alice-sid',
+  isAlive: true,
+  role: 'WITCH',
+};
 
 const gameEndResult: GameEndResult = {
   winningFaction: 'villagers',
@@ -62,10 +70,98 @@ describe('registerGameEventListeners', () => {
     expect(useGameStore.getState().gameResult).toEqual(gameEndResult);
   });
 
+  it('takes a vote away from a player who dies while it is open', () => {
+    register();
+
+    usePlayerStore.getState().setPlayer(alice);
+
+    server.send('day:voting-phase-start');
+    expect(useModalStore.getState().modalState.open).toBe(true);
+
+    // Their lover left the game for good
+    server.send('alert:player-is-dead');
+
+    expect(useModalStore.getState().modalState.open).toBe(false);
+    expect(router.replace).toHaveBeenCalledWith('/death-screen');
+  });
+
+  it('never asks the dead to vote', () => {
+    register();
+
+    usePlayerStore.getState().setPlayer(alice);
+    server.send('alert:player-is-dead');
+    server.send('day:voting-phase-start');
+
+    expect(useModalStore.getState().modalState.open).toBe(false);
+  });
+
+  it('never asks someone who has not joined to vote', () => {
+    register();
+
+    server.send('day:voting-phase-start');
+
+    expect(useModalStore.getState().modalState.open).toBe(false);
+  });
+
+  it('offers the hunter exactly the targets the server allows', () => {
+    register();
+    const targets = [{ name: 'Bob', socketId: 'bob-sid' }];
+
+    server.send('alert:player-is-dead');
+    server.send('hunter:pick-required', targets);
+
+    expect(useGameStore.getState().hunterTargets).toEqual(targets);
+    expect(useModalStore.getState().modalState).toMatchObject({
+      type: 'HUNTER',
+    });
+  });
+
+  it('names the victim to the witch, even when it is herself', () => {
+    register();
+    usePlayerStore.getState().setPlayer(alice);
+    useGameStore.setState({
+      playersList: [{ name: 'Bob', socketId: 'bob-sid' }],
+    });
+
+    server.send('witch:can-heal', 'alice-sid');
+    expect(useGameStore.getState().werewolvesVictim).toBe('Alice');
+
+    server.send('witch:can-heal', 'bob-sid');
+    expect(useGameStore.getState().werewolvesVictim).toBe('Bob');
+  });
+
+  it('asks Cupid and the lovers again in the next game', () => {
+    register();
+
+    server.send('cupid:pick-required');
+    server.send('alert:player-is-lover', 'Bob');
+    useModalStore.getState().closeModal();
+
+    server.send('cupid:pick-required');
+    expect(useModalStore.getState().modalState).toMatchObject({
+      type: 'CUPID',
+    });
+
+    server.send('alert:player-is-lover', 'Ann');
+    expect(useModalStore.getState().modalState).toMatchObject({
+      type: 'LOVER',
+    });
+    expect(useGameStore.getState().loverPartnerName).toBe('Ann');
+  });
+
+  it('forgets the previous vote when the werewolves are asked again', () => {
+    register();
+    useGameStore.setState({ werewolfVotes: { 'bob-sid': 2 } });
+
+    server.send('werewolf:pick-required');
+
+    expect(useGameStore.getState().werewolfVotes).toEqual({});
+  });
+
   it('defers the death redirect while a modal is open', () => {
     register();
 
-    useModalStore.getState().setModalState({ type: 'DAY-VOTE', open: true });
+    useModalStore.getState().setModalState({ type: 'SEER-RESULT', open: true });
     server.send('alert:player-is-dead');
 
     expect(router.replace).not.toHaveBeenCalled();
@@ -89,9 +185,8 @@ describe('registerGameEventListeners', () => {
       villagersList: [{ name: 'Bob', socketId: 'bob-sid' }],
       roleAssigned: 'WITCH',
       currentPhase: 'FINISHED',
-      playerVote: 'bob-sid',
-      isWaitingForPlayers: true,
-      werewolvesVictim: 'bob-sid',
+      news: { nightDeaths: [], dayDeaths: [], dayVoteTie: ['Bob'] },
+      werewolvesVictim: 'Bob',
       pendingRedirect: true,
       gameResult: gameEndResult,
     });
@@ -104,8 +199,7 @@ describe('registerGameEventListeners', () => {
     expect(gameState.villagersList).toEqual([]);
     expect(gameState.roleAssigned).toBeNull();
     expect(gameState.currentPhase).toBe('LOBBY');
-    expect(gameState.playerVote).toBe('');
-    expect(gameState.isWaitingForPlayers).toBe(false);
+    expect(gameState.news).toBeNull();
     expect(gameState.werewolvesVictim).toBeNull();
     expect(gameState.pendingRedirect).toBe(false);
     expect(gameState.gameResult).toBeNull();

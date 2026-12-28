@@ -1,0 +1,428 @@
+import type { Role, ServerToClientEvents } from '@repo/types';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { buildRolesList } from '@/core/role-assignment';
+import { type Phone, seatTable, type Table } from '../helpers/table';
+
+/**
+ * Whole games played by careless humans: they answer late, twice or never,
+ * their phones lock mid-turn and come back seconds or minutes later (or
+ * never), while the narrator talks. Whatever they do, the game must reach
+ * an end and tell every phone the truth. A failure names its seed: rerun
+ * that one with `it.each([seed])`.
+ */
+const SEEDS = Array.from({ length: 60 }, (_, index) => index + 1);
+const STEP_MS = 1000;
+const MAX_STEPS = 4 * 60 * 60;
+
+/** A small seeded generator (mulberry32), so a failing game replays. */
+function seededRandom(seed: number) {
+  let state = seed;
+
+  return () => {
+    state = Math.trunc(state + 0x6d2b79f5);
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed);
+
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296;
+  };
+}
+
+type Random = ReturnType<typeof seededRandom>;
+
+const pickFrom = <T>(items: readonly T[], random: Random) =>
+  items[Math.floor(random() * items.length)];
+
+/** The events that ask a player to act, and what the app answers with. */
+const PROMPTS = {
+  'cupid:pick-required': 'cupid:lovers-pick',
+  'alert:player-is-lover': 'alert:lover-closed-alert',
+  'seer:pick-required': 'seer:picked-player',
+  'werewolf:pick-required': 'werewolf:player-voted',
+  'witch:can-heal': 'witch:healed-player',
+  'witch:pick-poison-player': 'witch:poisoned-player',
+  'hunter:pick-required': 'hunter:killed-player',
+  'day:voting-phase-start': 'day:player-voted',
+} satisfies Partial<Record<keyof ServerToClientEvents, string>>;
+
+type Prompt = keyof typeof PROMPTS;
+
+const isPrompt = (event: string): event is Prompt => event in PROMPTS;
+
+const PROMPT_OF_KIND = {
+  CUPID: 'cupid:pick-required',
+  LOVERS: 'alert:player-is-lover',
+  SEER: 'seer:pick-required',
+  WEREWOLF: 'werewolf:pick-required',
+  'WITCH-HEAL': 'witch:can-heal',
+  'WITCH-POISON': 'witch:pick-poison-player',
+  HUNTER: 'hunter:pick-required',
+  'DAY-VOTE': 'day:voting-phase-start',
+} as const;
+
+/** A player who only knows what their phone was sent. */
+class CarelessPlayer {
+  readonly phone: Phone;
+  readonly role: Role;
+  private readonly random: Random;
+  private read = 0;
+  private prompt: Prompt | null = null;
+  private answerInSteps = 0;
+  private backInSteps = 0;
+  private roster = new Map<string, string>();
+  private hunterTargets: string[] = [];
+
+  constructor(phone: Phone, role: Role, random: Random) {
+    this.phone = phone;
+    this.role = role;
+    this.random = random;
+    // As the app does when its game screen mounts
+    phone.send('lobby:get-players-list');
+  }
+
+  get livingNames() {
+    return [...this.roster.values()].toSorted();
+  }
+
+  step() {
+    if (!this.phone.isOnline) {
+      this.backInSteps -= 1;
+
+      if (this.backInSteps <= 0) {
+        this.phone.rejoin();
+      }
+
+      return;
+    }
+
+    this.readPhone();
+
+    if (this.random() < 0.004) {
+      this.phone.drop();
+      // Mostly a locked phone, sometimes gone past the grace period
+      this.backInSteps = Math.ceil(this.random() ** 3 * 200);
+
+      return;
+    }
+
+    this.answerInSteps -= 1;
+
+    if (this.prompt && this.answerInSteps <= 0) {
+      this.answer(this.prompt);
+    }
+  }
+
+  readPhone() {
+    for (const { event, args } of this.phone.received.slice(this.read)) {
+      this.follow(event, args);
+    }
+
+    this.read = this.phone.received.length;
+  }
+
+  private follow(event: string, args: unknown[]) {
+    if (isPrompt(event)) {
+      this.ask(event);
+    }
+
+    if (event === 'hunter:pick-required') {
+      const [targets] = this.phone.last('hunter:pick-required');
+      this.hunterTargets = targets.map((target) => target.socketId);
+    }
+
+    if (event === 'lobby:player-died') {
+      this.roster.delete(String(args[0]));
+    }
+
+    if (event === 'lobby:players-list') {
+      // SAFETY: the args of a frame sent as this event
+      const [players] = args as Parameters<
+        ServerToClientEvents['lobby:players-list']
+      >;
+
+      this.roster = new Map(players.map((p) => [p.socketId, p.name]));
+    }
+
+    if (event === 'game:snapshot') {
+      // SAFETY: the args of a frame sent as this event
+      const [snapshot] = args as Parameters<
+        ServerToClientEvents['game:snapshot']
+      >;
+
+      const { pendingPrompt } = snapshot;
+      this.prompt = null;
+
+      if (pendingPrompt) {
+        this.ask(PROMPT_OF_KIND[pendingPrompt.kind]);
+      }
+
+      if (pendingPrompt?.kind === 'HUNTER') {
+        this.hunterTargets = pendingPrompt.targets.map((t) => t.socketId);
+      }
+    }
+  }
+
+  private ask(prompt: Prompt) {
+    this.prompt = prompt;
+    const neverAnswers = this.random() < 0.1;
+    const answerInSteps = Math.ceil(this.random() * 15);
+
+    // One in ten never answers: the deadline has to. The hunter has none,
+    // so he only takes very long
+    this.answerInSteps =
+      neverAnswers && prompt === 'hunter:pick-required'
+        ? answerInSteps * 20
+        : neverAnswers
+          ? Infinity
+          : answerInSteps;
+  }
+
+  private answer(prompt: Prompt) {
+    this.prompt = null;
+
+    const others = [...this.roster.keys()].filter(
+      (sid) => sid !== this.phone.sid
+    );
+
+    const target = pickFrom(others, this.random);
+    const answer = PROMPTS[prompt];
+
+    const args: Record<Prompt, unknown[]> = {
+      'cupid:pick-required': [
+        others.toSorted(() => this.random() - 0.5).slice(0, 2),
+      ],
+      'alert:player-is-lover': [],
+      'seer:pick-required': [target],
+      // They look at the lowest socket ID, or could never agree by chance
+      'werewolf:pick-required': [this.agreedVictim()],
+      'witch:can-heal': [],
+      'witch:pick-poison-player': [target],
+      'hunter:pick-required': [pickFrom(this.hunterTargets, this.random)],
+      'day:voting-phase-start': [target],
+    };
+
+    if (prompt === 'witch:can-heal' && this.random() < 0.5) {
+      this.phone.send('witch:skipped-heal');
+
+      return;
+    }
+
+    if (prompt === 'witch:pick-poison-player' && this.random() < 0.7) {
+      this.phone.send('witch:skipped-poison');
+
+      return;
+    }
+
+    this.phone.send(answer, ...args[prompt]);
+
+    // A nervous second tap, on something else
+    if (this.random() < 0.2) {
+      this.phone.send(answer, pickFrom(others, this.random));
+    }
+  }
+
+  private agreedVictim() {
+    // Only the werewolves are told who they may devour
+    if (this.phone.count('lobby:villagers-list') === 0) {
+      return;
+    }
+
+    const [targets] = this.phone.last('lobby:villagers-list');
+
+    return targets
+      .map((villager) => villager.socketId)
+      .filter((sid) => this.roster.has(sid))
+      .toSorted()[0];
+  }
+}
+
+/**
+ * What went wrong at the table, judged once the game is over. Empty when
+ * the result fits who is alive, every phone still here knows it, and each
+ * death was told exactly once.
+ */
+function referee(table: Table, players: CarelessPlayer[], watcher: Phone) {
+  const { game } = table.runtime;
+  const winner = game.getLastGameResult()?.winningFaction;
+  const living = table.livingNames().toSorted();
+  const faults: string[] = [];
+
+  const check = (isRight: boolean, fault: string) => {
+    if (!isRight) {
+      faults.push(fault);
+    }
+  };
+
+  const wolvesLive = game.getLivingWerewolves().length > 0;
+  check(wolvesLive === (winner !== 'villagers'), `${winner} won wrongly`);
+
+  const lovers = game.getLovers().map((lover) => lover.getName());
+
+  check(
+    winner !== 'lovers' || isSameList(lovers.toSorted(), living),
+    'the lovers won in company'
+  );
+
+  check(
+    new Set(game.getLovers().map((lover) => lover.isAlive)).size < 2,
+    'a lover outlived the other'
+  );
+
+  // A werewolf and a villager in love win together or not at all
+  const isMixedCouple =
+    game.getLovers().filter((lover) => lover.role === 'WEREWOLF').length === 1;
+
+  check(
+    table.overlaps.length === 0,
+    `the narrator talked over himself: ${table.overlaps.join()}`
+  );
+
+  const nights = table.clips.filter((clip) =>
+    clip.startsWith('night/village-falls-asleep')
+  ).length;
+
+  for (const player of players) {
+    player.readPhone();
+    const { phone, role } = player;
+
+    if (!phone.isOnline) {
+      continue;
+    }
+
+    check(
+      isSameList(player.livingNames, living),
+      `${phone.name} lists ${player.livingNames.join()}, not ${living.join()}`
+    );
+    check(
+      phone.count('seer:vision-result') <= nights,
+      `${phone.name} had more visions than nights`
+    );
+
+    // The app is relaunched: it must land on the right end screen
+    phone.drop();
+    const { phase, didWin, gameResult } = phone.rejoin();
+
+    const isLover = lovers.includes(phone.name);
+
+    const shouldWin =
+      winner === 'lovers'
+        ? isLover
+        : !(isMixedCouple && isLover) &&
+          (role === 'WEREWOLF') === (winner === 'werewolves');
+
+    check(
+      phase === 'FINISHED' && gameResult?.winningFaction === winner,
+      `${phone.name} was not told the result`
+    );
+    check(didWin === shouldWin, `${phone.name} was told the wrong fate`);
+  }
+
+  const told = toldDeaths(watcher);
+  check(new Set(told).size === told.length, `told twice: ${told.join()}`);
+
+  // Leaving for good at night may end the game: no dawn follows to tell it
+  const untold = [...game.getPlayerList().values()].filter(
+    (player) =>
+      !player.isAlive && !player.hasLeft && !told.includes(player.getName())
+  );
+
+  check(
+    untold.length === 0,
+    `never told: ${untold.map((player) => player.getName()).join()}`
+  );
+
+  return faults;
+}
+
+const isSameList = (left: readonly string[], right: readonly string[]) =>
+  left.join() === right.join();
+
+/** Who a phone was told died, dawn after dawn and day after day. */
+function toldDeaths(watcher: Phone) {
+  const told: string[] = [];
+  // Resent whole on each death of the day, so only its last version counts
+  let today: string[] = [];
+
+  for (const { event, args } of watcher.received) {
+    if (
+      event !== 'night:deaths-announced' &&
+      event !== 'day:deaths-announced'
+    ) {
+      continue;
+    }
+
+    // SAFETY: the args of a frame sent as either event
+    const [deaths] = args as Parameters<ServerToClientEvents[typeof event]>;
+    const names = deaths.map((death) => death.playerName);
+
+    if (event === 'night:deaths-announced') {
+      told.push(...today, ...names);
+      today = [];
+    } else {
+      today = names;
+    }
+  }
+
+  return [...told, ...today];
+}
+
+const errors = vi.fn();
+const unhandled = vi.fn();
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubEnv('DAY_DISCUSSION_MS', '20000');
+  errors.mockReset();
+  unhandled.mockReset();
+  process.on('unhandledRejection', unhandled);
+  vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  vi.spyOn(console, 'error').mockImplementation(errors);
+});
+
+afterEach(() => {
+  process.off('unhandledRejection', unhandled);
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+describe('games among careless players', () => {
+  it.each(SEEDS)(
+    'seed %i ends, and every phone knows how',
+    { timeout: 60_000 },
+    async (seed) => {
+      const random = seededRandom(seed);
+
+      const roles = buildRolesList(4 + (seed % 9)).toSorted(
+        () => random() - 0.5
+      );
+
+      const table = seatTable(roles, 13_000);
+
+      const players = table.phones.map(
+        (phone, seat) =>
+          new CarelessPlayer(phone, roles[seat] ?? 'VILLAGER', random)
+      );
+
+      // A dashboard: never plays, never drops, hears what everyone hears
+      const watcher = table.watch();
+
+      for (
+        let step = 0;
+        step < MAX_STEPS && table.phase() !== 'FINISHED';
+        step++
+      ) {
+        for (const player of players) {
+          player.step();
+        }
+
+        await vi.advanceTimersByTimeAsync(STEP_MS);
+      }
+
+      expect(table.phase()).toBe('FINISHED');
+      expect(referee(table, players, watcher)).toEqual([]);
+      expect(errors.mock.calls).toEqual([]);
+      expect(unhandled.mock.calls).toEqual([]);
+    }
+  );
+});

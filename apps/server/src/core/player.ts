@@ -18,6 +18,8 @@ export class Player implements PlayerGetters, PlayerSetters {
   /** False while the player's transport is down and their grace period is
    * running. A disconnected player is not required for phase completion. */
   isConnected: boolean;
+  /** Their grace period ran out: they died of leaving the game. */
+  hasLeft = false;
 
   constructor(name: string, sid: string, io: Broadcaster) {
     this.name = name;

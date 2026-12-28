@@ -2,6 +2,7 @@ import type { Role } from '@repo/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createGameRuntime, type GameRuntime } from '@/game-runtime';
 import type { Narrator } from '@/segments/narrator';
+import { SEGMENT_ORDER } from '@/segments/segments-manager';
 import { DashboardNarrator } from '@/server/dashboard-narrator';
 import { type FakeSocket, fakeSocket, newHost } from './helpers/fake-socket';
 
@@ -50,7 +51,7 @@ class ManualNarrator implements Narrator {
   }
 }
 
-/** Four players (PLAYER_COUNT=4) join `runtime`'s host, starting the game. */
+/** Four players join `runtime`'s host, and the first one starts the game. */
 function joinFour(host: ReturnType<typeof newHost>) {
   const players = new Map<string, FakeSocket>();
 
@@ -59,6 +60,8 @@ function joinFour(host: ReturnType<typeof newHost>) {
     players.set(host.accept(player.socket).id, player);
     player.send('player:join', name);
   }
+
+  [...players.values()].at(0)?.send('lobby:start-game');
 
   return players;
 }
@@ -84,7 +87,6 @@ function bySocket(
 
 beforeEach(() => {
   vi.useFakeTimers();
-  vi.stubEnv('PLAYER_COUNT', '4');
   vi.stubEnv('LOVER_ALERT_DELAY_MS', '0');
 });
 
@@ -324,13 +326,13 @@ describe('a hunter pick pending across a reset', () => {
       await flush();
       expect(eventsActions.hasPendingHunterPick()).toBe(false);
       await old.run;
-      // Its 60s timeout is cancelled, not just left to fire
+      // It leaves no timer behind
       expect(vi.getTimerCount()).toBe(0);
 
       await vi.advanceTimersByTimeAsync(30_000);
       const second = await start();
       const current = await waitForPick(second.hunter.sid);
-      // Past the old pick's 60s: the new one must still be pending
+      // Nothing left of the old pick may end the new one
       await vi.advanceTimersByTimeAsync(31_000);
       expect(eventsActions.hasPendingHunterPick()).toBe(true);
 
@@ -365,17 +367,29 @@ describe('a composite narration reset after its first clip', () => {
     const before = narrator.requested.length;
     const run = runtime.segmentsManager.nightDawnResolution.run();
     await flush();
-    expect(narrator.requested.slice(before)).toEqual([
-      'Night-end/Wake-up-everyone',
-    ]);
+    expect(narrator.requested.slice(before)).toEqual(['dawn/village-wakes-up']);
 
     runtime.reset();
     await narrator.finishPending();
     await run;
 
-    expect(narrator.requested.slice(before)).toEqual([
-      'Night-end/Wake-up-everyone',
-    ]);
+    expect(narrator.requested.slice(before)).toEqual(['dawn/village-wakes-up']);
     expect(eventsActions.hasPendingHunterPick()).toBe(false);
+  });
+});
+
+describe('the LOVERS intro, which the segment does not wait for', () => {
+  it('requests no clip once a reset follows it', async () => {
+    const { runtime, narrator, start } = manualGame();
+    const { hunter, target } = await start();
+    runtime.game.setLovers([hunter.sid, target]);
+    runtime.segmentsManager.currentSegment = SEGMENT_ORDER.indexOf('LOVERS');
+
+    void runtime.segmentsManager.playSegment();
+    runtime.reset();
+    const requestedAtReset = narrator.requested.length;
+    await narrator.finishAll();
+
+    expect(narrator.requested).toHaveLength(requestedAtReset);
   });
 });

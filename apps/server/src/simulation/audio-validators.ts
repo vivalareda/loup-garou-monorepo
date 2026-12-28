@@ -1,5 +1,5 @@
 import { expect } from 'vitest';
-
+import { findMissingClips } from '@/server/clip-files';
 import type { GameSimulator } from '@/simulation/game-simulator';
 
 /**
@@ -11,12 +11,12 @@ import type { GameSimulator } from '@/simulation/game-simulator';
  * audio.
  */
 export const LOVER_CUES = [
-  'Special-death/pre-day-vote-lover-2',
-  'Day-vote/Lover',
-  'Pre-day-vote/Second-lover-hunter',
-  'Special-scenarios/hunter-is-lover',
-  'Night-end/hunter-killed-lover',
-  'Special-death/pre-day-vote-hunter-has-lover',
+  'dawn/victim-had-a-lover',
+  'day/victim-had-a-lover',
+  'day/grieving-lover-is-hunter',
+  'dawn/grieving-lover-is-hunter',
+  'dawn/hunter-and-lover-died',
+  'dawn/hunter-shot-a-lover',
 ] as const;
 
 /**
@@ -24,22 +24,19 @@ export const LOVER_CUES = [
  * (night kill, poison, or day vote), plus the hunter-is-lover combo cues.
  */
 export const HUNTER_CUES = [
-  'Hunter/Hunter',
-  'Hunter/Hunter-start-vote',
-  'Day-vote/Hunter',
-  'Pre-day-vote/Second-lover-hunter',
-  'Special-scenarios/hunter-is-lover',
-  'Night-end/hunter-killed-lover',
-  'Special-death/pre-day-vote-hunter-has-lover',
+  'dawn/hunter-takes-last-shot',
+  'day/hunter-takes-last-shot',
+  'day/grieving-lover-is-hunter',
+  'dawn/grieving-lover-is-hunter',
+  'dawn/hunter-and-lover-died',
+  'dawn/hunter-shot-a-lover',
 ] as const;
 
 export const WINNER_CUES = [
-  'End-game/Villagers-won',
-  'End-game/Werewolves-won',
+  'end/villagers-won',
+  'end/werewolves-won',
+  'end/lovers-won',
 ] as const;
-
-/** Sentinel returned by `getSegmentEndAudio('WITCH-HEAL')` — a known gap. */
-export const PLACEHOLDER_SENTINEL = 'not implemented yet';
 
 function intersects(log: string[], cues: readonly string[]) {
   return cues.some((cue) => log.includes(cue));
@@ -51,7 +48,7 @@ function intersects(log: string[], cues: readonly string[]) {
  */
 export function assertCompleted(sim: GameSimulator) {
   expect(sim.error).toBeNull();
-  expect(sim.winner === 'villagers' || sim.winner === 'werewolves').toBe(true);
+  expect(sim.winner).not.toBeNull();
   expect(intersects(sim.audioLog, WINNER_CUES)).toBe(true);
 }
 
@@ -80,24 +77,7 @@ export function assertDeathAudioInvariants(sim: GameSimulator) {
   }
 }
 
-/**
- * Returns every placeholder sentinel in the audio log. Today the only one is
- * `getSegmentEndAudio('WITCH-HEAL')` → `'not implemented yet'`, which plays
- * every night the witch-heal segment runs. The companion assertion
- * `assertOnlyKnownPlaceholders` fails if any OTHER placeholder appears (e.g.
- * a future HUNTER segment start leaking its placeholder), so this stays a
- * useful guard as the game grows.
- */
-export function placeholderAudio(sim: GameSimulator): string[] {
-  return [
-    ...new Set(sim.audioLog.filter((f) => f.includes(PLACEHOLDER_SENTINEL))),
-  ];
-}
-
-export function assertOnlyKnownPlaceholders(sim: GameSimulator) {
-  const placeholders = placeholderAudio(sim);
-
-  for (const file of placeholders) {
-    expect(file).toBe(PLACEHOLDER_SENTINEL);
-  }
+/** Every clip the game asked for exists: a missing one is silence. */
+export function assertClipsExist(sim: GameSimulator) {
+  expect(findMissingClips([...new Set(sim.audioLog)])).toEqual([]);
 }

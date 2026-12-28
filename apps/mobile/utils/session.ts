@@ -34,4 +34,7 @@ export const sessionTokens = stored('loup-garou-session-token');
 /** The room the session token belongs to, so a relaunch rejoins there. */
 export const sessionRoom = stored('loup-garou-room-code');
 
+/** The last name played under, to offer it again on the next join form. */
+export const lastPlayerName = stored('loup-garou-player-name');
+
 export type SessionTokens = StoredString;

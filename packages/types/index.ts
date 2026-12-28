@@ -11,6 +11,7 @@ export {
   type PlayerGameSnapshot,
   type ServerToClientEvents,
   type SnapshotPlayer,
+  type VillageNews,
   type WerewolvesVoteState,
 } from './src/event';
 
@@ -18,7 +19,7 @@ export {
   type GameEndResult,
   type GamePlayer,
   isGamePlayer,
-  isValidPlayerCount,
+  type LobbyPlayer,
   MAX_PLAYER_COUNT,
   MIN_PLAYER_COUNT,
   type Player,
@@ -27,11 +28,12 @@ export {
   type PlayerSetters,
   type RevealedPlayer,
   type WaitingRoomPlayer,
+  type WinningFaction,
 } from './src/player';
 
 export { getRoleDescription, type Role } from './src/role';
 
-export type { Segment, SegmentType, segments } from './src/segment';
+export type { SegmentType, segments } from './src/segment';
 
 export {
   type AckFrame,

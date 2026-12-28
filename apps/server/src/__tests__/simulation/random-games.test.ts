@@ -4,7 +4,7 @@ import { GameSimulator } from '@/simulation/game-simulator';
 import {
   assertCompleted,
   assertDeathAudioInvariants,
-  assertOnlyKnownPlaceholders,
+  assertClipsExist,
 } from '@/simulation/audio-validators';
 
 /** Deterministic 32-bit PRNG so the random-games suite is reproducible. */
@@ -69,7 +69,7 @@ describe('random game audio invariants', () => {
 
       assertCompleted(sim);
       assertDeathAudioInvariants(sim);
-      assertOnlyKnownPlaceholders(sim);
+      assertClipsExist(sim);
     }
   );
 });

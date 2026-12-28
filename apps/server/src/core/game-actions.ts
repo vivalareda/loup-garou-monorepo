@@ -1,4 +1,3 @@
-import type { DeathInfo } from '@repo/types';
 import type { SegmentsManager } from '@/segments/segments-manager';
 import type { Broadcaster } from '@/server/broadcaster';
 import type { Game } from './game';
@@ -19,6 +18,8 @@ export class GameActions {
   private readonly io: Broadcaster;
   private readonly segmentsManager: SegmentsManager;
   private dayVotingOpen = false;
+  /** Today's dawn has announced the night's deaths. */
+  private nightRevealed = false;
   private discussionTimer: NodeJS.Timeout | null = null;
   private discussionEndsAt: number | null = null;
 
@@ -43,40 +44,23 @@ export class GameActions {
     const lovers = this.game.getLovers();
     // Overridable so headless tests don't sit through real-time delays
     const alertDelayMs = Number(process.env.LOVER_ALERT_DELAY_MS ?? 4000);
-    // The alerts fire later: skip them if the game ended or was reset
-    const generation = this.segmentsManager.getGeneration();
-    const sameGame = () => this.segmentsManager.isCurrentGeneration(generation);
 
-    // Wait a few seconds before prompting the cupid to pick lovers since lover audio file isn't awaited
-    setTimeout(() => {
-      if (!sameGame()) {
-        return;
-      }
-
+    // Wait a few seconds before prompting the cupid to pick lovers since lover audio file isn't awaited.
+    // Both alerts belong to LOVERS: they are dropped if it ends first
+    this.segmentsManager.afterDelay(alertDelayMs, () => {
       this.io
         .to(lovers[0].getSocketId())
         .emit('alert:player-is-lover', lovers[1].getName());
       this.io
         .to(lovers[1].getSocketId())
         .emit('alert:player-is-lover', lovers[0].getName());
-    }, alertDelayMs);
+    });
 
     // *This is for the dashboard only* Enable the close button after a delay, like in the mobile app
-    setTimeout(
-      () => {
-        if (!sameGame()) {
-          return;
-        }
-
-        this.io
-          .to(lovers[0].getSocketId())
-          .emit('alert:lovers-can-close-alert');
-        this.io
-          .to(lovers[1].getSocketId())
-          .emit('alert:lovers-can-close-alert');
-      },
-      Math.min(alertDelayMs, 3000)
-    );
+    this.segmentsManager.afterDelay(Math.min(alertDelayMs, 3000), () => {
+      this.io.to(lovers[0].getSocketId()).emit('alert:lovers-can-close-alert');
+      this.io.to(lovers[1].getSocketId()).emit('alert:lovers-can-close-alert');
+    });
   }
 
   seerAction() {
@@ -95,14 +79,14 @@ export class GameActions {
     // forever (the surviving werewolves would never reach agreement).
     this.game.clearWerewolfVotes();
 
-    for (const werewolf of this.game.getWerewolfList()) {
+    for (const werewolf of this.game.getLivingWerewolves()) {
       this.io.to(werewolf.getSocketId()).emit('werewolf:pick-required');
     }
   }
 
   witchHealAction() {
     const witch = this.game.getSpecialRolePlayer('WITCH');
-    const werewolfVictimSid = this.game.getWerewolfTarget();
+    const werewolfVictimSid = this.game.getWerewolfVictimSid();
 
     if (!witch) {
       console.log('No witch in the game, skipping witch heal action');
@@ -149,41 +133,43 @@ export class GameActions {
   }
 
   broadcastWerewolfVotes() {
-    const voteTallies = this.game.getWerewolfVoteTallies();
-    const werewolves = this.game.getWerewolfList();
-
-    for (const werewolf of werewolves) {
-      this.io
-        .to(werewolf.getSocketId())
-        .emit('werewolf:current-votes', voteTallies);
-    }
+    this.game.broadcastWerewolfVotes();
   }
 
-  announceNightDeaths(deaths: DeathInfo[]) {
-    this.io.emit('night:deaths-announced', deaths);
-
-    for (const death of deaths) {
-      console.log(
-        `Announcing death: Player ${death.playerId} died from ${death.cause}`
-      );
-    }
+  /** A new day dawns: nothing of the night has been told yet. */
+  beginDawn() {
+    this.nightRevealed = false;
   }
 
+  isNightRevealed() {
+    return this.nightRevealed;
+  }
+
+  /** The whole start of a day at once: the deaths, then the debate. */
   async dayAction() {
-    this.closeDayVote();
-    const deaths = this.game.processPendingDeaths();
-
-    if (deaths.length > 0) {
-      this.announceNightDeaths(deaths);
+    if (this.revealNightDeaths()) {
+      this.openDay();
     }
+  }
+
+  /**
+   * Carries out and announces the night's deaths. Returns false when they
+   * end the game.
+   */
+  revealNightDeaths() {
+    this.closeDayVote();
+    this.nightRevealed = true;
+    // Announced even when nobody died, so phones drop yesterday's news
+    this.game.announceDawn(this.game.processPendingDeaths());
 
     // Delegate the victory check so the segments manager records the
     // FINISHED state — a local checkIfWinner would end the game without
     // marking it finished, leaving game:restart permanently rejected.
-    if (this.segmentsManager.isGameOver()) {
-      return;
-    }
+    return !this.segmentsManager.isGameOver();
+  }
 
+  /** Opens the debate, and the vote once its time is up. */
+  openDay() {
     const discussionMs = resolveDayDiscussionMs();
 
     if (!Number.isFinite(discussionMs) || discussionMs <= 0) {
@@ -243,15 +229,5 @@ export class GameActions {
     }
 
     this.discussionEndsAt = null;
-  }
-
-  hunterAction() {
-    // Emit only to the dead Hunter, not every connected client — other
-    // players (and spectators) must not see the revenge-pick prompt.
-    const hunter = this.game.getSpecialRolePlayer('HUNTER');
-
-    if (hunter) {
-      this.io.to(hunter.getSocketId()).emit('hunter:pick-required');
-    }
   }
 }

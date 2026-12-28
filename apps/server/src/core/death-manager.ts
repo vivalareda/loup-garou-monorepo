@@ -1,10 +1,12 @@
-import type { DeathCause, PendingDeath } from '@repo/types';
+import type { DeathCause, DeathInfo, PendingDeath } from '@repo/types';
 import type { Player } from '@/core/player';
 
 export class DeathManager {
   private readonly teamWerewolves: Player[] = [];
   private readonly teamVillagers: Player[] = [];
   private readonly pendingDeaths: Map<string, PendingDeath> = new Map();
+  /** Players who left for good during the night, told at the next dawn. */
+  private nightDepartures: DeathInfo[] = [];
 
   constructor() {
     this.teamWerewolves = [];
@@ -24,6 +26,7 @@ export class DeathManager {
     this.teamWerewolves.length = 0;
     this.teamVillagers.length = 0;
     this.pendingDeaths.clear();
+    this.nightDepartures = [];
   }
 
   /** Follow a reconnecting player's pending death (and any metadata
@@ -43,6 +46,29 @@ export class DeathManager {
         this.pendingDeaths.set(newSid, { ...death, playerId: newSid });
       }
     }
+
+    for (const departure of this.nightDepartures) {
+      if (departure.playerId === oldSid) {
+        departure.playerId = newSid;
+      }
+    }
+  }
+
+  recordNightDeparture(departure: DeathInfo) {
+    this.nightDepartures.push(departure);
+  }
+
+  /** Hands over the night's departures, to be told once. */
+  takeNightDepartures() {
+    const departures = this.nightDepartures;
+    this.nightDepartures = [];
+
+    return departures;
+  }
+
+  /** Whether the dawn has a death to tell, a departure included. */
+  hasDeathsToTell() {
+    return this.pendingDeaths.size > 0 || this.nightDepartures.length > 0;
   }
 
   getTeamWerewolves(): Player[] {

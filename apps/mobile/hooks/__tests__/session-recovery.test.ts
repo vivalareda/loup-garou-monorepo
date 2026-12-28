@@ -60,7 +60,7 @@ describe('applyGameSnapshot', () => {
     expect(useGameStore.getState().playersList).toEqual([
       { name: 'Wolf', socketId: 'wolf-sid' },
     ]);
-    expect(useGameStore.getState().werewolvesVictim).toBe('wolf-sid');
+    expect(useGameStore.getState().werewolvesVictim).toBe('Wolf');
     expect(useModalStore.getState().modalState).toEqual({
       type: 'WITCH-HEAL',
       open: true,
@@ -94,6 +94,79 @@ describe('applyGameSnapshot', () => {
     );
 
     expect(useModalStore.getState().modalState).toEqual({ open: false });
+  });
+
+  it('keeps the vision the seer is reading through a reconnect', () => {
+    useModalStore.getState().setModalState({ type: 'SEER-RESULT', open: true });
+
+    applyGameSnapshot(
+      { ...baseSnapshot, pendingPrompt: undefined },
+      router,
+      sessions
+    );
+
+    expect(useModalStore.getState().modalState).toMatchObject({
+      type: 'SEER-RESULT',
+    });
+  });
+
+  it('brings back a werewolf vote with its targets', () => {
+    const targets = [{ name: 'Bob', socketId: 'bob-new-sid' }];
+
+    applyGameSnapshot(
+      {
+        ...baseSnapshot,
+        phase: 'WEREWOLF',
+        pendingPrompt: { kind: 'WEREWOLF', targets },
+      },
+      router,
+      sessions
+    );
+
+    expect(useGameStore.getState().villagersList).toEqual(targets);
+    expect(useModalStore.getState().modalState).toMatchObject({
+      type: 'WEREWOLVES',
+    });
+  });
+
+  it('asks a dead hunter for his shot on the death screen', () => {
+    const targets = [{ name: 'Wolf', socketId: 'wolf-sid' }];
+
+    applyGameSnapshot(
+      {
+        ...baseSnapshot,
+        phase: 'DAY',
+        self: {
+          type: 'game',
+          name: 'Hunter',
+          socketId: 'hunter-sid',
+          isAlive: false,
+          role: 'HUNTER',
+        },
+        pendingPrompt: { kind: 'HUNTER', targets },
+      },
+      router,
+      sessions
+    );
+
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith('/death-screen');
+    expect(useGameStore.getState().hunterTargets).toEqual(targets);
+    expect(useModalStore.getState().modalState).toMatchObject({
+      type: 'HUNTER',
+    });
+  });
+
+  it('restores the news and the other lover', () => {
+    const news = { nightDeaths: [], dayDeaths: [], dayVoteTie: ['Ann', 'Bob'] };
+
+    applyGameSnapshot(
+      { ...baseSnapshot, news, loverName: 'Wolf' },
+      router,
+      sessions
+    );
+
+    expect(useGameStore.getState().news).toEqual(news);
+    expect(useGameStore.getState().loverPartnerName).toBe('Wolf');
   });
 
   it('routes a dead player to the death screen', () => {

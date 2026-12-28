@@ -1,12 +1,12 @@
 import {
   type Countdown,
   type GamePhase,
-  isValidPlayerCount,
+  MAX_PLAYER_COUNT,
+  MIN_PLAYER_COUNT,
   type PendingPrompt,
   type PlayerGameSnapshot,
 } from '@repo/types';
 import { Schema } from 'effect';
-import { resolvePlayerCount } from '@/config';
 import type { Game } from '@/core/game';
 import type { Player } from '@/core/player';
 import { MockScenario } from '@/segments/mock-scenario';
@@ -16,6 +16,14 @@ import type { EventsActions } from '@/server/events-actions';
 
 /** Wire payloads are not validated, so a join name may not be text at all. */
 const isText = Schema.is(Schema.String);
+const isTextList = Schema.is(Schema.Array(Schema.String));
+
+/** A duration from the env var `name`, or `defaultMs` when it is not set. */
+function resolveMs(name: string, defaultMs: number) {
+  const raw = process.env[name];
+
+  return raw === undefined || raw === '' ? defaultMs : Number(raw);
+}
 
 /**
  * How long a disconnected player keeps their seat before the game treats
@@ -25,24 +33,21 @@ const isText = Schema.is(Schema.String);
  * timeout), and the client's reconnect backoff (capped at 5s, see
  * @repo/realtime).
  */
-function resolveDisconnectGraceMs() {
-  const raw = process.env.DISCONNECT_GRACE_MS;
+const resolveDisconnectGraceMs = () => resolveMs('DISCONNECT_GRACE_MS', 90_000);
 
-  if (raw === undefined || raw === '') {
-    return 90_000;
-  }
-
-  return Number(raw);
-}
+/**
+ * The same before the game starts, when the seat is given up instead:
+ * switching to a chat app to share the room's code drops the connection.
+ */
+const resolveLobbyGraceMs = () => resolveMs('LOBBY_GRACE_MS', 120_000);
 
 export class GameEvents {
   private readonly io: ConnectionHost;
   private readonly game: Game;
   private readonly eventsActions: EventsActions;
   private readonly segmentsManager: SegmentsManager;
-  /** The game starts once this many players joined; the host may change it. */
-  private requiredPlayerCount = resolvePlayerCount();
-  private pendingLoverAcks = new Set<string>();
+  /** The lovers who closed their alert, however their phones reconnected. */
+  private readonly loverAcks = new Set<Player>();
   /** Grace timers for disconnected players, keyed by session token. */
   private readonly graceTimers = new Map<string, NodeJS.Timeout>();
 
@@ -70,8 +75,16 @@ export class GameEvents {
         this.handlePlayerJoin(socket, name);
       });
 
-      socket.on('lobby:set-player-count', (count: number) => {
-        this.handleSetPlayerCount(socket, count);
+      socket.on('lobby:start-game', () => {
+        this.handleStartGame(socket);
+      });
+
+      socket.on('lobby:leave', () => {
+        const player = this.game.getPlayerBySocketId(socket.id);
+
+        if (player && !this.segmentsManager.hasStarted()) {
+          this.leaveLobby(player);
+        }
       });
 
       socket.on('game:restart', () => {
@@ -117,7 +130,7 @@ export class GameEvents {
       console.log('🎮 Admin starting game manually');
       this.game.assignRandomRoles();
       this.game.alertPlayersOfRoles();
-      this.io.emit('lobby:villagers-list', this.game.getVillagersList());
+      this.sendWerewolfTargets();
       this.segmentsManager.startGame();
     });
 
@@ -209,6 +222,12 @@ export class GameEvents {
       return;
     }
 
+    // Everyone left a finished game without asking for another: nobody is
+    // there to press "play again", so whoever comes next starts afresh
+    if (this.segmentsManager.hasFinished() && !this.game.isAnyoneConnected()) {
+      this.resetGame();
+    }
+
     if (this.segmentsManager.hasStarted()) {
       // Same name, disconnected seat → this is the player coming back
       // (lost token, reloaded app, different phone). Restore, don't reject.
@@ -227,7 +246,12 @@ export class GameEvents {
       return;
     }
 
-    if (this.game.getPlayerList().size >= this.requiredPlayerCount) {
+    // Back in the lobby without a session token, their seat is still held
+    if (this.reclaimSeatByName(trimmedName, socket)) {
+      return;
+    }
+
+    if (this.game.getPlayerList().size >= MAX_PLAYER_COUNT) {
       socket.emit('lobby:join-rejected', 'Game is full');
 
       return;
@@ -249,18 +273,11 @@ export class GameEvents {
     console.log(
       `Player joined: ${trimmedName} (ID: ${socket.id}), player count: ${this.game.getPlayerList()}`
     );
-
-    this.startIfFull();
   }
 
-  /**
-   * The lobby's host (its earliest joined player) sets how many players
-   * the game starts at: within MIN/MAX_PLAYER_COUNT and never below the
-   * players already in. Reaching it starts the game at once, so setting
-   * the count to the current headcount is how the host starts early.
-   */
-  private handleSetPlayerCount(socket: Connection, count: number) {
-    const rejection = this.playerCountRejection(socket.id, count);
+  /** The lobby's host (its earliest joined player) starts the game. */
+  private handleStartGame(socket: Connection) {
+    const rejection = this.startRejection(socket.id);
 
     if (rejection) {
       socket.emit('alert:action-error', rejection);
@@ -268,51 +285,52 @@ export class GameEvents {
       return;
     }
 
-    console.log(`👥 Host set the player count to ${count}`);
-    this.requiredPlayerCount = count;
-    this.io.emit('lobby:players-list', ...this.lobbyState());
-    this.startIfFull();
+    this.game.assignRoles();
+    this.game.alertPlayersOfRoles();
+    this.sendWerewolfTargets();
+    this.segmentsManager.startGame();
   }
 
-  private playerCountRejection(senderSid: string, count: number) {
+  private startRejection(senderSid: string) {
     if (this.segmentsManager.hasStarted()) {
       return 'Game already started';
     }
 
-    if (this.game.getFirstJoinedPlayer()?.getSocketId() !== senderSid) {
-      return 'Only the host can change the player count';
+    if (this.game.getHost()?.getSocketId() !== senderSid) {
+      return 'Only the host can start the game';
     }
 
-    if (!isValidPlayerCount(count)) {
-      return 'Invalid player count';
+    if (this.game.getPlayerList().size < MIN_PLAYER_COUNT) {
+      return 'Not enough players';
     }
 
-    if (count < this.game.getPlayerList().size) {
-      return 'More players have already joined';
+    // They would miss their role and first turn: wait for them to come back
+    // or lose their seat
+    if (!this.game.isEveryoneConnected()) {
+      return 'A player is reconnecting';
     }
 
     return null;
   }
 
-  /** `lobby:players-list`'s arguments: roster, required count and host. */
+  /** `lobby:players-list`'s arguments: roster and host. */
   private lobbyState() {
     return [
       this.game.getClientPlayerList(),
-      this.requiredPlayerCount,
-      this.game.getFirstJoinedPlayer()?.getSocketId() ?? null,
+      this.game.getHost()?.getSocketId() ?? null,
     ] as const;
   }
 
-  /** Deals the roles and starts the game once the lobby is full. */
-  private startIfFull() {
-    if (this.game.getPlayerList().size !== this.requiredPlayerCount) {
-      return;
+  /**
+   * Tells the werewolves who they may devour. Only them: next to the public
+   * roster, this list gives every werewolf away.
+   */
+  private sendWerewolfTargets() {
+    for (const werewolf of this.game.getLivingWerewolves()) {
+      this.io
+        .to(werewolf.getSocketId())
+        .emit('lobby:villagers-list', this.game.getVillagersList());
     }
-
-    this.game.assignRoles();
-    this.game.alertPlayersOfRoles();
-    this.io.emit('lobby:villagers-list', this.game.getVillagersList());
-    this.segmentsManager.startGame();
   }
 
   private isNameTaken(trimmedName: string) {
@@ -325,8 +343,7 @@ export class GameEvents {
 
   /**
    * Fallback recovery when the session token is gone (reloaded app, new
-   * phone): typing the SAME name mid-game reclaims that seat, but only
-   * while its owner is disconnected — a connected player's seat cannot be
+   * phone): typing the SAME name reclaims that seat, but only while its owner is disconnected — a connected player's seat cannot be
    * stolen by name.
    */
   private reclaimSeatByName(name: string, socket: Connection) {
@@ -361,11 +378,6 @@ export class GameEvents {
   ) {
     this.clearGraceTimer(player.sessionToken);
 
-    // A pending lover acknowledgement follows the player to the new socket
-    if (previousSid && this.pendingLoverAcks.delete(previousSid)) {
-      this.pendingLoverAcks.add(socket.id);
-    }
-
     console.log(
       `Player ${player.getName()} reconnected (${previousSid} → ${socket.id})`
     );
@@ -377,7 +389,7 @@ export class GameEvents {
     this.io.emit('lobby:players-list', ...this.lobbyState());
 
     if (this.segmentsManager.hasStarted()) {
-      this.io.emit('lobby:villagers-list', this.game.getVillagersList());
+      this.sendWerewolfTargets();
     }
 
     // A wolf coming back mid-vote also needs the current tallies
@@ -397,7 +409,7 @@ export class GameEvents {
         !cupid ||
         cupid.getSocketId() !== socket.id ||
         !cupid.isAlive ||
-        !this.segmentsManager.isCurrentSegment('CUPID')
+        !this.segmentsManager.isAwaitingAction('CUPID')
       ) {
         socket.emit('alert:action-error', 'Cupid action is not allowed now');
         console.warn(`cupid:lovers-pick rejected from ${socket.id}`);
@@ -410,18 +422,22 @@ export class GameEvents {
         console.warn(
           `cupid:lovers-pick rejected from ${socket.id} (bad payload)`
         );
+        socket.emit('cupid:pick-required');
 
         return;
       }
 
       this.game.setLovers(selectedPlayers);
-      this.pendingLoverAcks = new Set(selectedPlayers);
       this.segmentsManager.finishSegment();
     });
   }
 
-  private isValidCupidSelection(selectedPlayers: string[], cupidSid: string) {
-    if (selectedPlayers.length !== 2) {
+  private isValidCupidSelection(
+    selectedPlayers: readonly string[],
+    cupidSid: string
+  ) {
+    // The type is the sender's claim: a client may send anything
+    if (!isTextList(selectedPlayers) || selectedPlayers.length !== 2) {
       return false;
     }
 
@@ -440,7 +456,7 @@ export class GameEvents {
 
   setupLoversEvents(socket: Connection) {
     socket.on('alert:lover-closed-alert', () => {
-      if (!this.segmentsManager.isCurrentSegment('LOVERS')) {
+      if (!this.segmentsManager.isAwaitingAction('LOVERS')) {
         socket.emit(
           'alert:action-error',
           'Lover acknowledgement is not allowed now'
@@ -449,16 +465,35 @@ export class GameEvents {
         return;
       }
 
-      if (!this.pendingLoverAcks.delete(socket.id)) {
+      const player = this.game.getPlayerBySocketId(socket.id);
+
+      if (!player || !this.owesLoverAck(player)) {
         console.warn(`alert:lover-closed-alert ignored from ${socket.id}`);
 
         return;
       }
 
-      if (this.pendingLoverAcks.size === 0) {
-        this.segmentsManager.finishSegment();
-      }
+      this.loverAcks.add(player);
+      this.finishLoversOnceAcknowledged();
     });
+  }
+
+  /** A living lover who has not closed their alert yet. */
+  private owesLoverAck(player: Player) {
+    return (
+      player.isAlive &&
+      this.game.isPlayerLover(player) &&
+      !this.loverAcks.has(player)
+    );
+  }
+
+  private finishLoversOnceAcknowledged() {
+    if (
+      this.segmentsManager.isAwaitingAction('LOVERS') &&
+      !this.game.getLovers().some((lover) => this.owesLoverAck(lover))
+    ) {
+      this.segmentsManager.finishSegment();
+    }
   }
 
   setupSeerEvents(socket: Connection) {
@@ -466,7 +501,7 @@ export class GameEvents {
       const seer = this.game.getSpecialRolePlayer('SEER');
 
       if (
-        !this.segmentsManager.isCurrentSegment('SEER') ||
+        !this.segmentsManager.isAwaitingAction('SEER') ||
         !seer ||
         seer.getSocketId() !== socket.id ||
         !seer.isAlive
@@ -484,6 +519,7 @@ export class GameEvents {
         console.warn(
           `seer:picked-player rejected: invalid target ${targetSid}`
         );
+        socket.emit('seer:pick-required');
 
         return;
       }
@@ -543,7 +579,7 @@ export class GameEvents {
    * and an unknown sender must not crash the process.
    */
   private isLivingWerewolfSender(socket: Connection) {
-    if (!this.segmentsManager.isCurrentSegment('WEREWOLF')) {
+    if (!this.segmentsManager.isAwaitingAction('WEREWOLF')) {
       socket.emit('alert:action-error', 'Werewolf vote is not allowed now');
 
       return false;
@@ -574,7 +610,7 @@ export class GameEvents {
       const witch = this.game.getSpecialRolePlayer('WITCH');
 
       if (
-        !this.segmentsManager.isCurrentSegment('WITCH-HEAL') ||
+        !this.segmentsManager.isAwaitingAction('WITCH-HEAL') ||
         !witch ||
         witch.getSocketId() !== socket.id ||
         !this.game.canWitchHeal()
@@ -594,15 +630,23 @@ export class GameEvents {
       const target = this.game.getPlayerBySocketId(playerSid);
 
       if (
-        !this.segmentsManager.isCurrentSegment('WITCH-POISON') ||
+        !this.segmentsManager.isAwaitingAction('WITCH-POISON') ||
         !witch ||
         witch.getSocketId() !== socket.id ||
-        !this.game.canWitchPoison() ||
-        !target ||
-        !target.isAlive
+        !this.game.canWitchPoison()
       ) {
         socket.emit('alert:action-error', 'Witch poison is not allowed now');
         console.warn(`witch:poisoned-player rejected from ${socket.id}`);
+
+        return;
+      }
+
+      if (!target?.isAlive) {
+        socket.emit('alert:action-error', 'Invalid Witch target');
+        console.warn(
+          `witch:poisoned-player rejected: invalid target ${playerSid}`
+        );
+        socket.emit('witch:pick-poison-player');
 
         return;
       }
@@ -615,7 +659,7 @@ export class GameEvents {
       const witch = this.game.getSpecialRolePlayer('WITCH');
 
       if (
-        !this.segmentsManager.isCurrentSegment('WITCH-HEAL') ||
+        !this.segmentsManager.isAwaitingAction('WITCH-HEAL') ||
         !witch ||
         witch.getSocketId() !== socket.id
       ) {
@@ -633,7 +677,7 @@ export class GameEvents {
       const witch = this.game.getSpecialRolePlayer('WITCH');
 
       if (
-        !this.segmentsManager.isCurrentSegment('WITCH-POISON') ||
+        !this.segmentsManager.isAwaitingAction('WITCH-POISON') ||
         !witch ||
         witch.getSocketId() !== socket.id
       ) {
@@ -659,7 +703,9 @@ export class GameEvents {
         return;
       }
 
-      this.eventsActions.handleDayVote(socket.id, targetPlayer);
+      this.handleDayVote(socket, targetPlayer).catch((error) => {
+        console.error('day vote failed:', error);
+      });
     });
 
     socket.on('day:start-vote', () => {
@@ -681,10 +727,21 @@ export class GameEvents {
     });
   }
 
+  private async handleDayVote(socket: Connection, targetSid: string) {
+    if (await this.eventsActions.handleDayVote(socket.id, targetSid)) {
+      return;
+    }
+
+    // Their target died meanwhile: ask again, or the vote waits on them
+    if (this.game.getPlayerBySocketId(socket.id)?.isAlive) {
+      socket.emit('alert:action-error', 'Invalid vote target');
+      socket.emit('day:voting-phase-start');
+    }
+  }
+
   setupHunterEvents(socket: Connection) {
     socket.on('hunter:killed-player', (targetSid: string) => {
       const hunter = this.game.getSpecialRolePlayer('HUNTER');
-      const target = this.game.getPlayerBySocketId(targetSid);
 
       if (!hunter || hunter.getSocketId() !== socket.id) {
         console.warn(
@@ -694,15 +751,17 @@ export class GameEvents {
         return;
       }
 
-      if (
-        !target ||
-        !target.isAlive ||
-        target.getSocketId() === hunter.getSocketId() ||
-        target.getRole() === 'HUNTER'
-      ) {
+      const targets = this.game.getHunterTargets();
+
+      if (!targets.some((target) => target.socketId === targetSid)) {
         console.warn(
           `hunter:killed-player rejected: invalid target ${targetSid}`
         );
+        socket.emit('alert:action-error', 'Invalid Hunter target');
+
+        if (this.eventsActions.hasPendingHunterPick()) {
+          socket.emit('hunter:pick-required', targets);
+        }
 
         return;
       }
@@ -818,68 +877,87 @@ export class GameEvents {
   }
 
   /**
-   * A socket dropped. Before the game starts the player simply leaves the
-   * lobby; during a game they keep their seat for a grace period (they are
-   * not required for phase completion while gone), and only when the grace
-   * expires does the previous disconnect-equals-death policy apply.
+   * A socket dropped. The player keeps their seat for a grace period: in
+   * the lobby they lose it when it expires; during a game they are not
+   * required for phase completion while gone, and only when the grace
+   * expires does the disconnect count as a death.
    */
   private handleTransportDisconnect(socketId: string) {
-    const player = this.game.getPlayerBySocketId(socketId);
+    const player = this.game.markDisconnected(socketId);
 
-    if (!player?.isAlive) {
+    if (!player) {
       return;
     }
 
     if (!this.segmentsManager.hasStarted()) {
-      // Lobby: free the seat so the room isn't stuck waiting on a ghost
-      this.game.removePlayer(socketId);
-      this.io.emit('lobby:player-died', socketId);
-      // The full lobby too: if the host left, the next player took over
+      console.log(`Player ${player.getName()} dropped from the lobby`);
+      // Their seat shows as reconnecting, and another player hosts meanwhile
       this.io.emit('lobby:players-list', ...this.lobbyState());
-      console.log(`Player ${player.getName()} left the lobby`);
+      this.startGrace(player, resolveLobbyGraceMs(), () =>
+        this.leaveLobby(player)
+      );
 
       return;
     }
 
-    if (this.segmentsManager.hasFinished()) {
-      this.game.markDisconnected(socketId);
-
+    // Of the dead, only the hunter may still be waited on, for his last shot
+    if (
+      this.segmentsManager.hasFinished() ||
+      (!player.isAlive && player.role !== 'HUNTER')
+    ) {
       return;
     }
 
-    this.game.markDisconnected(socketId);
     console.log(
       `Player ${player.getName()} (${socketId}) disconnected — grace period started`
     );
 
     // Their absence may be exactly what completes the current phase
     this.reevaluatePhaseCompletion();
+    this.startGrace(player, resolveDisconnectGraceMs(), () =>
+      this.expireGrace(player)
+    );
+  }
 
-    const graceMs = resolveDisconnectGraceMs();
+  /** Calls `onExpiry` unless `player` reconnects within `graceMs`. */
+  private startGrace(player: Player, graceMs: number, onExpiry: () => void) {
+    this.clearGraceTimer(player.sessionToken);
 
     if (!Number.isFinite(graceMs) || graceMs <= 0) {
-      this.expireGrace(player.sessionToken);
+      onExpiry();
 
       return;
     }
 
-    this.clearGraceTimer(player.sessionToken);
-
-    const timer = setTimeout(
-      () => this.expireGrace(player.sessionToken),
-      graceMs
-    );
+    const timer = setTimeout(() => {
+      this.graceTimers.delete(player.sessionToken);
+      onExpiry();
+    }, graceMs);
 
     timer.unref?.();
     this.graceTimers.set(player.sessionToken, timer);
   }
 
-  /** The grace ran out: the disconnect now counts as a death. */
-  private expireGrace(sessionToken: string) {
-    this.clearGraceTimer(sessionToken);
-    const player = this.game.getPlayerBySessionToken(sessionToken);
+  /** Frees a lobby seat. */
+  private leaveLobby(player: Player) {
+    this.clearGraceTimer(player.sessionToken);
+    this.game.removePlayer(player.getSocketId());
+    this.io.emit('lobby:player-died', player.getSocketId());
+    // The full lobby too: if the host left, the next player took over
+    this.io.emit('lobby:players-list', ...this.lobbyState());
+    console.log(`Player ${player.getName()} left the lobby`);
+  }
 
-    if (!player || player.isConnected || !player.isAlive) {
+  /** The grace ran out: the disconnect now counts as a death. */
+  private expireGrace(player: Player) {
+    if (player.isConnected || this.segmentsManager.hasFinished()) {
+      return;
+    }
+
+    if (!player.isAlive) {
+      player.hasLeft = true;
+      this.giveUpShotOf(player);
+
       return;
     }
 
@@ -888,16 +966,53 @@ export class GameEvents {
     );
     this.game.handleDisconnect(player.getSocketId());
 
-    // A dead lover can no longer acknowledge the lovers alert
+    // Before the dawn reveals the night's deaths, this one joins them
     if (
-      this.pendingLoverAcks.delete(player.getSocketId()) &&
-      this.pendingLoverAcks.size === 0 &&
-      this.segmentsManager.isCurrentSegment('LOVERS')
+      this.segmentsManager.isCurrentSegment('DAY') &&
+      this.segmentsManager.getGameActions().isNightRevealed()
     ) {
-      this.segmentsManager.finishSegment();
+      this.handleDayDeparture(player);
+
+      return;
     }
 
+    this.game.recordNightDeparture(player);
+    this.giveUpShotOf(player);
+
+    // Unless deaths are still queued for dawn, this may decide the game
+    if (this.segmentsManager.isGameOver()) {
+      return;
+    }
+
+    this.askVotersAgain(player, 'werewolf:pick-required');
     this.reevaluatePhaseCompletion();
+  }
+
+  /** Nothing else ends the wait for the last shot of a hunter who left. */
+  private giveUpShotOf(player: Player) {
+    if (player.role === 'HUNTER') {
+      this.eventsActions.giveUpHunterPick();
+    }
+  }
+
+  private handleDayDeparture(player: Player) {
+    // A lover who left first may have queued their grief for the next dawn
+    this.game.removePendingDeath(player.getSocketId());
+    this.game.announceDayDeath(player, 'LEFT_GAME');
+    this.askVotersAgain(player, 'day:voting-phase-start');
+    this.eventsActions.resolveDayDeparture(player).catch((error) => {
+      console.error('resolving a departure failed:', error);
+    });
+  }
+
+  /** Whoever voted for a player who just left must pick someone else. */
+  private askVotersAgain(
+    target: Player,
+    prompt: 'werewolf:pick-required' | 'day:voting-phase-start'
+  ) {
+    for (const voterSid of this.game.removeVotesAgainst(target.getSocketId())) {
+      this.io.to(voterSid).emit(prompt);
+    }
   }
 
   private clearGraceTimer(sessionToken: string) {
@@ -915,9 +1030,30 @@ export class GameEvents {
    * remains the last-resort fallback for anything not handled here.
    */
   private reevaluatePhaseCompletion() {
-    switch (this.segmentsManager.getCurrentSegmentType()) {
+    const phase = this.segmentsManager.getCurrentSegmentType();
+
+    switch (phase) {
       case 'WEREWOLF':
-        this.eventsActions.tryCompleteWerewolfVote();
+        if (this.game.getLivingWerewolves().length === 0) {
+          // Only until dawn settles the deaths still queued: then the
+          // village has won
+          this.segmentsManager.finishSegment();
+        } else if (this.segmentsManager.isAwaitingAction(phase)) {
+          this.eventsActions.tryCompleteWerewolfVote();
+        }
+
+        break;
+
+      case 'CUPID':
+        // Nobody is left to pick: the couple is drawn as on a timeout
+        if (!this.game.getSpecialRolePlayer('CUPID')?.isAlive) {
+          this.segmentsManager.giveUpOnSegment();
+        }
+
+        break;
+
+      case 'LOVERS':
+        this.finishLoversOnceAcknowledged();
         break;
 
       case 'DAY':
@@ -991,9 +1127,13 @@ export class GameEvents {
 
     if (phase === 'FINISHED' && gameResult) {
       snapshot.gameResult = gameResult;
-      snapshot.didWin =
-        (gameResult.winningFaction === 'werewolves') ===
-        (player.role === 'WEREWOLF');
+      snapshot.didWin = this.game.hasWon(player);
+    }
+
+    const news = this.game.getNews();
+
+    if (news) {
+      snapshot.news = news;
     }
 
     const countdown = this.buildCountdown(phase);
@@ -1033,7 +1173,15 @@ export class GameEvents {
     player: Player,
     phase: GamePhase
   ): PendingPrompt | undefined {
+    // The one action of the dead: a hunter voted out picks his target after
+    // his own death
     if (!player.isAlive) {
+      return this.hunterPrompt(player);
+    }
+
+    // An intro still playing will prompt them itself; a segment that ended
+    // has nothing left to ask
+    if (phase !== 'DAY' && !this.isAwaitingAction(phase)) {
       return;
     }
 
@@ -1045,7 +1193,9 @@ export class GameEvents {
       case 'SEER':
         return player.role === 'SEER' ? { kind: 'SEER' } : undefined;
       case 'WEREWOLF':
-        return player.role === 'WEREWOLF' ? { kind: 'WEREWOLF' } : undefined;
+        return player.role === 'WEREWOLF'
+          ? { kind: 'WEREWOLF', targets: this.game.getVillagersList() }
+          : undefined;
       case 'WITCH-HEAL':
         return this.witchHealPrompt(player);
       case 'WITCH-POISON':
@@ -1061,6 +1211,14 @@ export class GameEvents {
     }
   }
 
+  private isAwaitingAction(phase: GamePhase) {
+    return (
+      phase !== 'LOBBY' &&
+      phase !== 'FINISHED' &&
+      this.segmentsManager.isAwaitingAction(phase)
+    );
+  }
+
   private cupidPrompt(player: Player): PendingPrompt | undefined {
     const cupid = this.game.getSpecialRolePlayer('CUPID');
 
@@ -1070,7 +1228,7 @@ export class GameEvents {
   }
 
   private loversPrompt(player: Player): PendingPrompt | undefined {
-    if (!this.pendingLoverAcks.has(player.getSocketId())) {
+    if (!this.owesLoverAck(player)) {
       return;
     }
 
@@ -1082,7 +1240,7 @@ export class GameEvents {
   }
 
   private witchHealPrompt(player: Player): PendingPrompt | undefined {
-    const victimSid = this.game.getWerewolfTarget();
+    const victimSid = this.game.getWerewolfVictimSid();
 
     if (player.role !== 'WITCH' || !this.game.canWitchHeal() || !victimSid) {
       return;
@@ -1117,7 +1275,7 @@ export class GameEvents {
 
   private hunterPrompt(player: Player): PendingPrompt | undefined {
     return player.role === 'HUNTER' && this.eventsActions.hasPendingHunterPick()
-      ? { kind: 'HUNTER' }
+      ? { kind: 'HUNTER', targets: this.game.getHunterTargets() }
       : undefined;
   }
 
@@ -1131,7 +1289,7 @@ export class GameEvents {
     this.game.resetForNewGame();
     this.game.removeAllPlayers();
     this.segmentsManager.resetForNewGame();
-    this.pendingLoverAcks.clear();
+    this.loverAcks.clear();
 
     for (const timer of this.graceTimers.values()) {
       clearTimeout(timer);

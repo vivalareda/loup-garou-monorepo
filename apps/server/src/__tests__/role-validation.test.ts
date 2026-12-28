@@ -345,7 +345,7 @@ describe('Server-side role validation', () => {
     );
   });
 
-  it('rejects a seventh player and join-after-start without starting again', () => {
+  it('rejects a join or a second start once the game started', () => {
     const sockets = Array.from({ length: 7 }, (_, index) =>
       connect(`p${index + 1}-sid`)
     );
@@ -356,6 +356,8 @@ describe('Server-side role validation', () => {
       sockets[index].fire('player:join', `P${index + 1}`);
     }
 
+    sockets[0].fire('lobby:start-game');
+    sockets[0].fire('lobby:start-game');
     sockets[6].fire('player:join', 'P7');
 
     expect(start).toHaveBeenCalledTimes(1);

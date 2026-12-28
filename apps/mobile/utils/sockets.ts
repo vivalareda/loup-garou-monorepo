@@ -4,14 +4,26 @@ import {
   roomExists as roomExistsAt,
 } from '@repo/realtime';
 import { roomUrl } from '@repo/types';
+import Constants from 'expo-constants';
+import { Platform } from 'react-native';
+import { resolveBackendUrl } from '@/utils/backend-url';
 
-if (!process.env.EXPO_PUBLIC_BACKEND_SERVER_URL) {
-  throw new Error('Missing EXPO_PUBLIC_BACKEND_SERVER_URL env variable');
+/** The machine that serves the app in development, if it can be told. */
+function devHost() {
+  if (Platform.OS === 'web') {
+    // Expo first renders web pages on the server, where nothing connects
+    return globalThis.location?.hostname ?? 'localhost';
+  }
+
+  return Constants.expoConfig?.hostUri;
 }
 
 // The http(s) base URL of the game server: the room API lives there, and
 // each room's socket connects to the ws(s) endpoint derived from it
-const backendUrl = process.env.EXPO_PUBLIC_BACKEND_SERVER_URL;
+const backendUrl = resolveBackendUrl(
+  process.env.EXPO_PUBLIC_BACKEND_SERVER_URL,
+  __DEV__ ? devHost() : undefined
+);
 
 // The Worker's optional shared token: compiled into the app, so it only
 // keeps random scanners out, it is not authentication

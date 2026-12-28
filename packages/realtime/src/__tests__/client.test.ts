@@ -507,10 +507,10 @@ describe('RealtimeClient', () => {
       client.on('lobby:players-list', first);
       client.on('lobby:players-list', second);
 
-      socket.serverSends({ event: 'lobby:players-list', args: [[], 6] });
+      socket.serverSends({ event: 'lobby:players-list', args: [[], null] });
 
-      expect(first).toHaveBeenCalledExactlyOnceWith([], 6);
-      expect(second).toHaveBeenCalledExactlyOnceWith([], 6);
+      expect(first).toHaveBeenCalledExactlyOnceWith([], null);
+      expect(second).toHaveBeenCalledExactlyOnceWith([], null);
     });
 
     it('runs a once listener a single time', () => {

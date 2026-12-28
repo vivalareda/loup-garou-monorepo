@@ -46,36 +46,11 @@ export function WerewolfVotingModal({
     };
   }, [socket, isOpen]);
 
-  const updateVote = useCallback(
-    (targetPlayerSocketId: string) => {
-      if (!socket) {
-        return;
-      }
-
-      const oldVote = playerVote;
-      setPlayerVote(targetPlayerSocketId);
-      socket.emit('werewolf:player-update-vote', targetPlayerSocketId, oldVote);
-    },
-    [socket, playerVote]
-  );
-
-  const sendVote = useCallback(
-    (targetPlayerSocketId: string) => {
-      if (!socket) {
-        return;
-      }
-
-      if (playerVote) {
-        updateVote(targetPlayerSocketId);
-
-        return;
-      }
-
-      setPlayerVote(targetPlayerSocketId);
-      socket.emit('werewolf:player-voted', targetPlayerSocketId);
-    },
-    [socket, updateVote, playerVote]
-  );
+  // A new vote replaces the previous one
+  const sendVote = (targetPlayerSocketId: string) => {
+    setPlayerVote(targetPlayerSocketId);
+    socket?.emit('werewolf:player-voted', targetPlayerSocketId);
+  };
 
   const resetVoting = useCallback(() => {
     setIsVotingComplete(false);
@@ -189,7 +164,7 @@ export function WerewolfVotingModal({
 
             <div className="mb-4 space-y-2">
               {availableTargets.map((player) => {
-                const voteCount = votes[player.name] || 0;
+                const voteCount = votes[player.socketId] || 0;
                 const isSelected = playerVote === player.socketId;
 
                 return (
@@ -228,9 +203,12 @@ export function WerewolfVotingModal({
                   {Object.entries(votes)
                     // oxlint-disable-next-line unicorn/no-array-sort -- sorts the fresh array Object.entries() just built; toSorted() is missing from Safari 15, which the dashboard still targets
                     .sort(([, a], [, b]) => b - a)
-                    .map(([playerName, count]) => (
-                      <div className="flex justify-between" key={playerName}>
-                        <span>{playerName}</span>
+                    .map(([socketId, count]) => (
+                      <div className="flex justify-between" key={socketId}>
+                        <span>
+                          {playersList.find((p) => p.socketId === socketId)
+                            ?.name ?? 'Unknown'}
+                        </span>
                         <span className="font-medium">
                           {count} vote{count !== 1 ? 's' : ''}
                         </span>

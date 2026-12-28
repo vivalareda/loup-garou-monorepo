@@ -1,10 +1,10 @@
-import { Deferred, Duration, Effect, Option } from 'effect';
+import type { DeathCause } from '@repo/types';
+import { Deferred, Effect } from 'effect';
 import type { Game } from '@/core/game';
 import type { Player } from '@/core/player';
-import { StaleGame } from '@/segments/game-generation';
+import type { Clip } from '@/segments/clips';
 import type { SegmentsManager } from '@/segments/segments-manager';
 import type { Broadcaster } from '@/server/broadcaster';
-import { awaitInGame, narration, runResolution } from '@/server/stale-game';
 
 /**
  * Resolves everything that follows a day-vote elimination as one linear
@@ -17,16 +17,15 @@ import { awaitInGame, narration, runResolution } from '@/server/stale-game';
  * program's position, not in flags spread across handlers.
  */
 export class DayVoteResolution {
-  private pendingHunterPick: Deferred.Deferred<string, StaleGame> | null = null;
+  private pendingHunterPick: Deferred.Deferred<string | null> | null = null;
+  /** Players gone for good today whose death is still to be followed up. */
+  private departed: Player[] = [];
 
   constructor(
     private readonly game: Game,
     private readonly segmentsManager: SegmentsManager,
     private readonly io: Broadcaster
-  ) {
-    // A finished or reset game drops its pending pick (and its timeout)
-    segmentsManager.onGameEnded(() => this.cancelPendingPick());
-  }
+  ) {}
 
   /**
    * Called by the hunter socket handler. Returns false when no day-vote
@@ -46,49 +45,106 @@ export class DayVoteResolution {
     return true;
   }
 
+  /** The hunter's phone is gone for good: nobody is left to shoot. */
+  giveUpHunterPick() {
+    if (this.pendingHunterPick) {
+      Deferred.doneUnsafe(this.pendingHunterPick, Effect.succeed(null));
+    }
+  }
+
   hasPendingPick() {
     return this.pendingHunterPick !== null;
   }
 
-  private cancelPendingPick() {
-    const pick = this.pendingHunterPick;
-
-    if (pick) {
-      this.pendingHunterPick = null;
-      Deferred.doneUnsafe(pick, Effect.fail(new StaleGame()));
-    }
-  }
-
   /**
    * The village voted `votedPlayer` out — run the full death chain. It
-   * stops at the first await that outlives its game (finished or reset).
+   * runs as part of the current segment: a reset or the game ending
+   * interrupts it, pending pick included, while the DAY deadline waits
+   * for it.
    */
   run(votedPlayer: Player) {
-    return runResolution(
-      this.resolveElimination(votedPlayer, this.segmentsManager.getGeneration())
+    return this.segmentsManager.runResolution(
+      this.resolveElimination(votedPlayer)
     );
   }
 
-  private resolveElimination(
-    votedPlayer: Player,
-    generation: number
-  ): Effect.Effect<void, StaleGame> {
+  /**
+   * `player` left the game for good during the day: whoever loved them
+   * dies of grief, with the same chain as after a vote. The day goes on
+   * unless that decides the game.
+   */
+  async runDeparture(player: Player) {
+    this.departed.push(player);
+
+    try {
+      await this.segmentsManager.runResolution(
+        Effect.gen({ self: this }, function* () {
+          yield* this.resolveDepartures();
+          this.segmentsManager.isGameOver();
+        })
+      );
+    } finally {
+      // Interrupted by a reset or the end of the game or day
+      this.departed = this.departed.filter((other) => other !== player);
+    }
+  }
+
+  /** The vote ended in a tie: nobody dies of it, and the night begins. */
+  runTie(tiedPlayerNames: string[]) {
+    return this.segmentsManager.runResolution(
+      Effect.gen({ self: this }, function* () {
+        this.game.clearDayVotes();
+        this.game.announceDayVoteTie(tiedPlayerNames);
+        yield* this.endDay();
+      })
+    );
+  }
+
+  /**
+   * Follows up on those who left during the day. The vote's resolution does
+   * it too before it ends the day: a departure waiting for its turn behind
+   * that resolution would be dropped along with the day.
+   */
+  private resolveDepartures(): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
-      // "The village has spoken"
-      yield* this.play('Day-vote/Vote-Death');
+      for (
+        let player = this.departed.shift();
+        player;
+        player = this.departed.shift()
+      ) {
+        yield* this.resolveConsequences(player);
+      }
+    });
+  }
 
-      this.killPlayer(votedPlayer);
-      this.game.clearDayVotes();
-
-      yield* this.resolveConsequences(votedPlayer, generation);
+  private endDay(): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      yield* this.resolveDepartures();
 
       if (!this.segmentsManager.isGameOver()) {
-        // The chain above already told the story of this day — skip the
-        // generic day end audio
+        // The resolution already told the story of this day — skip the
+        // generic day end audio. Ending DAY interrupts this resolution.
         yield* Effect.promise(() =>
           this.segmentsManager.advanceSegment({ playEndAudio: false })
         );
       }
+    });
+  }
+
+  private resolveElimination(votedPlayer: Player): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      // "The village has spoken"
+      yield* this.play('day/village-has-voted');
+
+      this.game.clearDayVotes();
+
+      // They may have left for good, or died of grief, since the vote
+      if (votedPlayer.isAlive) {
+        this.killPlayer(votedPlayer, 'DAY_VOTE');
+        yield* this.resolveConsequences(votedPlayer);
+      }
+
+      yield* this.endDay();
     });
   }
 
@@ -99,27 +155,28 @@ export class DayVoteResolution {
    */
   private resolveConsequences(
     dead: Player,
-    generation: number
-  ): Effect.Effect<void, StaleGame> {
+    diedOfGrief = false
+  ): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
       const partner = this.game.isPlayerLover(dead)
         ? this.game.getPartner(dead)
         : undefined;
 
       if (partner?.isAlive) {
-        yield* this.play('Day-vote/Lover');
-        this.killPlayer(partner);
-        yield* this.resolveConsequences(partner, generation);
+        yield* this.play('day/victim-had-a-lover');
+        this.killPlayer(partner, 'PARTNER_SUICIDE');
+        yield* this.resolveConsequences(partner, true);
       }
 
-      if (dead.getRole() === 'HUNTER') {
-        yield* this.play('Day-vote/Hunter');
-
-        const targetSid = yield* awaitInGame(
-          this.segmentsManager,
-          generation,
-          this.awaitHunterPick()
+      // A hunter who left the game has nobody holding the phone to shoot
+      if (dead.getRole() === 'HUNTER' && !dead.hasLeft) {
+        yield* this.play(
+          diedOfGrief
+            ? 'day/grieving-lover-is-hunter'
+            : 'day/hunter-takes-last-shot'
         );
+
+        const targetSid = yield* this.awaitHunterPick();
 
         if (targetSid === null) {
           return;
@@ -128,54 +185,65 @@ export class DayVoteResolution {
         const target = this.game.getPlayerBySocketId(targetSid);
 
         if (target?.isAlive) {
-          this.killPlayer(target);
-          yield* this.resolveConsequences(target, generation);
+          this.killPlayer(target, 'HUNTER_REVENGE');
+          yield* this.resolveConsequences(target);
         }
       }
     });
   }
 
-  private awaitHunterPick(): Effect.Effect<string | null, StaleGame> {
+  private awaitHunterPick(): Effect.Effect<string | null> {
     return Effect.gen({ self: this }, function* () {
-      const pick = yield* Deferred.make<string, StaleGame>();
-      this.pendingHunterPick = pick;
       const hunter = this.game.getSpecialRolePlayer('HUNTER');
+      const targets = this.game.getHunterTargets();
 
-      if (hunter) {
-        this.io.to(hunter.getSocketId()).emit('hunter:pick-required');
+      // Nobody to ask, or nobody left to shoot
+      if (!hunter || hunter.hasLeft || targets.length === 0) {
+        return null;
       }
 
-      const result = yield* Effect.timeoutOption(
-        Deferred.await(pick),
-        Duration.seconds(60)
+      const pick = yield* Deferred.make<string | null>();
+      this.pendingHunterPick = pick;
+      this.io.to(hunter.getSocketId()).emit('hunter:pick-required', targets);
+
+      // He takes all the time he needs
+      return yield* Deferred.await(pick).pipe(
+        // Picked, given up or interrupted: the pick is no longer pending.
+        // A newer pick may be pending by now, so only clear our own
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (this.pendingHunterPick === pick) {
+              this.pendingHunterPick = null;
+            }
+          })
+        )
       );
-
-      // A newer pick may be pending by now: only clear our own
-      if (this.pendingHunterPick === pick) {
-        this.pendingHunterPick = null;
-      }
-
-      return Option.match(result, {
-        onNone: () => {
-          console.warn('Hunter pick timed out — skipping revenge kill');
-
-          return null;
-        },
-        onSome: (target) => target,
-      });
     });
   }
 
-  private killPlayer(player: Player) {
-    if (player.getRole() === 'WITCH') {
-      this.segmentsManager.witchDied();
+  private killPlayer(player: Player, cause: DeathCause) {
+    // They may have left for good while the narrator told their story
+    if (!player.isAlive) {
+      return;
     }
 
+    // Someone who left may have queued this same death for the next dawn
+    this.game.removePendingDeath(player.getSocketId());
     this.game.handlePlayerDeath(player);
+    this.game.announceDayDeath(player, cause);
+
+    // Someone who left took their lover along while the village votes:
+    // whoever voted for the lover must pick someone else
+    if (this.segmentsManager.getGameActions().isDayVotingOpen()) {
+      for (const voterSid of this.game.removeVotesAgainst(
+        player.getSocketId()
+      )) {
+        this.io.to(voterSid).emit('day:voting-phase-start');
+      }
+    }
   }
 
-  /** Plays a clip; it fails with StaleGame if the game ends mid-clip. */
-  private play(file: string) {
-    return narration(() => this.segmentsManager.audioManager.playAudio(file));
+  private play(file: Clip) {
+    return this.segmentsManager.audioManager.playAudio(file);
   }
 }

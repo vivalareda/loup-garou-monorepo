@@ -2,17 +2,30 @@ import type {
   DeathCause,
   DeathInfo,
   GameEndResult,
+  LobbyPlayer,
   PlayerListItem,
   Role,
+  VillageNews,
   WerewolvesVoteState,
+  WinningFaction,
 } from '@repo/types';
 import type { DeathManager } from '@/core/death-manager';
 import { Player } from '@/core/player';
+import { Lovers } from '@/core/lovers';
+import { VotePool } from '@/core/vote-pool';
+import { checkWinner } from '@/core/win-conditions';
+import { buildRolesList } from '@/core/role-assignment';
 import type { Broadcaster } from '@/server/broadcaster';
 
 export type DayVoteResult =
   | { kind: 'elimination'; player: Player }
   | { kind: 'tie'; tiedPlayerNames: string[] };
+
+const noNews = (): VillageNews => ({
+  nightDeaths: [],
+  dayDeaths: [],
+  dayVoteTie: [],
+});
 
 export class Game {
   private readonly io: Broadcaster;
@@ -20,13 +33,15 @@ export class Game {
   private readonly players: Map<string, Player>;
   private readonly specialRolePlayers: Map<Role, Player> = new Map();
   private readonly deathManager: DeathManager;
-  private readonly lovers: Player[] = [];
-  private readonly werewolfVotes: Map<string, string> = new Map(); // voterSid → targetSid
-  private readonly dayVotes: Map<string, string> = new Map(); // voterSid → targetSid
+  private readonly lovers: Lovers = new Lovers();
+  private readonly werewolfVotes: VotePool = new VotePool();
+  private readonly dayVotes: VotePool = new VotePool();
   private witchHasHealPotion = true;
   private witchHasPoisonPotion = true;
   /** The reveal payload of the finished game, kept for reconnect snapshots. */
   private lastGameResult: GameEndResult | null = null;
+  /** What the village was told since the last dawn, for snapshots. */
+  private news: VillageNews | null = null;
   /** Injectable for tests that need deterministic role assignment. */
   private readonly shuffleRoles: (roles: Role[]) => Role[];
 
@@ -40,7 +55,6 @@ export class Game {
     this.io = io;
     this.deathManager = deathManager;
     this.players = new Map<string, Player>();
-    this.lovers = [];
     this.shuffleRoles =
       options?.shuffleRoles ?? ((items) => this.shuffleArray(items));
   }
@@ -64,17 +78,19 @@ export class Game {
   resetForNewGame() {
     this.specialRolePlayers.clear();
     this.deathManager.reset();
-    this.lovers.length = 0;
+    this.lovers.clear();
     this.werewolfVotes.clear();
     this.dayVotes.clear();
     this.availableRoles = [];
     this.witchHasHealPotion = true;
     this.witchHasPoisonPotion = true;
     this.lastGameResult = null;
+    this.news = null;
 
     for (const player of this.players.values()) {
       player.role = null;
       player.isAlive = true;
+      player.hasLeft = false;
     }
   }
 
@@ -83,16 +99,39 @@ export class Game {
     this.players.clear();
   }
 
-  /** The earliest joined player still in the game, if any. */
-  getFirstJoinedPlayer(): Player | undefined {
-    return this.players.values().next().value;
+  /**
+   * The lobby's host: the earliest joined player whose connection is up
+   * (someone must be able to start the game), else the earliest joined.
+   */
+  getHost(): Player | undefined {
+    const players = Array.from(this.players.values());
+
+    return players.find((player) => player.isConnected) ?? players[0];
   }
 
-  getClientPlayerList(): PlayerListItem[] {
-    return Array.from(this.players.values()).map((player) => ({
-      name: player.getName(),
-      socketId: player.getSocketId(),
-    }));
+  /** The living players as clients list them (everyone, in the lobby). */
+  getClientPlayerList(): LobbyPlayer[] {
+    return this.getAlivePlayers().map((player) => {
+      const listed: LobbyPlayer = player.getPlayerForClient();
+
+      if (!player.isConnected) {
+        listed.isDisconnected = true;
+      }
+
+      return listed;
+    });
+  }
+
+  isEveryoneConnected() {
+    return Array.from(this.players.values()).every(
+      (player) => player.isConnected
+    );
+  }
+
+  isAnyoneConnected() {
+    return Array.from(this.players.values()).some(
+      (player) => player.isConnected
+    );
   }
 
   /** Public roster for snapshots: names, socket IDs, and alive state only. */
@@ -158,21 +197,8 @@ export class Game {
       return;
     }
 
-    for (const votes of [this.werewolfVotes, this.dayVotes]) {
-      const ownVote = votes.get(oldSid);
-
-      if (ownVote !== undefined) {
-        votes.delete(oldSid);
-        votes.set(newSid, ownVote);
-      }
-
-      for (const [voterSid, targetSid] of votes.entries()) {
-        if (targetSid === oldSid) {
-          votes.set(voterSid, newSid);
-        }
-      }
-    }
-
+    this.werewolfVotes.remapSocketId(oldSid, newSid);
+    this.dayVotes.remapSocketId(oldSid, newSid);
     this.deathManager.remapSocketId(oldSid, newSid);
   }
 
@@ -194,35 +220,7 @@ export class Game {
   }
 
   initRolesList() {
-    const playerCount = this.players.size;
-    this.availableRoles = [];
-
-    if (playerCount >= 4) {
-      const werewolfCount = Math.floor(playerCount / 3) || 1;
-
-      for (let i = 0; i < werewolfCount; i++) {
-        this.availableRoles.push('WEREWOLF');
-      }
-
-      this.availableRoles.push('CUPID');
-      this.availableRoles.push('WITCH');
-      this.availableRoles.push('HUNTER');
-
-      // The Seer joins from 5 players up: at 4 there is no free slot left
-      if (playerCount > this.availableRoles.length) {
-        this.availableRoles.push('SEER');
-      }
-
-      const remainingSlots = playerCount - this.availableRoles.length;
-
-      for (let i = 0; i < remainingSlots; i++) {
-        this.availableRoles.push('VILLAGER');
-      }
-    } else {
-      for (let i = 0; i < this.players.size; i++) {
-        this.availableRoles.push('VILLAGER');
-      }
-    }
+    this.availableRoles = buildRolesList(this.players.size);
   }
 
   getPlayerList() {
@@ -274,11 +272,11 @@ export class Game {
 
     // Dev-only: force a specific player to be the hunter by setting
     // DEV_FORCE_HUNTER=<player name> when starting the server. HUNTER is
-    // now in the normal role list, so this just controls WHICH player gets
-    // it. The forced player is handled FIRST, before the loop pops roles,
-    // so the HUNTER slot is still in the shuffled pool to splice out —
-    // otherwise a random player could pop it first and the fallback
-    // splice(0, 1) would remove the wrong role, creating two hunters.
+    // in the normal role list, so this just controls WHICH player gets it.
+    // The forced player is handled FIRST, before the loop pops roles, so the
+    // HUNTER slot is still in the shuffled pool to splice out — otherwise a
+    // random player could pop it first and the fallback splice(0, 1) would
+    // remove the wrong role, creating two hunters.
     const forcedHunterName = process.env.DEV_FORCE_HUNTER;
 
     const forcedHunterPlayer = forcedHunterName
@@ -341,6 +339,26 @@ export class Game {
     return this.deathManager.getTeamWerewolves();
   }
 
+  /** The werewolves who take part in the night: a dead one is told nothing. */
+  getLivingWerewolves() {
+    return this.getWerewolfList().filter((werewolf) => werewolf.isAlive);
+  }
+
+  /**
+   * Who the werewolves agreed on tonight, until healed or processed at
+   * dawn. Unlike `getWerewolfTarget` it does not depend on the werewolves
+   * staying connected or alive after their vote.
+   */
+  getWerewolfVictimSid() {
+    return this.deathManager
+      .getPendingDeaths()
+      .find((death) => death.cause === 'WEREWOLVES')?.playerId;
+  }
+
+  isInDeathQueue(sid: string) {
+    return this.deathManager.isInDeathQueue(sid);
+  }
+
   setPlayerTeams(player: Player) {
     if (player.getRole() === 'WEREWOLF') {
       this.deathManager.addTeamWerewolf(player);
@@ -351,48 +369,18 @@ export class Game {
     this.deathManager.addTeamVillager(player);
   }
 
-  isAnyOfLoverHunter() {
-    for (const lover of this.lovers) {
-      if (lover.getRole() === 'HUNTER') {
-        return true;
-      }
-    }
-
-    return false;
-  }
-
   isOneOfLoversInDeathQueue() {
-    for (const lover of this.lovers) {
-      if (this.deathManager.isInDeathQueue(lover.getSocketId())) {
-        return true;
-      }
-    }
-
-    return false;
+    return this.lovers.isAnyInDeathQueue((sid) =>
+      this.deathManager.isInDeathQueue(sid)
+    );
   }
 
   hasPartner(playerSid: string) {
-    for (const lover of this.lovers) {
-      if (lover.getSocketId() === playerSid) {
-        return true;
-      }
-    }
-
-    return false;
-  }
-
-  isOneOfLoversHunter() {
-    for (const lover of this.lovers) {
-      if (lover.getRole() === 'HUNTER') {
-        return true;
-      }
-    }
-
-    return false;
+    return this.lovers.hasPartner(playerSid);
   }
 
   setLovers(selectedPlayers: string[]) {
-    this.lovers.length = 0;
+    const lovers: Player[] = [];
 
     for (const sid of selectedPlayers) {
       const player = this.players.get(sid);
@@ -401,12 +389,14 @@ export class Game {
         throw new Error(`Player with sid ${sid} not found`);
       }
 
-      this.lovers.push(player);
+      lovers.push(player);
     }
+
+    this.lovers.set(lovers);
   }
 
   getLovers() {
-    return this.lovers;
+    return this.lovers.get();
   }
 
   getPlayerBySocketId(socketId: string) {
@@ -434,7 +424,7 @@ export class Game {
     }
 
     // Store vote (overwrites previous vote if any)
-    this.werewolfVotes.set(voterSid, targetSid);
+    this.werewolfVotes.setVote(voterSid, targetSid);
     console.log(`Werewolf ${voterSid} voted for ${targetSid}`);
 
     // Broadcast updated votes to all werewolves
@@ -443,7 +433,7 @@ export class Game {
 
   handleDayVote(voterSid: string, targetSid: string) {
     // Store vote (overwrites previous vote if any)
-    this.dayVotes.set(voterSid, targetSid);
+    this.dayVotes.setVote(voterSid, targetSid);
     console.log(`Player ${voterSid} voted to eliminate ${targetSid}`);
   }
 
@@ -467,7 +457,7 @@ export class Game {
     }
 
     // Validate old vote exists
-    const currentVote = this.werewolfVotes.get(voterSid);
+    const currentVote = this.werewolfVotes.getVote(voterSid);
 
     if (currentVote !== oldTargetSid) {
       throw new Error(
@@ -476,7 +466,7 @@ export class Game {
     }
 
     // Update vote
-    this.werewolfVotes.set(voterSid, newTargetSid);
+    this.werewolfVotes.setVote(voterSid, newTargetSid);
     console.log(
       `Werewolf ${voterSid} changed vote from ${oldTargetSid} to ${newTargetSid}`
     );
@@ -499,19 +489,15 @@ export class Game {
   }
 
   alertAllWerewolvesOfVotes() {
-    for (const werewolf of this.getWerewolfList()) {
+    for (const werewolf of this.getLivingWerewolves()) {
       this.io.to(werewolf.getSocketId()).emit('werewolf:voting-complete');
     }
   }
 
   calculateWerewolfVoteTallies() {
-    const tallies: WerewolvesVoteState = {};
-
-    for (const targetSid of this.getRequiredWerewolfVotes().votes) {
-      tallies[targetSid] = (tallies[targetSid] || 0) + 1;
-    }
-
-    return tallies;
+    return this.werewolfVotes.tallies(
+      this.getRequiredWerewolfVotes().requiredSids
+    );
   }
 
   getWerewolfVoteTallies(): WerewolvesVoteState {
@@ -520,9 +506,8 @@ export class Game {
 
   broadcastWerewolfVotes() {
     const voteTallies = this.getWerewolfVoteTallies();
-    const werewolves = this.getWerewolfList();
 
-    for (const werewolf of werewolves) {
+    for (const werewolf of this.getLivingWerewolves()) {
       this.io
         .to(werewolf.getSocketId())
         .emit('werewolf:current-votes', voteTallies);
@@ -539,14 +524,14 @@ export class Game {
    * stale vote counted — reconnecting makes them required again.
    */
   private getRequiredWerewolfVotes() {
-    const requiredSids = this.getWerewolfList()
-      .filter((werewolf) => werewolf.isAlive && werewolf.isConnected)
+    const requiredSids = this.getLivingWerewolves()
+      .filter((werewolf) => werewolf.isConnected)
       .map((werewolf) => werewolf.getSocketId());
 
     return {
       requiredSids,
       votes: requiredSids.flatMap((sid) => {
-        const vote = this.werewolfVotes.get(sid);
+        const vote = this.werewolfVotes.getVote(sid);
 
         return vote === undefined ? [] : [vote];
       }),
@@ -573,38 +558,13 @@ export class Game {
   }
 
   getPlayersLover(player: Player) {
-    const lover = this.lovers.find((p) => p !== player);
+    const lover = this.lovers.getPartner(player);
 
     if (!lover) {
       throw new Error(`lover for ${player.getName()} not found`);
     }
 
     return lover;
-  }
-
-  isHunterVictimInLove(sid: string) {
-    const player = this.getPlayerBySocketId(sid);
-
-    if (!player) {
-      throw new Error(`${sid} didn't match any player`);
-    }
-
-    return this.isPlayerLover(player);
-  }
-
-  isHunterInLove() {
-    const hunter = this.getSpecialRolePlayer('HUNTER');
-
-    if (!hunter) {
-      return;
-    }
-
-    const hasLover = this.isPlayerLover(hunter);
-
-    if (hasLover) {
-      const lover = this.getPlayersLover(hunter);
-      this.addPendingDeath(lover.getSocketId(), 'PARTNER_SUICIDE');
-    }
   }
 
   hunterIsInDeathQueue() {
@@ -618,11 +578,14 @@ export class Game {
   }
 
   isPartnerHunter() {
-    const survivingPartner = this.lovers.find(
-      (lover) => !this.deathManager.isInDeathQueue(lover.getSocketId())
+    const survivingPartner = this.lovers.findSurvivor((sid) =>
+      this.deathManager.isInDeathQueue(sid)
     );
 
-    return survivingPartner?.getRole() === 'HUNTER';
+    return (
+      survivingPartner?.isAlive === true &&
+      survivingPartner.getRole() === 'HUNTER'
+    );
   }
 
   processPendingDeaths() {
@@ -638,10 +601,10 @@ export class Game {
 
       // Handle partner suicide if one lover dies
       if (
-        this.isPlayerLover(player) &&
+        this.lovers.isLover(player) &&
         pendingDeath.cause !== 'PARTNER_SUICIDE'
       ) {
-        const partner = this.getPartner(player);
+        const partner = this.lovers.getPartner(player);
 
         if (
           partner?.isAlive &&
@@ -657,7 +620,12 @@ export class Game {
 
     // PASS 2: Process ALL deaths (original + cascaded)
     const allDeaths = this.deathManager.getPendingDeaths();
-    const deathInfos: DeathInfo[] = [];
+
+    // Whoever left during the night is part of the dawn's news; a queued
+    // death of theirs tells the better story
+    const deathInfos = this.deathManager
+      .takeNightDepartures()
+      .filter(({ playerId }) => !this.deathManager.isInDeathQueue(playerId));
 
     for (const pendingDeath of allDeaths) {
       const player = this.players.get(pendingDeath.playerId);
@@ -667,12 +635,7 @@ export class Game {
       }
 
       // Create DeathInfo from PendingDeath
-      const deathInfo: DeathInfo = {
-        playerId: pendingDeath.playerId,
-        playerName: player.getName(),
-        cause: pendingDeath.cause,
-        timestamp: new Date(),
-      };
+      const deathInfo = this.describeDeath(player, pendingDeath.cause);
 
       if (pendingDeath.metadata) {
         deathInfo.metadata = pendingDeath.metadata;
@@ -700,13 +663,11 @@ export class Game {
   }
 
   isPlayerLover(player: Player) {
-    return this.lovers.includes(player);
+    return this.lovers.isLover(player);
   }
 
   getPartner(player: Player) {
-    return this.lovers.find(
-      (lover) => lover.getSocketId() !== player.getSocketId()
-    );
+    return this.lovers.getPartner(player);
   }
 
   assignRandomRoles() {
@@ -729,8 +690,67 @@ export class Game {
     this.io.emit('lobby:player-died', socketId);
   }
 
+  private describeDeath(player: Player, cause: DeathCause): DeathInfo {
+    return {
+      playerId: player.getSocketId(),
+      playerName: player.getName(),
+      cause,
+      timestamp: new Date(),
+    };
+  }
+
+  /** A new dawn: starts the news over with the night's deaths. */
+  announceDawn(nightDeaths: DeathInfo[]) {
+    this.news = { ...noNews(), nightDeaths };
+    this.io.emit('night:deaths-announced', nightDeaths);
+  }
+
+  /** Someone died during the day: tells everyone, and who else has today. */
+  announceDayDeath(player: Player, cause: DeathCause) {
+    const news = this.news ?? noNews();
+    news.dayDeaths = [...news.dayDeaths, this.describeDeath(player, cause)];
+    this.news = news;
+    this.io.emit('day:deaths-announced', news.dayDeaths);
+  }
+
+  announceDayVoteTie(tiedPlayerNames: string[]) {
+    this.news = { ...(this.news ?? noNews()), dayVoteTie: tiedPlayerNames };
+    this.io.emit('day:vote-tie', tiedPlayerNames);
+  }
+
+  getNews() {
+    return this.news;
+  }
+
+  /** Someone left for good at night: the next dawn tells the village. */
+  recordNightDeparture(player: Player) {
+    this.deathManager.recordNightDeparture(
+      this.describeDeath(player, 'LEFT_GAME')
+    );
+  }
+
+  /** Forgets a queued death (it was carried out another way). */
+  removePendingDeath(sid: string) {
+    this.deathManager.removePendingDeath(sid);
+  }
+
+  /**
+   * Drops the votes cast against a player who just died; returns the
+   * living voters, who must choose again.
+   */
+  removeVotesAgainst(sid: string) {
+    const voterSids = [
+      ...this.werewolfVotes.removeVotesAgainst(sid),
+      ...this.dayVotes.removeVotesAgainst(sid),
+    ];
+
+    return voterSids.filter((voterSid) => this.players.get(voterSid)?.isAlive);
+  }
+
   handlePlayerDeath(player: Player) {
     player.kill();
+    this.werewolfVotes.removeVote(player.getSocketId());
+    this.dayVotes.removeVote(player.getSocketId());
 
     if (player.getRole() === 'WITCH') {
       this.witchHasHealPotion = false;
@@ -764,21 +784,41 @@ export class Game {
       `Player ${player.getName()} (${socketId}) disconnected — treating as death`
     );
 
+    player.hasLeft = true;
     this.handlePlayerDeath(player);
 
-    this.werewolfVotes.delete(socketId);
-    this.dayVotes.delete(socketId);
-
-    if (this.isPlayerLover(player)) {
-      const partner = this.getPartner(player);
-
-      if (partner?.isAlive) {
-        this.deathManager.addPartnerSuicide(
-          partner.getSocketId(),
-          player.getSocketId()
-        );
-      }
+    if (this.lovers.isLover(player)) {
+      this.queueGrief();
     }
+  }
+
+  /** Dooms the lover whose partner is dead, unless they already are. */
+  private queueGrief() {
+    const lovers = this.lovers.get();
+    const dead = lovers.find((lover) => !lover.isAlive);
+    const survivor = lovers.find((lover) => lover.isAlive);
+
+    if (
+      dead &&
+      survivor &&
+      !this.deathManager.isInDeathQueue(survivor.getSocketId())
+    ) {
+      this.deathManager.addPartnerSuicide(
+        survivor.getSocketId(),
+        dead.getSocketId()
+      );
+    }
+  }
+
+  /** Who the hunter may shoot: everyone else alive and not already doomed. */
+  getHunterTargets(): PlayerListItem[] {
+    return this.getAlivePlayers()
+      .filter(
+        (player) =>
+          player.role !== 'HUNTER' &&
+          !this.deathManager.isInDeathQueue(player.getSocketId())
+      )
+      .map((player) => player.getPlayerForClient());
   }
 
   killHunterRevenge(sid: string) {
@@ -836,6 +876,8 @@ export class Game {
 
   healWerewolfVictim() {
     this.deathManager.healWerewolvesVictim();
+    // The potion cures the bite, not the loss of a lover who left tonight
+    this.queueGrief();
     this.witchHasHealPotion = false;
   }
 
@@ -858,13 +900,7 @@ export class Game {
   }
 
   calculateDayVoteTallies() {
-    const tallies: Record<string, number> = {};
-
-    for (const targetSid of this.dayVotes.values()) {
-      tallies[targetSid] = (tallies[targetSid] || 0) + 1;
-    }
-
-    return tallies;
+    return this.dayVotes.tallies();
   }
 
   hasAllPlayersVoted() {
@@ -876,20 +912,22 @@ export class Game {
 
     return (
       expectedVoters.length > 0 &&
-      expectedVoters.every((player) => this.dayVotes.has(player.getSocketId()))
+      expectedVoters.every((player) =>
+        this.dayVotes.hasVote(player.getSocketId())
+      )
     );
   }
 
   hasAnyDayVote() {
-    return this.dayVotes.size > 0;
+    return this.dayVotes.size() > 0;
   }
 
   hasPlayerDayVoted(socketId: string) {
-    return this.dayVotes.has(socketId);
+    return this.dayVotes.hasVote(socketId);
   }
 
   getWerewolfVoteOf(socketId: string) {
-    return this.werewolfVotes.get(socketId);
+    return this.werewolfVotes.getVote(socketId);
   }
 
   getDayVoteResult(): DayVoteResult {
@@ -935,7 +973,7 @@ export class Game {
    * The reveal payload sent with the game-end events. Only built once a
    * winner exists — roles are secret until the game is finished.
    */
-  buildGameEndResult(winner: 'villagers' | 'werewolves'): GameEndResult {
+  buildGameEndResult(winner: WinningFaction): GameEndResult {
     return {
       winningFaction: winner,
       players: Array.from(this.players.values()).map((player) => ({
@@ -951,48 +989,48 @@ export class Game {
     return this.lastGameResult;
   }
 
-  alertWinnersAndLosers(winner: 'villagers' | 'werewolves') {
-    const result = this.buildGameEndResult(winner);
-    this.lastGameResult = result;
+  /** Whether `player` is on the winning side, dead or alive. */
+  hasWon(player: Player) {
+    return this.lastGameResult
+      ? this.getWinners(this.lastGameResult.winningFaction).includes(player)
+      : false;
+  }
 
-    if (winner === 'villagers') {
-      for (const player of this.deathManager.getTeamVillagers()) {
-        this.io.to(player.getSocketId()).emit('alert:player-won', result);
-      }
-
-      this.alertLosers('werewolves', result);
-    }
-
-    if (winner === 'werewolves') {
-      for (const player of this.deathManager.getTeamWerewolves()) {
-        this.io.to(player.getSocketId()).emit('alert:player-won', result);
-      }
-
-      this.alertLosers('villagers', result);
+  private getWinners(winner: WinningFaction): readonly Player[] {
+    switch (winner) {
+      case 'villagers':
+        return this.withoutMixedCouple(this.deathManager.getTeamVillagers());
+      case 'werewolves':
+        return this.withoutMixedCouple(this.deathManager.getTeamWerewolves());
+      case 'lovers':
+        return this.lovers.get();
+      default:
+        throw new Error(`Unknown faction: ${winner satisfies never}`);
     }
   }
 
-  alertLosers(loser: 'villagers' | 'werewolves', result: GameEndResult) {
-    if (loser === 'villagers') {
-      for (const player of this.deathManager.getTeamVillagers()) {
-        this.io.to(player.getSocketId()).emit('alert:player-lost', result);
-      }
-    }
+  /** A werewolf and a villager in love left their camps: no win there. */
+  private withoutMixedCouple(team: readonly Player[]) {
+    return this.lovers.isMixedCouple()
+      ? team.filter((player) => !this.lovers.isLover(player))
+      : team;
+  }
 
-    if (loser === 'werewolves') {
-      for (const player of this.deathManager.getTeamWerewolves()) {
-        this.io.to(player.getSocketId()).emit('alert:player-lost', result);
-      }
+  alertWinnersAndLosers(winner: WinningFaction) {
+    const result = this.buildGameEndResult(winner);
+    this.lastGameResult = result;
+
+    for (const player of this.players.values()) {
+      this.io
+        .to(player.getSocketId())
+        .emit(
+          this.hasWon(player) ? 'alert:player-won' : 'alert:player-lost',
+          result
+        );
     }
   }
 
   checkIfWinner() {
-    // The game is only decided once every queued death has been resolved:
-    // alive counts are meaningless while victims are still in the queue
-    if (this.deathManager.getPendingDeaths().length > 0) {
-      return null;
-    }
-
     const villagers = this.deathManager
       .getTeamVillagers()
       .filter((p) => p.isAlive);
@@ -1001,211 +1039,17 @@ export class Game {
       .getTeamWerewolves()
       .filter((p) => p.isAlive);
 
-    console.log('villagers alive', villagers.length);
-    console.log('werewolves alive', werewolves.length);
+    const livingWitch = villagers.find((p) => p.role === 'WITCH');
 
-    // An empty lobby has no winner; a total wipe still counts as a village
-    // win below — eradicating the werewolves is the village's win condition
-    if (this.players.size === 0) {
-      return null;
-    }
-
-    if (werewolves.length === 0) {
-      return 'villagers';
-    }
-
-    // Parity: wolves control every day vote from here, unless a living
-    // witch can still swing the numbers at night with a potion
-    if (werewolves.length >= villagers.length) {
-      const witch = villagers.find((player) => player.role === 'WITCH');
-
-      if (witch && (this.witchHasHealPotion || this.witchHasPoisonPotion)) {
-        return null; // Game continues
-      }
-
-      return 'werewolves';
-    }
-
-    return null; // Game continues
+    return checkWinner({
+      totalPlayers: this.players.size,
+      pendingDeathCount: this.deathManager.getPendingDeaths().length,
+      livingVillagerCount: villagers.length,
+      livingWerewolfCount: werewolves.length,
+      witchCanStillAct:
+        livingWitch !== undefined &&
+        (this.witchHasHealPotion || this.witchHasPoisonPotion),
+      mixedCoupleAlive: this.lovers.isMixedCoupleAlive(),
+    });
   }
 }
-
-//   getWerewolfTarget() {
-//     if (!this.hasAllWerewolvesAgreed()) {
-//       return;
-//     }
-//
-//     const tallies = this.calculateWerewolfVoteTallies();
-//
-//     let maxVotes = 0;
-//     let targetSid: string | null = null;
-//
-//     for (const [playerName, votes] of Object.entries(tallies)) {
-//       if (votes > maxVotes) {
-//         maxVotes = votes;
-//         targetSid = playerName;
-//       }
-//     }
-//
-//     return targetSid;
-//   }
-//
-//   healWerewolfVictim() {
-//     this.deathManager.healWerewolvesVictim();
-//     this.witchHasHealPotion = false;
-//   }
-//
-//   witchKill(playerSid: string) {
-//     this.deathManager.addWitchPoison(playerSid);
-//     this.witchHasPoisonPotion = false;
-//   }
-//
-//   canWitchHeal();
-//   {
-//   return this.
-//   witchHasHealPotion;
-// }
-//
-// canWitchPoison();
-// {
-//   return this.witchHasPoisonPotion;
-// }
-//
-// calculateDayVoteTallies();
-// {
-//   const tallies: Record<string, number> = {};
-//
-//   for (const targetSid of this.dayVotes.values()) {
-//     tallies[targetSid] = (tallies[targetSid] || 0) + 1;
-//   }
-//
-//   return tallies;
-// }
-//
-// hasAllPlayersVoted();
-// {
-//   // For simplicity, we can determine this by checking expected number of votes
-//   // The frontend will send votes from all eligible players
-//   const expectedVoters = Array.from(this.players.keys()).filter((playerId) => {
-//     const player = this.players.get(playerId);
-//     return player?.isAlive;
-//   });
-//
-//   return this.dayVotes.size === expectedVoters.length;
-// }
-//
-// getDayVoteTarget();
-// {
-//   const tallies = this.calculateDayVoteTallies();
-//   console.log('day vote tallies', tallies);
-//
-//   let maxVotes = 0;
-//   let targetSid: string | null = null;
-//   let tieCount = 0;
-//
-//   // Find player(s) with most votes
-//   for (const [playerSid, votes] of Object.entries(tallies)) {
-//     if (votes > maxVotes) {
-//       maxVotes = votes;
-//       targetSid = playerSid;
-//       tieCount = 1;
-//     } else if (votes === maxVotes && maxVotes > 0) {
-//       tieCount++;
-//     }
-//   }
-//
-//   // Handle tie case (throw error for now as requested)
-//   if (tieCount > 1) {
-//     throw new Error('Tie in day vote - will be implemented later');
-//   }
-//
-//   if (!targetSid) {
-//     throw new Error('No valid target found in day vote');
-//   }
-//
-//   const player = this.players.get(targetSid);
-//
-//   if (!player) {
-//     throw new Error(`Player with sid ${targetSid} not found`);
-//   }
-//
-//   return player;
-// }
-//
-// handleDayVotePlayer(votedPlayer: Player)
-// {
-//   if (!votedPlayer) {
-//     throw new Error(`Player with sid ${votedPlayer} not found`);
-//   }
-//
-//   votedPlayer.setIsAlive(false);
-//
-//   // Kill player immediately (not pending death)
-//   this.alertPlayerOfDeath(votedPlayer.getSocketId());
-//
-//   // Clear votes for next round
-//   this.dayVotes.clear();
-// }
-//
-// alertWinnersAndLosers(winner: 'villagers' | 'werewolves')
-// {
-//   if (winner === 'villagers') {
-//     for (const player of this.deathManager.getTeamVillagers()) {
-//       this.io.to(player.getSocketId()).emit('alert:player-won');
-//     }
-//     this.alertLosers('werewolves');
-//   }
-//
-//   if (winner === 'werewolves') {
-//     for (const player of this.deathManager.getTeamWerewolves()) {
-//       this.io.to(player.getSocketId()).emit('alert:player-won');
-//     }
-//     this.alertLosers('werewolves');
-//   }
-// }
-//
-// alertLosers(loser: 'villagers' | 'werewolves')
-// {
-//   if (loser === 'villagers') {
-//     for (const player of this.deathManager.getTeamVillagers()) {
-//       this.io.to(player.getSocketId()).emit('alert:player-lost');
-//     }
-//   }
-//
-//   if (loser === 'werewolves') {
-//     for (const player of this.deathManager.getTeamWerewolves()) {
-//       this.io.to(player.getSocketId()).emit('alert:player-lost');
-//     }
-//   }
-// }
-//
-// checkIfWinner();
-// {
-//   const villagers = this.deathManager
-//     .getTeamVillagers()
-//     .filter((p) => p.isAlive);
-//   const werewolves = this.deathManager
-//     .getTeamWerewolves()
-//     .filter((p) => p.isAlive);
-//
-//   console.log('villagers alive', villagers.length);
-//   console.log('werewolves alive', werewolves.length);
-//
-//   if (werewolves.length === 0) {
-//     return 'villagers';
-//   }
-//
-//   if (werewolves.length === 1 && villagers.length === 1) {
-//     const lastVillager = villagers[0];
-//     if (
-//       lastVillager.getRole() === 'WITCH' &&
-//       (this.witchHasHealPotion || this.witchHasPoisonPotion)
-//     ) {
-//       return null; // Game continues
-//     }
-//     return 'werewolves';
-//   }
-//
-//   return null; // Game continues
-// }
-// }

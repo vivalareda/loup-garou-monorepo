@@ -15,13 +15,13 @@ describe('createGameRuntime', () => {
     dashboard.send('narrator:register');
     let finished = false;
 
-    const playing = narrator.play('Werewolves/Werewolves-1').then(() => {
+    const playing = narrator.play('werewolves/wake-up').then(() => {
       finished = true;
     });
 
     expect(dashboard.frames).toContainEqual({
       event: 'narrator:play',
-      args: ['0', 'Werewolves/Werewolves-1'],
+      args: ['0', 'werewolves/wake-up'],
     });
     await Promise.resolve();
     expect(finished).toBe(false);
@@ -116,11 +116,15 @@ describe('a finished game', () => {
       adminEvents: false,
     });
 
-    for (const name of ['A', 'B', 'C', 'D', 'E', 'F']) {
+    const players = ['A', 'B', 'C', 'D', 'E', 'F'].map((name) => {
       const player = fakeSocket();
       host.accept(player.socket);
       player.send('player:join', name);
-    }
+
+      return player;
+    });
+
+    players[0]?.send('lobby:start-game');
 
     expect(runtime.segmentsManager.hasStarted()).toBe(true);
     await vi.advanceTimersByTimeAsync(0);

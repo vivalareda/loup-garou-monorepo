@@ -13,8 +13,7 @@ import {
 
 // Plays a whole game with one agent per name (at least MIN_PLAYER_COUNT,
 // default six). With no ROOM_CODE it creates a room; the first agent joins
-// alone, becomes the host and sets the player count to the number of
-// agents, then the others join and the game starts on its own
+// alone and becomes the host, then the others join and it starts the game
 const serverUrl = process.env.SERVER_URL ?? 'http://localhost:3000';
 
 const accessToken = process.env.ACCESS_TOKEN || undefined;
@@ -34,6 +33,7 @@ const names =
 const clients: Array<{ name: string; socket: RealtimeClient; acted: string }> =
   [];
 
+let othersInvited = false;
 let started = false;
 let finished = false;
 
@@ -68,20 +68,23 @@ const act = (
       'cupid:lovers-pick',
       choices.map((p) => p.socketId)
     );
-  } else if (prompt.kind === 'WEREWOLF' || prompt.kind === 'DAY-VOTE') {
-    if (target)
-      client.socket.emit(
-        prompt.kind === 'WEREWOLF'
-          ? 'werewolf:player-voted'
-          : 'day:player-voted',
-        target.socketId
-      );
+  } else if (prompt.kind === 'WEREWOLF') {
+    // The same one for every werewolf, as they must agree
+    const [victim] = prompt.targets;
+
+    if (victim) client.socket.emit('werewolf:player-voted', victim.socketId);
+  } else if (prompt.kind === 'DAY-VOTE') {
+    if (target) client.socket.emit('day:player-voted', target.socketId);
+  } else if (prompt.kind === 'SEER') {
+    if (target) client.socket.emit('seer:picked-player', target.socketId);
   } else if (prompt.kind === 'WITCH-HEAL') {
     client.socket.emit('witch:skipped-heal');
   } else if (prompt.kind === 'WITCH-POISON') {
     client.socket.emit('witch:skipped-poison');
   } else if (prompt.kind === 'HUNTER') {
-    if (target) client.socket.emit('hunter:killed-player', target.socketId);
+    const [hunted] = prompt.targets;
+
+    if (hunted) client.socket.emit('hunter:killed-player', hunted.socketId);
   } else if (prompt.kind === 'LOVERS') {
     client.socket.emit('alert:lover-closed-alert');
   }
@@ -90,6 +93,8 @@ const act = (
 function startAgent(name: string) {
   const socket = createRealtimeClient(url);
   const client = { name, socket, acted: '' };
+  /** Agents this one saw join after it. */
+  let joined = 0;
   clients.push(client);
   socket.on('connect', () => {
     socket.emit('player:join', name);
@@ -118,6 +123,8 @@ function startAgent(name: string) {
 
   const promptEvents: (keyof ServerToClientEvents)[] = [
     'cupid:pick-required',
+    'alert:player-is-lover',
+    'seer:pick-required',
     'werewolf:pick-required',
     'witch:can-heal',
     'witch:pick-poison-player',
@@ -146,22 +153,21 @@ function startAgent(name: string) {
       act(client, snapshot)
     );
   });
-  socket.on('lobby:players-list', (_players, requiredCount, hostSocketId) => {
-    if (started || name !== names[0]) return;
+  const [hostName] = names;
 
-    if (requiredCount !== names.length) {
-      socket.emit('lobby:set-player-count', names.length);
-
-      return;
-    }
-
-    // The host's count is set: everyone else may join now
-    started = true;
+  // Sent when joining, which makes the first agent the host
+  socket.on('lobby:players-list', () => {
+    if (othersInvited || name !== hostName) return;
+    othersInvited = true;
 
     for (const other of names.slice(1)) startAgent(other);
-    process.stderr.write(
-      `Host ${hostSocketId} set the count to ${requiredCount}\n`
-    );
+  });
+  socket.on('lobby:update-players-list', () => {
+    joined += 1;
+
+    if (started || name !== hostName || joined < names.length - 1) return;
+    started = true;
+    socket.emit('lobby:start-game');
   });
   socket.on('alert:action-error', (message) => {
     client.acted = '';

@@ -1,9 +1,9 @@
 {
   "expo": {
-    "name": "my-better-t-app",
-    "slug": "my-better-t-app",
+    "name": "Loup-Garou",
+    "slug": "loup-garou",
     "version": "1.0.0",
-    "scheme": "my-better-t-app",
+    "scheme": "loup-garou",
     "web": {
       "bundler": "metro",
       "output": "static",
@@ -13,33 +13,40 @@
       "expo-router",
       "expo-secure-store",
       "expo-web-browser",
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash.png",
+          "imageWidth": 280,
+          "backgroundColor": "#061114"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
       "tsconfigPaths": true
     },
-    "newArchEnabled": true,
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
-    "splash": {
-      "image": "./assets/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
-    },
+    "userInterfaceStyle": "dark",
     "assetBundlePatterns": ["**/*"],
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.amanvarshney01.mybettertapp"
+      "bundleIdentifier": "com.lilflare.loupgarou",
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
+        "backgroundColor": "#061114"
       },
-      "package": "com.amanvarshney01.mybettertapp",
-      "edgeToEdgeEnabled": true
+      "package": "com.lilflare.loupgarou"
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
     }
   }
 }

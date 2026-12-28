@@ -58,6 +58,7 @@ export function PlayerView() {
     closePoisonModal,
     // Day vote actions from store
     simulateAllDayVotes,
+    pickSeerTarget,
   } = useMockPlayerStore();
 
   const activePlayer = activePlayerId ? players.get(activePlayerId) : null;
@@ -299,6 +300,36 @@ export function PlayerView() {
                       </div>
                     )}
                   </div>
+                </div>
+              )}
+
+              {activePlayer.canPickSeerTarget && (
+                <div>
+                  <div className="mb-2 text-xs font-medium text-gray-500">
+                    Seer - Look at one player's role
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {activePlayer.playersList
+                      .filter((player) => player.name !== activePlayer.name)
+                      .map((player) => (
+                        <Button
+                          key={player.socketId}
+                          onClick={() =>
+                            pickSeerTarget(activePlayer.id, player.socketId)
+                          }
+                          size="sm"
+                          variant="outline"
+                        >
+                          🔮 {player.name}
+                        </Button>
+                      ))}
+                  </div>
+                </div>
+              )}
+              {activePlayer.seerVision && (
+                <div className="text-sm text-gray-800">
+                  🔮 {activePlayer.seerVision.playerName} is{' '}
+                  {activePlayer.seerVision.role}
                 </div>
               )}
 

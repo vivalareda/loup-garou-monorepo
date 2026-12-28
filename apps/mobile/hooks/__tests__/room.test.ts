@@ -122,6 +122,19 @@ describe('changing rooms', () => {
     expectNoGameLeft();
   });
 
+  it('gives up the lobby seat when leaving, before disconnecting', async () => {
+    server.connect();
+    buildRooms().leave();
+
+    expect(server.emitted()).toEqual([{ event: 'lobby:leave', args: [] }]);
+
+    server.connect();
+    roomServer.exists.mockResolvedValue(true);
+    await buildRooms().joinByCode('ROOMB234');
+
+    expect(server.emitted()).toHaveLength(2);
+  });
+
   it('entering another room forgets the previous game', async () => {
     playInRoomA();
     roomServer.exists.mockResolvedValue(true);

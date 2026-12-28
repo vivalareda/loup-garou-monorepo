@@ -48,8 +48,9 @@ loup-garou/
 ## Getting Started
 
 ### Prerequisites
-- Node.js 18+
+- Node.js 22.13+ (24.3+, 26+)
 - pnpm package manager
+- On each phone, an Expo Go that supports SDK 58, or a development build
 
 ### Installation
 
@@ -67,14 +68,28 @@ pnpm dev
 # Or start individual applications:
 pnpm dev:server    # Backend server
 pnpm dev:mobile    # Mobile app (Expo)
-pnpm dev:dashboard # Testing dashboard
+pnpm --filter dashboard dev # Testing dashboard, and the narrator on Linux
 ```
+
+### Playing a game
+
+1. Run `pnpm dev` and select `mobile` with the arrow keys to see Expo's QR
+   code. The phones must be on the same Wi-Fi as this machine, and its
+   firewall must let them reach ports 3000 (game server) and 8081 (Expo).
+2. Open the dashboard (<http://localhost:5173>) on the machine with the
+   speakers and click **Play narration here**. On macOS and Windows the server
+   plays the narration itself; there, only do this with `NARRATOR=dashboard`.
+3. Scan Expo's QR code with every phone. The first player taps **Créer une
+   partie** and becomes the host; the others join with the code. Once everyone
+   is in (4 to 16 players), the host taps **Lancer la partie**.
+4. Short on players? In the dashboard, check **Mock players play by
+   themselves** and use **Batch Add Players** to fill the remaining seats.
 
 ### Environment Setup
 
-1. **Mobile App**: Create `apps/mobile/.env` based on `.env.example`
-2. **Server**: No additional environment setup required (uses defaults)
-3. **Dashboard**: Create `apps/dashboard/.env` if needed
+Everything runs without any `.env` in development. Each app's `.env.example`
+documents what can be set: timers (server), another game
+server such as the Worker (mobile, dashboard).
 
 ## Available Scripts
 

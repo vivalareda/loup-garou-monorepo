@@ -1,79 +1,78 @@
-import { MAX_PLAYER_COUNT, MIN_PLAYER_COUNT } from '@repo/types';
+import { MIN_PLAYER_COUNT } from '@repo/types';
 import { useRouter } from 'expo-router';
 import { useEffect } from 'react';
-import { SafeAreaView, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, Share, Text, View } from 'react-native';
+import { Avatar, Backdrop, Banner, Button, Eyebrow } from '@/components/ui';
 import { formatRoomCode } from '@/hooks/room';
 import { useConnectionStore } from '@/hooks/use-connection-store';
 import { useGameStore } from '@/hooks/use-game-store';
 import { usePlayerStore } from '@/hooks/use-player-store';
+import { rooms } from '@/utils/rooms';
 import { socket } from '@/utils/sockets';
 
-/** Asks the server to start the game at `count` players (host only). */
-function setCount(count: number) {
-  socket.emit('lobby:set-player-count', count);
-}
-
-/**
- * The host's lobby controls: how many players the game starts at (it
- * starts by itself once that many joined), and starting right away with
- * the players already in, which sets the count to the headcount.
- */
-function HostControls({
+/** The host's button, and what it is still waiting for. */
+function StartGame({
   joinedCount,
-  requiredPlayerCount,
+  isSomeoneAway,
 }: {
   joinedCount: number;
-  requiredPlayerCount: number;
+  isSomeoneAway: boolean;
 }) {
-  const canLower =
-    requiredPlayerCount > Math.max(MIN_PLAYER_COUNT, joinedCount);
+  const missing = MIN_PLAYER_COUNT - joinedCount;
 
-  const canRaise = requiredPlayerCount < MAX_PLAYER_COUNT;
-
-  const canStartNow =
-    joinedCount >= MIN_PLAYER_COUNT && joinedCount < requiredPlayerCount;
+  const hint =
+    missing > 0
+      ? `Encore ${missing} joueur${missing > 1 ? 's' : ''} au minimum pour commencer.`
+      : isSomeoneAway
+        ? 'Un joueur est en train de se reconnecter.'
+        : 'Lancez quand tout le monde est là.';
 
   return (
-    <View className="items-center gap-4">
-      <View className="flex-row items-center gap-6">
-        <TouchableOpacity
-          className={`rounded-lg px-5 py-2 ${canLower ? 'bg-slate-200/50' : 'bg-slate-400/20'}`}
-          disabled={!canLower}
-          onPress={() => setCount(requiredPlayerCount - 1)}
-        >
-          <Text className="text-2xl font-bold text-white">−</Text>
-        </TouchableOpacity>
-        <Text className="text-white">{requiredPlayerCount} joueurs</Text>
-        <TouchableOpacity
-          className={`rounded-lg px-5 py-2 ${canRaise ? 'bg-slate-200/50' : 'bg-slate-400/20'}`}
-          disabled={!canRaise}
-          onPress={() => setCount(requiredPlayerCount + 1)}
-        >
-          <Text className="text-2xl font-bold text-white">+</Text>
-        </TouchableOpacity>
-      </View>
-      {canStartNow && (
-        <TouchableOpacity
-          className="rounded-lg bg-slate-200/50 px-6 py-3"
-          onPress={() => setCount(joinedCount)}
-        >
-          <Text className="font-bold text-white">
-            Lancer à {joinedCount} joueurs
-          </Text>
-        </TouchableOpacity>
+    <View className="gap-3">
+      <Button
+        disabled={missing > 0 || isSomeoneAway}
+        label="Lancer la partie"
+        onPress={() => socket.emit('lobby:start-game')}
+      />
+      <Text className="text-center text-sm text-ink-400">{hint}</Text>
+    </View>
+  );
+}
+
+/** A joined player's seat. */
+function Seat({
+  name,
+  isSelf,
+  isHost,
+  isDisconnected,
+}: {
+  name: string;
+  isSelf?: boolean;
+  isHost?: boolean;
+  isDisconnected?: boolean;
+}) {
+  return (
+    <View className="flex-row items-center gap-3 rounded-2xl bg-ink-800/80 px-3 py-2.5">
+      <Avatar name={name} size={36} />
+      <Text className="flex-1 text-base font-semibold text-moon-100">
+        {name}
+      </Text>
+      {isDisconnected && (
+        <Text className="text-xs text-dawn-300">Reconnexion…</Text>
+      )}
+      {isHost && <Text className="text-xs text-moon-500">👑 Hôte</Text>}
+      {isSelf && (
+        <View className="rounded-full bg-moon/15 px-2 py-0.5">
+          <Text className="text-xs font-semibold text-moon">Vous</Text>
+        </View>
       )}
     </View>
   );
 }
 
 export default function WaitingRoom() {
-  const {
-    playersList,
-    roleAssigned,
-    requiredPlayerCount,
-    hostSocketId,
-    actionError,
-  } = useGameStore();
+  const { playersList, roleAssigned, hostSocketId, actionError } =
+    useGameStore();
 
   const { player } = usePlayerStore();
   const roomCode = useConnectionStore((state) => state.roomCode);
@@ -81,7 +80,7 @@ export default function WaitingRoom() {
 
   useEffect(() => {
     if (roleAssigned) {
-      router.push('/(game)/game-interface');
+      router.replace('/(game)/game-interface');
     }
   }, [router, roleAssigned]);
 
@@ -95,43 +94,91 @@ export default function WaitingRoom() {
   // playersList excludes the local player
   const joinedCount = playersList.length + 1;
   const isHost = hostSocketId !== null && hostSocketId === player.socketId;
+  const displayCode = roomCode ? formatRoomCode(roomCode) : null;
+
+  const shareCode = () => {
+    if (displayCode) {
+      Share.share({
+        message: `Rejoins ma partie de Loup-Garou avec le code ${displayCode}`,
+      }).catch((error) => console.error('Failed to share the code', error));
+    }
+  };
+
+  const leaveRoom = () => {
+    rooms.leave();
+    router.replace('/');
+  };
 
   return (
-    <SafeAreaView className="flex-1 items-center justify-center bg-slate-600 pb-24">
-      <View className="w-3/4 gap-16 space-y-5 pt-32">
-        {roomCode && (
-          <View className="items-center">
-            <Text className="text-white">Code de la partie</Text>
-            <Text className="text-4xl font-bold tracking-widest text-white">
-              {formatRoomCode(roomCode)}
+    <Backdrop>
+      <ScrollView contentContainerClassName="gap-6 px-6 pb-10 pt-6">
+        <View className="items-center">
+          <Eyebrow>Salle d'attente</Eyebrow>
+          <Text className="mt-2 text-center text-3xl font-bold text-moon-100">
+            Le village se rassemble
+          </Text>
+        </View>
+
+        {displayCode && (
+          <View className="items-center gap-3 rounded-3xl border border-moon/25 bg-ink-900/80 p-5">
+            <Eyebrow>Code de la partie</Eyebrow>
+            <Text
+              className="text-4xl font-bold tracking-[6px] text-moon"
+              selectable
+            >
+              {displayCode}
             </Text>
+            <Button
+              label="Partager le code"
+              onPress={shareCode}
+              size="sm"
+              variant="secondary"
+            />
           </View>
         )}
-        {requiredPlayerCount !== null && (
-          <Text className="text-center text-3xl font-bold text-white">
-            {joinedCount}/{requiredPlayerCount} joueurs
-          </Text>
-        )}
-        {isHost && requiredPlayerCount !== null && (
-          <HostControls
-            joinedCount={joinedCount}
-            requiredPlayerCount={requiredPlayerCount}
+
+        {actionError && <Banner tone="error">{actionError}</Banner>}
+
+        <View className="gap-2">
+          <View className="mb-1 flex-row items-baseline justify-between">
+            <Eyebrow>Joueurs</Eyebrow>
+            <Text className="text-sm font-semibold text-ink-300">
+              {joinedCount}
+            </Text>
+          </View>
+          <Seat
+            isHost={hostSocketId === player.socketId}
+            isSelf
+            name={player.name}
           />
-        )}
-        {actionError && (
-          <Text className="text-center font-semibold text-red-300">
-            {actionError}
+          {playersList.map((other) => (
+            <Seat
+              isDisconnected={other.isDisconnected}
+              isHost={hostSocketId === other.socketId}
+              key={other.socketId}
+              name={other.name}
+            />
+          ))}
+        </View>
+
+        {isHost ? (
+          <StartGame
+            isSomeoneAway={playersList.some((other) => other.isDisconnected)}
+            joinedCount={joinedCount}
+          />
+        ) : (
+          <Text className="text-center text-sm text-ink-400">
+            L'hôte lance la partie quand tout le monde est là.
           </Text>
         )}
-        <Text className="text-center text-white">
-          {playersList.length === 0
-            ? `Vous etes le seul dans la salle d'attente, attendez que d'autres joueurs vous rejoignent`
-            : `${playersList
-                .filter((p) => p.name !== player.name)
-                .map((p) => p.name)
-                .join(', \n')}, \n attendent avec vous`}
-        </Text>
-      </View>
-    </SafeAreaView>
+
+        <Button
+          label="Quitter la partie"
+          onPress={leaveRoom}
+          size="sm"
+          variant="ghost"
+        />
+      </ScrollView>
+    </Backdrop>
   );
 }

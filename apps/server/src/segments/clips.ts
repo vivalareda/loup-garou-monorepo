@@ -1,0 +1,83 @@
+/**
+ * Every clip the game plays, as `<moment>/<what the narrator says>`: the
+ * path, without extension, under the dashboard's `public/audio/`. To change
+ * a recording, replace its file; to add one, add its name here. In
+ * development the server refuses to run without one of these files.
+ */
+export const CLIPS = [
+  // Each nightfall
+  'night/village-falls-asleep',
+
+  // First night only
+  'cupid/wakes-up',
+  'cupid/falls-asleep',
+  'lovers/wake-up',
+  'lovers/fall-asleep',
+
+  'seer/wakes-up',
+  'seer/falls-asleep',
+  'werewolves/wake-up',
+  'werewolves/fall-asleep',
+
+  // Only while the witch has the healing potion, and there is a victim
+  'witch/wakes-up-to-a-victim',
+  // Before the witch may poison someone, still awake from healing or not
+  'witch/has-a-potion-left',
+  'witch/wakes-up-with-a-potion-left',
+  'witch/falls-asleep',
+
+  // Opens every dawn; one of the next clips then tells the night
+  'dawn/village-wakes-up',
+  'dawn/nobody-died',
+  'dawn/someone-died',
+  'dawn/victim-had-a-lover',
+  'dawn/hunter-and-lover-died',
+  // After `someone-died` or `victim-had-a-lover`: the hunter may shoot
+  'dawn/hunter-takes-last-shot',
+  // After `victim-had-a-lover`: the lover is the hunter, who may shoot
+  'dawn/grieving-lover-is-hunter',
+  // After the shot, when it takes a second lover along
+  'dawn/hunter-shot-a-lover',
+
+  'day/debate-begins',
+  // Instead of `debate-begins`, when the hunter died at night
+  'day/debate-begins-after-hunter',
+  'day/village-has-voted',
+  // After the vote, or someone leaving: their lover dies of grief
+  'day/victim-had-a-lover',
+  // The hunter is dead and may shoot: voted out, or dying of grief
+  'day/hunter-takes-last-shot',
+  'day/grieving-lover-is-hunter',
+
+  'end/villagers-won',
+  'end/werewolves-won',
+  'end/lovers-won',
+
+  // See SHORT_CLIPS
+  'night/village-falls-asleep-short',
+  'seer/wakes-up-short',
+  'seer/falls-asleep-short',
+  'werewolves/wake-up-short',
+  'werewolves/fall-asleep-short',
+  'witch/wakes-up-to-a-victim-short',
+  'witch/has-a-potion-left-short',
+  'day/debate-begins-short',
+] as const;
+
+export type Clip = (typeof CLIPS)[number];
+
+/**
+ * What the narrator says instead once the first night and day are over:
+ * everyone knows these lines by then, and waits for them with their eyes
+ * closed. Whatever tells a death is left out, to stay dramatic every time.
+ */
+export const SHORT_CLIPS: Partial<Record<Clip, Clip>> = {
+  'night/village-falls-asleep': 'night/village-falls-asleep-short',
+  'seer/wakes-up': 'seer/wakes-up-short',
+  'seer/falls-asleep': 'seer/falls-asleep-short',
+  'werewolves/wake-up': 'werewolves/wake-up-short',
+  'werewolves/fall-asleep': 'werewolves/fall-asleep-short',
+  'witch/wakes-up-to-a-victim': 'witch/wakes-up-to-a-victim-short',
+  'witch/has-a-potion-left': 'witch/has-a-potion-left-short',
+  'day/debate-begins': 'day/debate-begins-short',
+};

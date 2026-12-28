@@ -14,6 +14,7 @@ import { AudioManager } from '@/segments/audio-manager';
 import { SegmentsManager } from '@/segments/segments-manager';
 import { EventsActions } from '@/server/events-actions';
 import type { Broadcaster } from '@/server/broadcaster';
+import { enterSegment } from './helpers/segments';
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -46,6 +47,10 @@ describe('Post day-vote death scenarios (notes.md)', () => {
       new SpecialScenarios(game, audioManager)
     );
     eventsActions = new EventsActions(game, segmentsManager, mockIo);
+
+    enterSegment(segmentsManager, 'DAY');
+    segmentsManager.getGameActions().startDayVote();
+    emitSpy.mockClear();
 
     playAudioSpy = vi.spyOn(audioManager, 'playAudio');
   });
@@ -96,9 +101,9 @@ describe('Post day-vote death scenarios (notes.md)', () => {
     expect(villagerB.isAlive).toBe(true);
     // Shooting the last werewolf ends the game for the villagers
     expect(playedAudio()).toEqual([
-      'Day-vote/Vote-Death',
-      'Day-vote/Hunter',
-      'End-game/Villagers-won',
+      'day/village-has-voted',
+      'day/hunter-takes-last-shot',
+      'end/villagers-won',
     ]);
   });
 
@@ -119,9 +124,9 @@ describe('Post day-vote death scenarios (notes.md)', () => {
     expect(werewolf.isAlive).toBe(true);
     // One villager vs one werewolf left → werewolves win
     expect(playedAudio()).toEqual([
-      'Day-vote/Vote-Death',
-      'Day-vote/Lover',
-      'End-game/Werewolves-won',
+      'day/village-has-voted',
+      'day/victim-had-a-lover',
+      'end/werewolves-won',
     ]);
   });
 
@@ -149,10 +154,10 @@ describe('Post day-vote death scenarios (notes.md)', () => {
     expect(werewolf.isAlive).toBe(false);
     expect(villager.isAlive).toBe(true);
     expect(playedAudio()).toEqual([
-      'Day-vote/Vote-Death',
-      'Day-vote/Lover',
-      'Day-vote/Hunter',
-      'End-game/Villagers-won',
+      'day/village-has-voted',
+      'day/victim-had-a-lover',
+      'day/hunter-takes-last-shot',
+      'end/villagers-won',
     ]);
   });
 
@@ -179,10 +184,10 @@ describe('Post day-vote death scenarios (notes.md)', () => {
     expect(werewolf.isAlive).toBe(false);
     expect(villager.isAlive).toBe(true);
     expect(playedAudio()).toEqual([
-      'Day-vote/Vote-Death',
-      'Day-vote/Lover',
-      'Day-vote/Hunter',
-      'End-game/Villagers-won',
+      'day/village-has-voted',
+      'day/victim-had-a-lover',
+      'day/grieving-lover-is-hunter',
+      'end/villagers-won',
     ]);
   });
 
@@ -237,7 +242,7 @@ describe('Post day-vote death scenarios (notes.md)', () => {
     expect(eventsActions.submitHunterPick('anyone')).toBe(false);
   });
 
-  it('hunter revenge times out after 60s and skips the revenge kill', async () => {
+  it('waits for the hunter until the shot is given up, then nobody is shot', async () => {
     vi.useFakeTimers();
 
     try {
@@ -251,7 +256,10 @@ describe('Post day-vote death scenarios (notes.md)', () => {
       eventsActions.handleDayVote('b-id', 'h-id');
       eventsActions.handleDayVote('w-id', 'h-id');
       const resolution = eventsActions.handleDayVote('h-id', 'a-id');
-      await vi.advanceTimersByTimeAsync(60_000);
+      await vi.advanceTimersByTimeAsync(3_600_000);
+      expect(eventsActions.hasPendingHunterPick()).toBe(true);
+
+      eventsActions.giveUpHunterPick();
       await resolution;
 
       expect(hunter.isAlive).toBe(false);

@@ -6,7 +6,8 @@ export type DeathCause =
   | 'WITCH_POISON' // Poisoned by witch during night phase
   | 'DAY_VOTE' // Eliminated by village vote during day phase
   | 'HUNTER_REVENGE' // Shot by hunter when hunter dies
-  | 'PARTNER_SUICIDE'; // Partner dies when their lover dies
+  | 'PARTNER_SUICIDE' // Partner dies when their lover dies
+  | 'LEFT_GAME'; // Disconnected and never came back
 
 export type DeathInfo = {
   playerId: string;

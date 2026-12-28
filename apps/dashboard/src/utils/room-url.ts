@@ -7,12 +7,16 @@ import {
 } from '@repo/types';
 
 /**
- * The game server's http(s) base URL. Set it to run against a separate
- * server (Vite dev against the Node server); leave it unset when the
- * Worker serves the dashboard, so it talks to its own origin.
+ * Unset, `vite dev` expects the Node server on the machine it runs on; a
+ * built dashboard talks to the origin that serves it (the Worker does).
  */
+const defaultBackendUrl = import.meta.env.DEV
+  ? `http://${window.location.hostname}:3000`
+  : window.location.origin;
+
+/** The game server's http(s) base URL. */
 const backendUrl =
-  import.meta.env.VITE_PUBLIC_BACKEND_SERVER_URL || window.location.origin;
+  import.meta.env.VITE_PUBLIC_BACKEND_SERVER_URL || defaultBackendUrl;
 
 /**
  * VITE_PUBLIC_ACCESS_TOKEN is the Worker's optional shared token; it ends

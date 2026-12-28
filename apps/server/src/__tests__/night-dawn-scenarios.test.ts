@@ -11,7 +11,7 @@ import { Game } from '@/core/game';
 import { SpecialScenarios } from '@/core/special-scenarios';
 import type { Player } from '@/core/player';
 import { AudioManager } from '@/segments/audio-manager';
-import { SegmentsManager } from '@/segments/segments-manager';
+import { SEGMENT_ORDER, SegmentsManager } from '@/segments/segments-manager';
 import { EventsActions } from '@/server/events-actions';
 import type { Broadcaster } from '@/server/broadcaster';
 
@@ -65,9 +65,7 @@ describe('Night dawn death scenarios', () => {
   };
 
   const jumpToDay = () => {
-    const daySegmentIndex = segmentsManager.segments.findIndex(
-      (s) => s.type === 'DAY'
-    );
+    const daySegmentIndex = SEGMENT_ORDER.indexOf('DAY');
 
     segmentsManager.currentSegment = daySegmentIndex;
   };
@@ -89,9 +87,9 @@ describe('Night dawn death scenarios', () => {
     expect(villagerB.isAlive).toBe(true);
     expect(game.getDeathQueue()).toHaveLength(0);
     expect(playedAudio()).toEqual([
-      'Night-end/Wake-up-everyone',
-      'Night-end/one-death',
-      'day-vote-start',
+      'dawn/village-wakes-up',
+      'dawn/someone-died',
+      'day/debate-begins',
     ]);
   });
 
@@ -105,7 +103,7 @@ describe('Night dawn death scenarios', () => {
     segmentsManager.playSegment();
     await tick();
 
-    expect(playedAudio()).toContain('Night-end/no-death');
+    expect(playedAudio()).toContain('dawn/nobody-died');
     expect(game.getAlivePlayers().length).toBe(4);
   });
 
@@ -126,8 +124,8 @@ describe('Night dawn death scenarios', () => {
     expect(loverB.isAlive).toBe(false);
     expect(game.getDeathQueue()).toHaveLength(0);
     expect(playedAudio().slice(0, 2)).toEqual([
-      'Night-end/Wake-up-everyone',
-      'Special-death/pre-day-vote-lover-2',
+      'dawn/village-wakes-up',
+      'dawn/victim-had-a-lover',
     ]);
   });
 
@@ -149,9 +147,9 @@ describe('Night dawn death scenarios', () => {
     );
     expect(hunter.isAlive).toBe(true);
     expect(playedAudio()).toEqual([
-      'Night-end/Wake-up-everyone',
-      'Night-end/Deaths',
-      'Hunter/Hunter',
+      'dawn/village-wakes-up',
+      'dawn/someone-died',
+      'dawn/hunter-takes-last-shot',
     ]);
 
     eventsActions.submitHunterPick('a-id');
@@ -180,9 +178,9 @@ describe('Night dawn death scenarios', () => {
     );
     expect(hunterPartner.isAlive).toBe(true);
     expect(playedAudio().slice(0, 3)).toEqual([
-      'Night-end/Wake-up-everyone',
-      'Special-death/pre-day-vote-lover-2',
-      'Pre-day-vote/Second-lover-hunter',
+      'dawn/village-wakes-up',
+      'dawn/victim-had-a-lover',
+      'dawn/grieving-lover-is-hunter',
     ]);
 
     eventsActions.submitHunterPick('v-id');
@@ -190,12 +188,9 @@ describe('Night dawn death scenarios', () => {
 
     expect(victim.isAlive).toBe(false);
     // lover (l-id) dies — queued death processed by dayAction.
-    // hunterPartner (h-id) survives: isHunterInLove() overwrites
-    // l-id's queue cause from WEREWOLVES to PARTNER_SUICIDE, which
-    // suppresses the grief-death cascade in processPendingDeaths
-    // pass 1. Known quirk, preserved identically by the port.
+    // hunterPartner (h-id) dies of grief, after his last shot.
     expect(lover.isAlive).toBe(false);
-    expect(hunterPartner.isAlive).toBe(true);
+    expect(hunterPartner.isAlive).toBe(false);
     expect(game.getDeathQueue()).toHaveLength(0);
   });
 

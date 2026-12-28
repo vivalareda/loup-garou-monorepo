@@ -1,0 +1,17 @@
+{
+  "name": "tv",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:apk": "./build.sh"
+  },
+  "dependencies": {
+    "@repo/realtime": "workspace:*",
+    "@repo/types": "workspace:*",
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.10"
+  }
+}

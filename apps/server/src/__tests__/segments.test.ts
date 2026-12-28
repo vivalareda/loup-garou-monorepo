@@ -1,10 +1,11 @@
+import { Effect } from 'effect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DeathManager } from '@/core/death-manager';
 import { Game } from '@/core/game';
 import { SpecialScenarios } from '@/core/special-scenarios';
 import { AudioManager } from '@/segments/audio-manager';
-import { SegmentsManager } from '@/segments/segments-manager';
+import { SEGMENT_ORDER, SegmentsManager } from '@/segments/segments-manager';
 import type { Broadcaster } from '@/server/broadcaster';
 
 describe('Audio segment order', () => {
@@ -27,10 +28,10 @@ describe('Audio segment order', () => {
     specialScenarios = new SpecialScenarios(game, audioManager);
 
     // audioManager.playSegmentAudio = vi.fn().mockResolvedValue(undefined);
-    audioManager.playVillagersWonAudio = vi.fn().mockResolvedValue(undefined);
-    audioManager.playWerewolvesWonAudio = vi.fn().mockResolvedValue(undefined);
-    audioManager.playHunterAudio = vi.fn().mockResolvedValue(undefined);
-    audioManager.playLoverAudio = vi.fn().mockResolvedValue(undefined);
+    audioManager.playVillagersWonAudio = vi.fn(() => Effect.void);
+    audioManager.playWerewolvesWonAudio = vi.fn(() => Effect.void);
+    audioManager.playHunterAudio = vi.fn(() => Effect.void);
+    audioManager.playLoverAudio = vi.fn(() => Effect.void);
 
     segmentsManager = new SegmentsManager(
       game,
@@ -63,7 +64,7 @@ describe('Audio segment order', () => {
   });
 
   describe('Death audio sequences', () => {
-    it('should play: wake-up → death announcement → day-vote-start when there are deaths', async () => {
+    it('should play: wake-up → death announcement → debate when there are deaths', async () => {
       game.addPlayer('Player1', 'socket-1');
       game.addPlayer('Player2', 'socket-2');
       game.addPlayer('Player3', 'socket-3');
@@ -71,27 +72,30 @@ describe('Audio segment order', () => {
 
       game.assignRoles();
       const players = Array.from(game.getPlayerList().values());
-      game.setLovers([players[0].getSocketId(), players[1].getSocketId()]);
 
       for (const player of players) {
         game.setPlayerTeams(player);
       }
 
-      const daySegmentIndex = segmentsManager.segments.findIndex(
-        (s) => s.type === 'DAY'
-      );
+      const daySegmentIndex = SEGMENT_ORDER.indexOf('DAY');
 
       segmentsManager.currentSegment = daySegmentIndex;
 
-      // A hunter victim would park the dawn on the revenge pick; this test
-      // covers the plain death-announcement path
+      // A hunter victim would park the dawn on the revenge pick, and the
+      // only werewolf's death would end the game; this test covers the
+      // plain death-announcement path
       const victim = players.find(
-        (player, index) => index >= 2 && player.getRole() !== 'HUNTER'
+        (player) =>
+          player.getRole() !== 'HUNTER' && player.getRole() !== 'WEREWOLF'
       );
 
       if (!victim) {
-        throw new Error('no non-hunter victim available');
+        throw new Error('no plain victim available');
       }
+
+      // In love, but not with the victim: nobody dies of grief
+      const [first, second] = players.filter((player) => player !== victim);
+      game.setLovers([first.getSocketId(), second.getSocketId()]);
 
       game.addPendingDeath(victim.getSocketId(), 'WEREWOLVES');
 
@@ -103,13 +107,13 @@ describe('Audio segment order', () => {
       const calls = playAudioSpy.mock.calls.map((call) => call[0]);
 
       expect(calls).toEqual([
-        'Night-end/Wake-up-everyone',
-        'Night-end/one-death',
-        'day-vote-start',
+        'dawn/village-wakes-up',
+        'dawn/someone-died',
+        'day/debate-begins',
       ]);
     });
 
-    it('should play: wake-up → no-deaths → day-vote-start when there are NO deaths', async () => {
+    it('should play: wake-up → nobody died → debate when there are NO deaths', async () => {
       game.addPlayer('Player1', 'socket-1');
       game.addPlayer('Player2', 'socket-2');
       game.addPlayer('Player3', 'socket-3');
@@ -123,9 +127,7 @@ describe('Audio segment order', () => {
         game.setPlayerTeams(player);
       }
 
-      const daySegmentIndex = segmentsManager.segments.findIndex(
-        (s) => s.type === 'DAY'
-      );
+      const daySegmentIndex = SEGMENT_ORDER.indexOf('DAY');
 
       segmentsManager.currentSegment = daySegmentIndex;
 

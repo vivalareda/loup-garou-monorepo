@@ -3,7 +3,7 @@ import { DeathManager } from '@/core/death-manager';
 import { Game } from '@/core/game';
 import { SpecialScenarios } from '@/core/special-scenarios';
 import { AudioManager } from '@/segments/audio-manager';
-import { SegmentsManager } from '@/segments/segments-manager';
+import { SEGMENT_ORDER, SegmentsManager } from '@/segments/segments-manager';
 import { EventsActions } from '@/server/events-actions';
 import type { Broadcaster } from '@/server/broadcaster';
 
@@ -57,9 +57,7 @@ describe('Night dawn scenarios', () => {
     let deathQueue = game.getDeathQueue();
     expect(deathQueue).toHaveLength(1);
 
-    const daySegmentIndex = segmentsManager.segments.findIndex(
-      (s) => s.type === 'DAY'
-    );
+    const daySegmentIndex = SEGMENT_ORDER.indexOf('DAY');
 
     segmentsManager.currentSegment = daySegmentIndex;
     await segmentsManager.playSegment();
@@ -94,9 +92,7 @@ describe('Night dawn scenarios', () => {
     game.setSpecialRolePlayer(player2);
     game.addPendingDeath('mock-id-1', 'WEREWOLVES');
 
-    const daySegmentIndex = segmentsManager.segments.findIndex(
-      (s) => s.type === 'DAY'
-    );
+    const daySegmentIndex = SEGMENT_ORDER.indexOf('DAY');
 
     segmentsManager.currentSegment = daySegmentIndex;
     segmentsManager.playSegment();
@@ -111,13 +107,10 @@ describe('Night dawn scenarios', () => {
 
     // mock-id-1 dies (queued death processed by dayAction);
     // mock-id-3 dies (hunter revenge kill, immediate);
-    // mock-id-2 stays alive — isHunterInLove() overwrote mock-id-1's
-    // queue cause to PARTNER_SUICIDE, which suppresses the grief-death
-    // cascade in processPendingDeaths pass 1. This is a known quirk
-    // preserved by the port (same outcome as the old flow).
+    // mock-id-2 dies of grief, after his last shot
     expect(player1.isAlive).toBe(false);
     expect(player3.isAlive).toBe(false);
-    expect(player2.isAlive).toBe(true);
+    expect(player2.isAlive).toBe(false);
     expect(game.getDeathQueue()).toHaveLength(0);
   });
 });

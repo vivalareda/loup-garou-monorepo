@@ -1,0 +1,181 @@
+import type {
+  GamePhase,
+  PlayerGameSnapshot,
+  Role,
+  ServerToClientEvents,
+} from '@repo/types';
+import { vi } from 'vitest';
+import { Game } from '@/core/game';
+import { createGameRuntime } from '@/game-runtime';
+import { fakeSocket, type FakeSocket, newHost } from './fake-socket';
+
+type ServerEvent = keyof ServerToClientEvents;
+
+/** How long every narration clip lasts at the table. */
+export const CLIP_MS = 5000;
+
+/** One phone at the table: its current connection and all it was sent. */
+export class Phone {
+  readonly name: string;
+  private readonly host: ReturnType<typeof newHost>;
+  private connection: FakeSocket | undefined;
+  /** Socket ID of the current connection. */
+  sid = '';
+  /** Every event received, across reconnects. */
+  readonly received: { event: ServerEvent; args: unknown[] }[] = [];
+
+  constructor(name: string, host: ReturnType<typeof newHost>) {
+    this.name = name;
+    this.host = host;
+    this.connect();
+  }
+
+  connect() {
+    const connection = fakeSocket();
+    connection.frames.push = (...frames) => this.received.push(...frames);
+    this.connection = connection;
+    this.sid = this.host.accept(connection.socket).id;
+  }
+
+  get isOnline() {
+    return this.connection !== undefined;
+  }
+
+  drop() {
+    const { connection } = this;
+    this.connection = undefined;
+    connection?.drop();
+  }
+
+  send(event: string, ...args: unknown[]) {
+    this.connection?.send(event, ...args);
+  }
+
+  count(event: ServerEvent) {
+    return this.received.filter((frame) => frame.event === event).length;
+  }
+
+  /** Arguments of the latest `event`, which must have been received. */
+  last<E extends ServerEvent>(event: E) {
+    const frame = this.received.filter((sent) => sent.event === event).at(-1);
+
+    if (!frame) {
+      throw new Error(`${this.name} never received ${event}`);
+    }
+
+    // SAFETY: the host encoded these args as the event's own parameters
+    return frame.args as Parameters<ServerToClientEvents[E]>;
+  }
+
+  /** The seat's token, as saved by the app when it joined. */
+  get token() {
+    return this.last('lobby:player-data')[0].sessionToken;
+  }
+
+  /** The phone comes back on a new connection, as the app does it. */
+  rejoin(): PlayerGameSnapshot {
+    this.connect();
+    this.send('player:rejoin', this.token);
+
+    return this.last('game:snapshot')[0];
+  }
+}
+
+/** Plays on until `check` holds, for at most ten minutes of game. */
+async function playUntil(what: string, check: () => boolean) {
+  for (let waited = 0; waited < 10 * 60_000 && !check(); waited += 500) {
+    await vi.advanceTimersByTimeAsync(500);
+  }
+
+  if (!check()) {
+    throw new Error(`Never happened: ${what}`);
+  }
+}
+
+/**
+ * A full game around fake phones, on fake timers: `roles[i]` is dealt to
+ * the i-th player and every clip takes `CLIP_MS`, so tests can act while
+ * the narrator talks.
+ */
+export function seatTable(roles: readonly Role[], clipMs = CLIP_MS) {
+  vi.spyOn(Game.prototype, 'shuffleArray').mockImplementation(
+    // assignRoles deals from the end of the list
+    () => roles.toReversed()
+  );
+
+  const host = newHost();
+  const clips: string[] = [];
+  /** Clips that started while another one was still being heard. */
+  const overlaps: string[] = [];
+  let playing: string | undefined;
+
+  const runtime = createGameRuntime({
+    host,
+    adminEvents: false,
+    narrator: {
+      play: (clip) => {
+        clips.push(clip);
+
+        if (playing !== undefined) {
+          overlaps.push(`${clip} over ${playing}`);
+        }
+
+        playing = clip;
+
+        return new Promise((resolve) =>
+          setTimeout(() => {
+            playing = undefined;
+            resolve();
+          }, clipMs)
+        );
+      },
+    },
+  });
+
+  const phones = roles.map((_, index) => new Phone(`p${index}`, host));
+
+  for (const phone of phones) {
+    phone.send('player:join', phone.name);
+  }
+
+  phones[0]?.send('lobby:start-game');
+
+  /** The phone of the `seat`-th player, who holds `roles[seat]`. */
+  const phone = (seat: number) => {
+    const seated = phones[seat];
+
+    if (!seated) {
+      throw new Error(`Nobody sits at ${seat}`);
+    }
+
+    return seated;
+  };
+
+  const phase = () => runtime.segmentsManager.getCurrentSegmentType();
+
+  return {
+    host,
+    runtime,
+    clips,
+    overlaps,
+    phones,
+    phone,
+    phase,
+    untilPhase: (wanted: GamePhase) =>
+      playUntil(`phase ${wanted}`, () => phase() === wanted),
+    untilPrompted: (player: Phone, event: ServerEvent) => {
+      const before = player.count(event);
+
+      return playUntil(
+        `${player.name} gets ${event}`,
+        () => player.count(event) > before
+      );
+    },
+    /** One more connection that never joins, as a dashboard's. */
+    watch: () => new Phone('watcher', host),
+    livingNames: () =>
+      runtime.game.getAlivePlayers().map((player) => player.getName()),
+  };
+}
+
+export type Table = ReturnType<typeof seatTable>;

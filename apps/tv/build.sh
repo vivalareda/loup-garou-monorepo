@@ -19,7 +19,7 @@ mkdir -p build/web/acting/night build/classes build/dex
 # The page
 cp -r web/. build/web
 cp ../../packages/narrator/clips/village-falls-asleep.acting.json build/web/acting/night/village-falls-asleep.json
-rsync -a --exclude 'old_*' ../dashboard/public/audio build/web/
+cp -r ../../packages/narrator/audio build/web/
 pnpm exec esbuild src/main.js --bundle --minify --format=esm --target=chrome100 \
   --define:SERVER_URL="\"$SERVER_URL\"" --outfile=build/web/main.js
 

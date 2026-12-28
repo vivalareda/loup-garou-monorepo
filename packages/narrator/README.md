@@ -5,6 +5,8 @@ TV (`apps/tv`).
 
 - `narrator.blend` - the character at rest, with the forest, lights and camera
 - `narrator.glb` (not in git, made by `export_glb.py`) - the character alone, for a real-time renderer (three.js)
+- `audio/` - the recording of every clip the game plays, as `<moment>/<clip>.mp3`;
+  the dashboard and the TV app ship them, the local server checks they all exist
 - `clips/` - what he does in a clip, and the text of every clip
 
 ## Making him say another clip
@@ -59,7 +61,7 @@ The recordings are inside the app: build and install it again when they change.
 - `export_tv.py` writes the optimized TV model (`apps/tv/web/narrator.glb`, ~40.6k tris,
   Cycles-baked albedo/AO/micro-bump textures, dense tapered-ribbon hair, split
   static/morphing skin & beard) and the 720p forest backdrop
-- `./lipsync.py --all ../../apps/dashboard/public/audio clips/texts.json ../../apps/tv/web/lipsync`
+- `./lipsync.py --all audio clips/texts.json ../../apps/tv/web/lipsync`
   lip-syncs every clip; run it again when a recording or its text changes
 - `apps/tv/src/paint.js` uses a hybrid shader (full 6-term lighting per vertex on
   textured surfaces + per-pixel specular on eyes) holding ~59 fps at 960p and a

@@ -1,3 +1,5 @@
+import { BebasNeue_400Regular } from '@expo-google-fonts/bebas-neue';
+import { useFonts } from 'expo-font';
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -23,6 +25,10 @@ export default function RootLayout() {
   const hasMounted = useRef(false);
   const { colorScheme } = useColorScheme();
   const [isColorSchemeLoaded, setIsColorSchemeLoaded] = React.useState(false);
+
+  // The role card's title face; if it fails to load, text falls back to
+  // the system font rather than blocking the app
+  const [fontLoaded, fontError] = useFonts({ BebasNeue_400Regular });
 
   // Reconnect/session-recovery listeners live at the root so they survive
   // every navigation, including back to the join screen
@@ -54,7 +60,7 @@ export default function RootLayout() {
     hasMounted.current = true;
   }, []);
 
-  if (!isColorSchemeLoaded) {
+  if (!(isColorSchemeLoaded && (fontLoaded || fontError))) {
     return null;
   }
 

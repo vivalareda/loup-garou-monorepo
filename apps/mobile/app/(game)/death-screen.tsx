@@ -1,57 +1,62 @@
-import { ScrollView, Text, View } from 'react-native';
-import { Avatar, Backdrop, Banner, Eyebrow } from '@/components/ui';
-import { VillageNews } from '@/components/village-news';
+import { type DeathCause, type DeathInfo, isGamePlayer } from '@repo/types';
+import { useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { BLOOD, FateHeading } from '@/components/fate-heading';
+import { CARD_COLORS } from '@/components/role-card-art';
+import { FallenRoleIcon } from '@/components/role-icons';
+import { Backdrop } from '@/components/ui';
 import { useGameStore } from '@/hooks/use-game-store';
 import { usePlayerStore } from '@/hooks/use-player-store';
-import { PHASES } from '@/lib/game-labels';
+import { DEATH_LINES } from '@/lib/game-labels';
 
-/** Where the dead watch the rest of the game: its phase, news, survivors. */
+/** Where the dead wait out the rest of the game: their fallen role, how they died. */
 export default function DeathScreen() {
   const { player } = usePlayerStore();
-  const { currentPhase, news, playersList } = useGameStore();
+  const { news } = useGameStore();
+  const role = player && isGamePlayer(player) ? player.role : null;
+
+  const ownDeath = [
+    ...(news?.nightDeaths ?? []),
+    ...(news?.dayDeaths ?? []),
+  ].find(
+    (death: DeathInfo) =>
+      death.playerId === player?.socketId || death.playerName === player?.name
+  );
+
+  // The news starts over each dawn, so the cause is kept once it is known
+  const [cause, setCause] = useState<DeathCause | null>(
+    () => ownDeath?.cause ?? null
+  );
+
+  if (ownDeath && cause === null) {
+    setCause(ownDeath.cause);
+  }
 
   return (
-    <Backdrop variant="defeat">
-      <ScrollView contentContainerClassName="flex-grow items-center justify-center gap-6 px-6 py-8">
-        {player && <Avatar dead name={player.name} size={88} />}
-        <View className="items-center">
-          <Text className="text-center text-3xl font-bold text-blood-300">
-            Vous avez été éliminé
-          </Text>
-          {player && (
-            <Text className="mt-2 text-lg text-ink-200">{player.name}</Text>
-          )}
+    <Backdrop variant="moonlit">
+      <View style={styles.screen}>
+        <View style={styles.center}>
+          <FateHeading
+            art={role && <FallenRoleIcon name={role} size={180} />}
+            line={cause && DEATH_LINES[cause]}
+            title="Vous êtes mort"
+            titleColor={BLOOD}
+          />
         </View>
-
-        <View className="items-center">
-          <Eyebrow>En ce moment</Eyebrow>
-          <Text className="mt-1 text-center text-base text-moon-100">
-            {PHASES[currentPhase]}
-          </Text>
-        </View>
-
-        {news && <VillageNews news={news} />}
-
-        <View className="w-full gap-3 rounded-2xl border border-ink-700 bg-ink-900/80 px-4 py-3">
-          <Eyebrow>Encore en vie ({playersList.length})</Eyebrow>
-          <View className="flex-row flex-wrap gap-x-4 gap-y-2">
-            {playersList.map((other) => (
-              <View
-                className="flex-row items-center gap-2"
-                key={other.socketId}
-              >
-                <Avatar name={other.name} size={24} />
-                <Text className="text-base text-ink-200">{other.name}</Text>
-              </View>
-            ))}
-          </View>
-        </View>
-
-        <Banner tone="info">
-          Vous pouvez suivre la fin de la partie — mais les morts ne parlent pas
-          🤫
-        </Banner>
-      </ScrollView>
+        <Text style={styles.hint}>Les morts ne parlent pas</Text>
+      </View>
     </Backdrop>
   );
 }
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, paddingBottom: 32 },
+  center: { flex: 1, justifyContent: 'center' },
+  hint: {
+    fontFamily: 'BebasNeue_400Regular',
+    fontSize: 18,
+    letterSpacing: 2.5,
+    color: CARD_COLORS.lilac,
+    textAlign: 'center',
+  },
+});

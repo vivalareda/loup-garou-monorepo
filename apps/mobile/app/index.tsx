@@ -41,7 +41,8 @@ export default function RoomScreen() {
     setBusy(null);
 
     if (entry.ok) {
-      router.push('/join');
+      // Only the creator is asked how many players to expect
+      router.push(kind === 'create' ? '/join?creator=1' : '/join');
     } else {
       setError(entry.error);
     }

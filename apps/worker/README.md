@@ -45,8 +45,11 @@ A room exists once `POST /rooms` created it; there is no default room.
   cannot share it before joining: knowing the code is the only way in,
   hence the creator is always the first player and the host, with no
   creator credential to carry through joins and restarts. The host starts the
-  game with `lobby:start-game` once 4 to 16 players are in, all of them
-  connected; it never starts by itself.
+  game with `lobby:start-game` once 4 to 32 players are in, all of them
+  connected. If the creator announced a number of players when joining, the
+  game also starts by itself once that many are in and connected. The
+  creator's settings travel with their `player:join` and live with the game,
+  in memory; a restart keeps the number of werewolves, not of players.
 
 The Durable Object builds one game with `createGameRuntime`
 (`apps/server/src/game-runtime.ts`, the same wiring as the Node entry) on
@@ -92,7 +95,7 @@ Worker-only vars:
 | Var | Default | Effect |
 |-----|---------|--------|
 | `ENABLE_ADMIN_EVENTS` | `"false"` | `"true"` registers the dashboard's `admin:*` / `admin:mock-*` testing tools. They let any client advance phases, inject players or change deaths, so keep them off outside local testing; off, those events are ignored. |
-| `MAX_CONNECTIONS_PER_ROOM` | `"32"` | Upgrades beyond this many open sockets in one room get a 503 (players, dashboard tabs and mock players all count). |
+| `MAX_CONNECTIONS_PER_ROOM` | `"80"` | Upgrades beyond this many open sockets in one room get a 503 (players, dashboard tabs and mock players all count). |
 | `ACCESS_TOKEN` | unset | When set (`wrangler secret put ACCESS_TOKEN`, or `--var` locally), `/room/<code>` and `/rooms` need `?token=<value>` and answer 401 otherwise, before any Durable Object is reached. Unset, they are open. |
 
 Clients append the token from `EXPO_PUBLIC_ACCESS_TOKEN` (mobile),

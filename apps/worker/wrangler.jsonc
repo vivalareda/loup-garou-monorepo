@@ -33,7 +33,7 @@
     "DISCONNECT_GRACE_MS": "90000",
     "DAY_DISCUSSION_MS": "120000",
     "ENABLE_ADMIN_EVENTS": "false",
-    "MAX_CONNECTIONS_PER_ROOM": "32",
+    "MAX_CONNECTIONS_PER_ROOM": "80",
   },
   "observability": { "enabled": true },
 }

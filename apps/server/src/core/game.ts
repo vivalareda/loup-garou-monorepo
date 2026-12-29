@@ -219,8 +219,8 @@ export class Game {
     return player;
   }
 
-  initRolesList() {
-    this.availableRoles = buildRolesList(this.players.size);
+  initRolesList(chosenWerewolves: number | null = null) {
+    this.availableRoles = buildRolesList(this.players.size, chosenWerewolves);
   }
 
   getPlayerList() {
@@ -265,8 +265,9 @@ export class Game {
     return this.deathManager.getPendingDeaths();
   }
 
-  assignRoles() {
-    this.initRolesList();
+  /** Deals the roles; `chosenWerewolves` null leaves their number to the default. */
+  assignRoles(chosenWerewolves: number | null = null) {
+    this.initRolesList(chosenWerewolves);
     const shuffledRoles = this.shuffleRoles(this.availableRoles);
     console.log(`Shuffled roles: ${shuffledRoles}`);
 
@@ -668,10 +669,6 @@ export class Game {
 
   getPartner(player: Player) {
     return this.lovers.getPartner(player);
-  }
-
-  assignRandomRoles() {
-    this.assignRoles();
   }
 
   getWerewolves() {

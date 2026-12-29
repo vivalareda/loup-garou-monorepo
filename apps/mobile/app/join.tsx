@@ -1,4 +1,4 @@
-import { Link, Redirect, useRouter } from 'expo-router';
+import { Link, Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
   Keyboard,
@@ -8,9 +8,13 @@ import {
   Text,
   View,
 } from 'react-native';
-import { Backdrop, Banner, Button, Field } from '@/components/ui';
+import { Backdrop, Banner, Button, Eyebrow, Field } from '@/components/ui';
 import { useConnectionStore } from '@/hooks/use-connection-store';
-import { registerJoinListeners, submitJoin } from '@/hooks/use-join-game';
+import {
+  parseLobbySettings,
+  registerJoinListeners,
+  submitJoin,
+} from '@/hooks/use-join-game';
 import { usePlayerStore } from '@/hooks/use-player-store';
 import { rooms } from '@/utils/rooms';
 import { lastPlayerName, sessionTokens } from '@/utils/session';
@@ -20,11 +24,16 @@ import { socket } from '@/utils/sockets';
  * The name form of the room the app is in (entered on the room screen).
  * The room's code is shown only in the waiting room, once joined: a room's
  * creator cannot share it before being in, so they are always its first
- * player and therefore its host.
+ * player and therefore its host. They may also set how many players to
+ * expect, for the game to start by itself, and how many werewolves to deal.
  */
 export default function JoinRoom() {
   const router = useRouter();
+  // Set by the room screen for whoever created the room
+  const isCreator = useLocalSearchParams().creator !== undefined;
   const [name, setName] = useState('');
+  const [playerCount, setPlayerCount] = useState('');
+  const [werewolfCount, setWerewolfCount] = useState('');
   const [joinError, setJoinError] = useState<string | null>(null);
   const [isJoining, setIsJoining] = useState(false);
   const { setPlayer } = usePlayerStore();
@@ -104,7 +113,17 @@ export default function JoinRoom() {
       return;
     }
 
-    if (!submitJoin(socket, name)) {
+    const parsed = isCreator
+      ? parseLobbySettings(playerCount, werewolfCount)
+      : null;
+
+    if (parsed?.ok === false) {
+      setJoinError(parsed.error);
+
+      return;
+    }
+
+    if (!submitJoin(socket, name, parsed?.settings)) {
       setJoinError('Entrez un nom valide.');
 
       return;
@@ -161,6 +180,41 @@ export default function JoinRoom() {
               spellCheck={false}
               value={name}
             />
+            {isCreator && (
+              <View className="gap-2">
+                <View className="flex-row gap-3">
+                  <View className="flex-1 gap-2">
+                    <Eyebrow className="text-center">Joueurs</Eyebrow>
+                    <Field
+                      accessibilityLabel="Nombre de joueurs (facultatif)"
+                      keyboardType="number-pad"
+                      maxLength={2}
+                      onChangeText={setPlayerCount}
+                      onSubmitEditing={handleJoinGame}
+                      placeholder="Libre"
+                      value={playerCount}
+                    />
+                  </View>
+                  <View className="flex-1 gap-2">
+                    <Eyebrow className="text-center">Loups-garous</Eyebrow>
+                    <Field
+                      accessibilityLabel="Nombre de loups-garous (facultatif)"
+                      keyboardType="number-pad"
+                      maxLength={2}
+                      onChangeText={setWerewolfCount}
+                      onSubmitEditing={handleJoinGame}
+                      placeholder="Auto"
+                      value={werewolfCount}
+                    />
+                  </View>
+                </View>
+                <Text className="text-center text-sm text-ink-300">
+                  Avec un nombre de joueurs, la partie démarre toute seule dès
+                  que tout le monde est là. Auto : un loup-garou pour trois
+                  joueurs.
+                </Text>
+              </View>
+            )}
             <Button
               disabled={name.trim() === ''}
               label="Entrer dans le village"

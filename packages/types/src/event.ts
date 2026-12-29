@@ -2,6 +2,7 @@ import type { DeathInfo } from './death';
 import type {
   GameEndResult,
   LobbyPlayer,
+  LobbySettings,
   Player,
   PlayerListItem,
 } from './player';
@@ -103,7 +104,8 @@ export type ServerToClientEvents = EventMap<{
   // Once the game started, only its living players are listed
   'lobby:players-list': (
     playersList: LobbyPlayer[],
-    hostSocketId: string | null
+    hostSocketId: string | null,
+    settings: LobbySettings
   ) => void;
   'game:snapshot': (snapshot: PlayerGameSnapshot) => void;
   // The presented session token matched no player (server restarted, game
@@ -170,9 +172,11 @@ export type ClientToServerEvents = EventMap<{
   /** Agent/CLI protocol: request the complete private snapshot for this player. */
   'agent:get-state': (callback: (snapshot: PlayerGameSnapshot) => void) => void;
 
-  'player:join': (playerName: string) => void;
+  // `settings` count only from the first player in, who created the lobby
+  'player:join': (playerName: string, settings?: LobbySettings | null) => void;
   // Host only: deals the roles to everyone in the lobby and starts. Takes
-  // MIN_PLAYER_COUNT players, all of them connected
+  // MIN_PLAYER_COUNT players, all of them connected, even when more were
+  // expected
   'lobby:start-game': () => void;
   'player:rejoin': (sessionToken: string) => void;
   // Give up the lobby seat now. Without it a dropped connection keeps the

@@ -19,8 +19,11 @@ export {
   type GameEndResult,
   type GamePlayer,
   isGamePlayer,
+  isPlayerCount,
   type LobbyPlayer,
+  type LobbySettings,
   MAX_PLAYER_COUNT,
+  maxWerewolfCount,
   MIN_PLAYER_COUNT,
   type Player,
   type PlayerGetters,
@@ -28,6 +31,7 @@ export {
   type PlayerSetters,
   type RevealedPlayer,
   type WaitingRoomPlayer,
+  werewolfCountFor,
   type WinningFaction,
 } from './src/player';
 

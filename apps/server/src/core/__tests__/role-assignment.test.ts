@@ -1,3 +1,4 @@
+import { maxWerewolfCount } from '@repo/types';
 import { describe, expect, it } from 'vitest';
 import { buildRolesList } from '@/core/role-assignment';
 
@@ -26,5 +27,25 @@ describe('buildRolesList', () => {
     expect(roles).toHaveLength(9);
     expect(roles.filter((r) => r === 'WEREWOLF')).toHaveLength(3);
     expect(roles.filter((r) => r === 'VILLAGER')).toHaveLength(2);
+  });
+
+  it('deals the chosen number of werewolves, villagers making up for it', () => {
+    const roles = buildRolesList(15, 4);
+
+    expect(roles).toHaveLength(15);
+    expect(roles.filter((r) => r === 'WEREWOLF')).toHaveLength(4);
+    expect(roles.filter((r) => r === 'VILLAGER')).toHaveLength(7);
+  });
+
+  it('never lets the werewolves outnumber the others or take a special seat', () => {
+    for (let players = 5; players <= 32; players++) {
+      const roles = buildRolesList(players, 32);
+      const werewolves = roles.filter((r) => r === 'WEREWOLF').length;
+
+      expect(roles).toHaveLength(players);
+      expect(roles).toContain('SEER');
+      expect(werewolves).toBe(maxWerewolfCount(players));
+      expect(werewolves).toBeLessThan(players - werewolves);
+    }
   });
 });

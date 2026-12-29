@@ -29,11 +29,52 @@ export type Player = GamePlayer | WaitingRoomPlayer;
 
 /**
  * How many players a game may have. Below 4 there are not enough players
- * for the special roles (`Game.initRolesList`); 16 keeps a room well under
- * the Worker's default 32 sockets (players, dashboards, reconnects).
+ * for the special roles (`buildRolesList`). Raising the maximum also takes
+ * raising the Worker's MAX_CONNECTIONS_PER_ROOM (players, narrators,
+ * reconnects).
  */
 export const MIN_PLAYER_COUNT = 4;
-export const MAX_PLAYER_COUNT = 16;
+export const MAX_PLAYER_COUNT = 32;
+
+/** Whether a game can be played by `count` players. */
+export function isPlayerCount(count: number) {
+  return (
+    Number.isInteger(count) &&
+    count >= MIN_PLAYER_COUNT &&
+    count <= MAX_PLAYER_COUNT
+  );
+}
+
+/**
+ * The most werewolves `playerCount` players can have: the special roles keep
+ * their seats, and the werewolves start as a minority, or they would have
+ * won already.
+ */
+export function maxWerewolfCount(playerCount: number) {
+  const besidesSpecialRoles = playerCount - 4;
+  const minority = Math.ceil(playerCount / 2) - 1;
+
+  return Math.max(1, Math.min(besidesSpecialRoles, minority));
+}
+
+/**
+ * How many werewolves are dealt to `playerCount` players: the number the
+ * lobby's creator chose, as far as it fits, else one player in three.
+ */
+export function werewolfCountFor(playerCount: number, chosen: number | null) {
+  return Math.min(
+    chosen ?? Math.floor(playerCount / 3),
+    maxWerewolfCount(playerCount)
+  );
+}
+
+/** What a lobby's creator may set; null leaves the default. */
+export type LobbySettings = {
+  /** The game starts by itself once that many are in; null: the host does. */
+  expectedPlayers: number | null;
+  /** Null: one player in three. */
+  werewolfCount: number | null;
+};
 
 export type PlayerListItem = Pick<Player, 'name' | 'socketId'>;
 

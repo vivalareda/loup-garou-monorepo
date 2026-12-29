@@ -1,7 +1,10 @@
 import {
   type Countdown,
   type GamePhase,
+  isPlayerCount,
+  type LobbySettings,
   MAX_PLAYER_COUNT,
+  maxWerewolfCount,
   MIN_PLAYER_COUNT,
   type PendingPrompt,
   type PlayerGameSnapshot,
@@ -17,6 +20,37 @@ import type { EventsActions } from '@/server/events-actions';
 /** Wire payloads are not validated, so a join name may not be text at all. */
 const isText = Schema.is(Schema.String);
 const isTextList = Schema.is(Schema.Array(Schema.String));
+
+const isLobbySettings = Schema.is(
+  Schema.Struct({
+    expectedPlayers: Schema.NullOr(Schema.Number),
+    werewolfCount: Schema.NullOr(Schema.Number),
+  })
+);
+
+const DEFAULT_SETTINGS: LobbySettings = {
+  expectedPlayers: null,
+  werewolfCount: null,
+};
+
+/** The settings with impossible numbers back to their default. */
+function sanitizeSettings(settings: LobbySettings): LobbySettings {
+  const { expectedPlayers, werewolfCount } = settings;
+
+  return {
+    expectedPlayers:
+      expectedPlayers !== null && isPlayerCount(expectedPlayers)
+        ? expectedPlayers
+        : null,
+    werewolfCount:
+      werewolfCount !== null &&
+      Number.isInteger(werewolfCount) &&
+      werewolfCount >= 1 &&
+      werewolfCount <= maxWerewolfCount(MAX_PLAYER_COUNT)
+        ? werewolfCount
+        : null,
+  };
+}
 
 /** A duration from the env var `name`, or `defaultMs` when it is not set. */
 function resolveMs(name: string, defaultMs: number) {
@@ -50,6 +84,8 @@ export class GameEvents {
   private readonly loverAcks = new Set<Player>();
   /** Grace timers for disconnected players, keyed by session token. */
   private readonly graceTimers = new Map<string, NodeJS.Timeout>();
+  /** What the lobby's creator chose. */
+  private settings = DEFAULT_SETTINGS;
 
   constructor(
     game: Game,
@@ -71,8 +107,8 @@ export class GameEvents {
    */
   setupSocketHandlers({ adminEvents = true }: { adminEvents?: boolean } = {}) {
     this.io.on('connection', (socket) => {
-      socket.on('player:join', (name: string) => {
-        this.handlePlayerJoin(socket, name);
+      socket.on('player:join', (name, settings) => {
+        this.handlePlayerJoin(socket, name, settings);
       });
 
       socket.on('lobby:start-game', () => {
@@ -128,10 +164,7 @@ export class GameEvents {
       }
 
       console.log('🎮 Admin starting game manually');
-      this.game.assignRandomRoles();
-      this.game.alertPlayersOfRoles();
-      this.sendWerewolfTargets();
-      this.segmentsManager.startGame();
+      this.startGame();
     });
 
     socket.on('admin:next-segment', () => {
@@ -213,7 +246,11 @@ export class GameEvents {
     });
   }
 
-  private handlePlayerJoin(socket: Connection, name: string) {
+  private handlePlayerJoin(
+    socket: Connection,
+    name: string,
+    settings: LobbySettings | null | undefined
+  ) {
     const trimmedName = isText(name) ? name.trim() : '';
 
     if (!trimmedName) {
@@ -251,7 +288,15 @@ export class GameEvents {
       return;
     }
 
-    if (this.game.getPlayerList().size >= MAX_PLAYER_COUNT) {
+    const seatsTaken = this.game.getPlayerList().size;
+
+    // The app sends settings only for whoever created the room, so after a
+    // restart the first player back leaves them alone
+    if (seatsTaken === 0 && isLobbySettings(settings)) {
+      this.settings = sanitizeSettings(settings);
+    }
+
+    if (seatsTaken >= (this.settings.expectedPlayers ?? MAX_PLAYER_COUNT)) {
       socket.emit('lobby:join-rejected', 'Game is full');
 
       return;
@@ -271,8 +316,23 @@ export class GameEvents {
       player.getPlayerForClient()
     );
     console.log(
-      `Player joined: ${trimmedName} (ID: ${socket.id}), player count: ${this.game.getPlayerList()}`
+      `Player joined: ${trimmedName} (ID: ${socket.id}), player count: ${this.game.getPlayerList().size}`
     );
+    this.startOnceComplete();
+  }
+
+  /** Starts the game when every player the creator expected is connected. */
+  private startOnceComplete() {
+    const { expectedPlayers } = this.settings;
+
+    if (
+      expectedPlayers !== null &&
+      !this.segmentsManager.hasStarted() &&
+      this.game.getPlayerList().size >= expectedPlayers &&
+      this.game.isEveryoneConnected()
+    ) {
+      this.startGame();
+    }
   }
 
   /** The lobby's host (its earliest joined player) starts the game. */
@@ -285,7 +345,11 @@ export class GameEvents {
       return;
     }
 
-    this.game.assignRoles();
+    this.startGame();
+  }
+
+  private startGame() {
+    this.game.assignRoles(this.settings.werewolfCount);
     this.game.alertPlayersOfRoles();
     this.sendWerewolfTargets();
     this.segmentsManager.startGame();
@@ -313,11 +377,12 @@ export class GameEvents {
     return null;
   }
 
-  /** `lobby:players-list`'s arguments: roster and host. */
+  /** `lobby:players-list`'s arguments: roster, host and settings. */
   private lobbyState() {
     return [
       this.game.getClientPlayerList(),
       this.game.getHost()?.getSocketId() ?? null,
+      this.settings,
     ] as const;
   }
 
@@ -399,6 +464,9 @@ export class GameEvents {
     ) {
       this.segmentsManager.getGameActions().broadcastWerewolfVotes();
     }
+
+    // In a complete lobby, this may be the phone everyone was waiting for
+    this.startOnceComplete();
   }
 
   setupCupidEvents(socket: Connection) {
@@ -1290,6 +1358,8 @@ export class GameEvents {
     this.game.removeAllPlayers();
     this.segmentsManager.resetForNewGame();
     this.loverAcks.clear();
+    // The next game may have more or fewer players: its host starts it by hand
+    this.settings = { ...this.settings, expectedPlayers: null };
 
     for (const timer of this.graceTimers.values()) {
       clearTimeout(timer);

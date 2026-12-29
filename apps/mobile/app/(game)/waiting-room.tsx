@@ -1,4 +1,8 @@
-import { MIN_PLAYER_COUNT } from '@repo/types';
+import {
+  type LobbySettings,
+  MIN_PLAYER_COUNT,
+  werewolfCountFor,
+} from '@repo/types';
 import { useRouter } from 'expo-router';
 import { useEffect } from 'react';
 import { ScrollView, Share, Text, View } from 'react-native';
@@ -10,31 +14,58 @@ import { usePlayerStore } from '@/hooks/use-player-store';
 import { rooms } from '@/utils/rooms';
 import { socket } from '@/utils/sockets';
 
-/** The host's button, and what it is still waiting for. */
+const autoStartHint = (expectedPlayers: number) =>
+  `La partie démarre dès que les ${expectedPlayers} joueurs sont là.`;
+
+/**
+ * The host's button, and what it is still waiting for. With a number of
+ * expected players the game starts by itself, and the button is only for
+ * starting without the missing ones.
+ */
 function StartGame({
   joinedCount,
+  settings,
   isSomeoneAway,
 }: {
   joinedCount: number;
+  settings: LobbySettings;
   isSomeoneAway: boolean;
 }) {
+  const { expectedPlayers, werewolfCount } = settings;
+  const dealtWerewolves = werewolfCountFor(joinedCount, werewolfCount);
   const missing = MIN_PLAYER_COUNT - joinedCount;
+
+  const startHint =
+    expectedPlayers === null
+      ? 'Lancez quand tout le monde est là.'
+      : autoStartHint(expectedPlayers);
 
   const hint =
     missing > 0
       ? `Encore ${missing} joueur${missing > 1 ? 's' : ''} au minimum pour commencer.`
       : isSomeoneAway
         ? 'Un joueur est en train de se reconnecter.'
-        : 'Lancez quand tout le monde est là.';
+        : startHint;
 
   return (
     <View className="gap-3">
       <Button
         disabled={missing > 0 || isSomeoneAway}
-        label="Lancer la partie"
+        label={
+          expectedPlayers === null ? 'Lancer la partie' : 'Lancer sans attendre'
+        }
         onPress={() => socket.emit('lobby:start-game')}
+        variant={expectedPlayers === null ? 'primary' : 'secondary'}
       />
       <Text className="text-center text-sm text-ink-400">{hint}</Text>
+      {missing <= 0 &&
+        werewolfCount !== null &&
+        dealtWerewolves < werewolfCount && (
+          <Text className="text-center text-sm text-dawn-300">
+            À {joinedCount} joueurs, seulement {dealtWerewolves}{' '}
+            {dealtWerewolves > 1 ? 'loups-garous' : 'loup-garou'}.
+          </Text>
+        )}
     </View>
   );
 }
@@ -71,8 +102,15 @@ function Seat({
 }
 
 export default function WaitingRoom() {
-  const { playersList, roleAssigned, hostSocketId, actionError } =
-    useGameStore();
+  const {
+    playersList,
+    roleAssigned,
+    hostSocketId,
+    lobbySettings,
+    actionError,
+  } = useGameStore();
+
+  const { expectedPlayers, werewolfCount } = lobbySettings;
 
   const { player } = usePlayerStore();
   const roomCode = useConnectionStore((state) => state.roomCode);
@@ -111,7 +149,10 @@ export default function WaitingRoom() {
 
   return (
     <Backdrop>
-      <ScrollView contentContainerClassName="gap-6 px-6 pb-10 pt-6">
+      <ScrollView
+        className="flex-1"
+        contentContainerClassName="gap-6 px-6 pb-6 pt-6"
+      >
         <View className="items-center">
           <Eyebrow>Salle d'attente</Eyebrow>
           <Text className="mt-2 text-center text-3xl font-bold text-moon-100">
@@ -143,9 +184,19 @@ export default function WaitingRoom() {
           <View className="mb-1 flex-row items-baseline justify-between">
             <Eyebrow>Joueurs</Eyebrow>
             <Text className="text-sm font-semibold text-ink-300">
-              {joinedCount}
+              {expectedPlayers === null
+                ? joinedCount
+                : `${joinedCount} / ${expectedPlayers}`}
             </Text>
           </View>
+          {werewolfCount !== null && (
+            <View className="mb-1 flex-row items-baseline justify-between">
+              <Eyebrow>Loups-garous</Eyebrow>
+              <Text className="text-sm font-semibold text-ink-300">
+                {werewolfCount}
+              </Text>
+            </View>
+          )}
           <Seat
             isHost={hostSocketId === player.socketId}
             isSelf
@@ -160,15 +211,21 @@ export default function WaitingRoom() {
             />
           ))}
         </View>
+      </ScrollView>
 
+      {/* Outside the scrolled list, so a big lobby does not push it away */}
+      <View className="gap-3 px-6 pb-4 pt-3">
         {isHost ? (
           <StartGame
+            settings={lobbySettings}
             isSomeoneAway={playersList.some((other) => other.isDisconnected)}
             joinedCount={joinedCount}
           />
         ) : (
           <Text className="text-center text-sm text-ink-400">
-            L'hôte lance la partie quand tout le monde est là.
+            {expectedPlayers === null
+              ? "L'hôte lance la partie quand tout le monde est là."
+              : autoStartHint(expectedPlayers)}
           </Text>
         )}
 
@@ -178,7 +235,7 @@ export default function WaitingRoom() {
           size="sm"
           variant="ghost"
         />
-      </ScrollView>
+      </View>
     </Backdrop>
   );
 }

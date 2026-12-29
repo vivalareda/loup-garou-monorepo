@@ -1,4 +1,8 @@
-import type { Role, ServerToClientEvents } from '@repo/types';
+import {
+  MAX_PLAYER_COUNT,
+  type Role,
+  type ServerToClientEvents,
+} from '@repo/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildRolesList } from '@/core/role-assignment';
 import { type Phone, seatTable, type Table } from '../helpers/table';
@@ -8,9 +12,16 @@ import { type Phone, seatTable, type Table } from '../helpers/table';
  * their phones lock mid-turn and come back seconds or minutes later (or
  * never), while the narrator talks. Whatever they do, the game must reach
  * an end and tell every phone the truth. A failure names its seed: rerun
- * that one with `it.each([seed])`.
+ * that one with `it.each([{ seed, playerCount }])`.
  */
 const SEEDS = Array.from({ length: 60 }, (_, index) => index + 1);
+
+/** Sixty small games, and a few with every seat taken. */
+const GAMES = [
+  ...SEEDS.map((seed) => ({ seed, playerCount: 4 + (seed % 9) })),
+  ...SEEDS.slice(0, 4).map((seed) => ({ seed, playerCount: MAX_PLAYER_COUNT })),
+];
+
 const STEP_MS = 1000;
 const MAX_STEPS = 4 * 60 * 60;
 
@@ -387,15 +398,13 @@ afterEach(() => {
 });
 
 describe('games among careless players', () => {
-  it.each(SEEDS)(
-    'seed %i ends, and every phone knows how',
+  it.each(GAMES)(
+    'seed $seed with $playerCount players ends, and every phone knows how',
     { timeout: 60_000 },
-    async (seed) => {
+    async ({ seed, playerCount }) => {
       const random = seededRandom(seed);
 
-      const roles = buildRolesList(4 + (seed % 9)).toSorted(
-        () => random() - 0.5
-      );
+      const roles = buildRolesList(playerCount).toSorted(() => random() - 0.5);
 
       const table = seatTable(roles, 13_000);
 

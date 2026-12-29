@@ -3,6 +3,7 @@ import type {
   GameEndResult,
   GamePhase,
   LobbyPlayer,
+  LobbySettings,
   PlayerListItem,
   Role,
   VillageNews,
@@ -43,6 +44,8 @@ type GameData = {
   news: VillageNews | null;
   /** The lobby's host, who starts the game (from the server). */
   hostSocketId: string | null;
+  /** What the lobby's creator chose (from the server). */
+  lobbySettings: LobbySettings;
   /**
    * The name of the victim the witch may heal. A name, not a socket ID: the
    * victim's ID changes if their phone reconnects while she decides.
@@ -110,6 +113,7 @@ const createInitialGameState = (): GameData => ({
   currentPhase: 'LOBBY',
   news: null,
   hostSocketId: null,
+  lobbySettings: { expectedPlayers: null, werewolfCount: null },
   werewolvesVictim: null,
   hunterTargets: [],
   seerVision: null,
@@ -161,13 +165,14 @@ export const useGameStore = create<GameState>((set, get) => ({
   // Socket management
   initializeSocketListeners: (socket) => {
     // Existing socket listeners
-    socket.on('lobby:players-list', (players, hostSocketId) => {
+    socket.on('lobby:players-list', (players, hostSocketId, lobbySettings) => {
       set(() => {
         const { player } = usePlayerStore.getState();
 
         return {
           playersList: players.filter((p) => p.socketId !== player?.socketId),
           hostSocketId,
+          lobbySettings,
         };
       });
     });

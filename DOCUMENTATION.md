@@ -138,7 +138,7 @@ The game follows a structured sequence of segments that repeat each night/day cy
 - **`lobby:player-data`** `(player: Player)` - Sends player's own data after joining
 - **`lobby:player-left`** `(playerName: string)` - Notifies when a player leaves  
 - **`lobby:update-players-list`** `(player: PlayerListItem)` - Adds new player to client's list
-- **`lobby:players-list`** `(playersList: LobbyPlayer[], requiredPlayerCount: number, hostSocketId: string | null)` - Sends the complete players list; once the game started, its living players
+- **`lobby:players-list`** `(playersList: LobbyPlayer[], hostSocketId: string | null, settings: LobbySettings)` - Sends the complete players list (once the game started, its living players), the host, and the creator's settings
 - **`lobby:villagers-list`** `(villagers: string[])` - Sends list of villagers for voting
 
 #### Game Events  
@@ -159,7 +159,7 @@ The game follows a structured sequence of segments that repeat each night/day cy
 
 #### Lobby Events
 - **`lobby:get-players-list`** `()` - Requests current players list
-- **`player:join`** `(playerName: string)` - Player joins the waiting room
+- **`player:join`** `(playerName: string, settings?: LobbySettings | null)` - Player joins the waiting room; the first one in may set how many players start the game and how many werewolves are dealt
 - **`lobby:leave`** `()` - Gives up the lobby seat (a mere disconnect keeps it for `LOBBY_GRACE_MS`)
 
 #### Cupid Events
@@ -188,9 +188,9 @@ The game follows a structured sequence of segments that repeat each night/day cy
 
 ### Role Distribution Logic
 Based on player count (`apps/server/src/core/role-assignment.ts`), from 4 to
-16 players:
+32 players:
 
-- **Werewolves**: 1 per 3 players, rounded down
+- **Werewolves**: the number the lobby's creator chose (capped by `maxWerewolfCount`), else 1 per 3 players, rounded down
 - **Always**: 1 Cupid, 1 Witch, 1 Hunter
 - **5+ players**: 1 Seer
 - The remaining players are Villagers

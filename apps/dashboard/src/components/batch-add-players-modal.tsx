@@ -1,3 +1,4 @@
+import { MAX_PLAYER_COUNT } from '@repo/types';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -21,8 +22,7 @@ export function BatchAddPlayersModal({
     e.preventDefault();
     const count = Number.parseInt(playerCount, 10);
 
-    if (count > 0 && count <= 20) {
-      // Reasonable limit
+    if (count > 0 && count <= MAX_PLAYER_COUNT) {
       const prefix = namePrefix.trim() || 'player';
 
       for (let i = 1; i <= count; i++) {
@@ -36,7 +36,7 @@ export function BatchAddPlayersModal({
   };
 
   const count = Number.parseInt(playerCount, 10);
-  const isValidCount = count > 0 && count <= 20;
+  const isValidCount = count > 0 && count <= MAX_PLAYER_COUNT;
   const prefix = namePrefix.trim() || 'player';
 
   return (
@@ -47,13 +47,13 @@ export function BatchAddPlayersModal({
             className="mb-1 block text-sm font-medium text-gray-700"
             htmlFor="playerCount"
           >
-            Number of Players (1-20)
+            Number of Players (1-{MAX_PLAYER_COUNT})
           </label>
           <Input
             // oxlint-disable-next-line jsx-a11y/no-autofocus -- the input is this dialog's only field: moving focus into a dialog when it opens is the WAI-ARIA dialog pattern, not a surprise jump on page load
             autoFocus
             id="playerCount"
-            max="20"
+            max={MAX_PLAYER_COUNT}
             min="1"
             onChange={(e) => setPlayerCount(e.target.value)}
             placeholder="Enter number of players..."

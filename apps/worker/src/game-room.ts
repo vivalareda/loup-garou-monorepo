@@ -4,7 +4,11 @@ import { DashboardNarrator } from '@/server/dashboard-narrator';
 import { WebSocketHost } from '@/server/websocket-host';
 import { isWebSocketUpgrade, upgradeRequired } from './room-route';
 
-const DEFAULT_MAX_CONNECTIONS = 32;
+/**
+ * Room for MAX_PLAYER_COUNT players twice over, as a phone that reconnects
+ * leaves a dead socket behind until its idle timeout, plus the narrators.
+ */
+const DEFAULT_MAX_CONNECTIONS = 80;
 
 /** Storage key marking this object's code as a created room. */
 const CREATED_AT = 'createdAt';

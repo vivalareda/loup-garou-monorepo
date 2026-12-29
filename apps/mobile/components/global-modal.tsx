@@ -294,7 +294,6 @@ function PromptSheet({
           {choices ? (
             <ScrollView
               contentContainerStyle={styles.grid}
-              showsVerticalScrollIndicator={false}
               style={[styles.gridBox, { maxHeight: screenHeight * 0.45 }]}
             >
               {choices.map((item) => {

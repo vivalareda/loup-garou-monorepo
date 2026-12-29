@@ -1,6 +1,10 @@
 import type { Player } from '@repo/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { registerJoinListeners, submitJoin } from '@/hooks/use-join-game';
+import {
+  parseLobbySettings,
+  registerJoinListeners,
+  submitJoin,
+} from '@/hooks/use-join-game';
 import { createFakeGameServer, type FakeGameServer } from './fake-game-server';
 
 let server: FakeGameServer;
@@ -14,7 +18,15 @@ describe('submitJoin', () => {
   it('trims the name and emits player:join', () => {
     expect(submitJoin(server.socket, '  Alice  ')).toBe(true);
     expect(server.emitted()).toEqual([
-      { event: 'player:join', args: ['Alice'] },
+      { event: 'player:join', args: ['Alice', null] },
+    ]);
+  });
+
+  it("sends the creator's settings along", () => {
+    const settings = { expectedPlayers: 12, werewolfCount: 3 };
+    submitJoin(server.socket, 'Alice', settings);
+    expect(server.emitted()).toEqual([
+      { event: 'player:join', args: ['Alice', settings] },
     ]);
   });
 
@@ -22,6 +34,41 @@ describe('submitJoin', () => {
     expect(submitJoin(server.socket, '')).toBe(false);
     expect(submitJoin(server.socket, '   ')).toBe(false);
     expect(server.emitted()).toEqual([]);
+  });
+});
+
+describe('parseLobbySettings', () => {
+  it.each([
+    ['', '', null, null],
+    [' ', ' ', null, null],
+    ['4', '1', 4, 1],
+    [' 32 ', '15', 32, 15],
+    ['', '4', null, 4],
+    ['15', '', 15, null],
+  ])(
+    'reads %j players and %j werewolves',
+    (players, werewolves, expectedPlayers, werewolfCount) => {
+      expect(parseLobbySettings(players, werewolves)).toEqual({
+        ok: true,
+        settings: { expectedPlayers, werewolfCount },
+      });
+    }
+  );
+
+  it.each([
+    ['3', '', 'Entrez entre 4 et 32 joueurs, ou laissez vide.'],
+    ['33', '', 'Entrez entre 4 et 32 joueurs, ou laissez vide.'],
+    ['abc', '', 'Entrez entre 4 et 32 joueurs, ou laissez vide.'],
+    ['', '0', 'Entrez au moins 1 loup-garou, ou laissez vide.'],
+    ['', '1.5', 'Entrez au moins 1 loup-garou, ou laissez vide.'],
+    ['', '16', 'À 32 joueurs, 15 loups-garous au maximum.'],
+    ['8', '4', 'À 8 joueurs, 3 loups-garous au maximum.'],
+    ['4', '2', 'À 4 joueurs, 1 loup-garou au maximum.'],
+  ])('refuses %j players and %j werewolves', (players, werewolves, error) => {
+    expect(parseLobbySettings(players, werewolves)).toEqual({
+      ok: false,
+      error,
+    });
   });
 });
 

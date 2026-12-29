@@ -1,16 +1,19 @@
-import type { Role } from '@repo/types';
+import { type Role, werewolfCountFor } from '@repo/types';
 
 /**
- * Builds the role pool for a given player count. From 4 players: about a
- * third werewolves, one each of Cupid, Witch and Hunter, a Seer from 5
- * players up, and villagers in the remaining slots. Below 4, everyone is a
- * villager.
+ * Builds the role pool for a given player count. From 4 players: the chosen
+ * number of werewolves (about a third by default), one each of Cupid, Witch
+ * and Hunter, a Seer from 5 players up, and villagers in the remaining
+ * slots. Below 4, everyone is a villager.
  */
-export function buildRolesList(playerCount: number): Role[] {
+export function buildRolesList(
+  playerCount: number,
+  chosenWerewolves: number | null = null
+): Role[] {
   const roles: Role[] = [];
 
   if (playerCount >= 4) {
-    const werewolfCount = Math.floor(playerCount / 3) || 1;
+    const werewolfCount = werewolfCountFor(playerCount, chosenWerewolves);
 
     for (let i = 0; i < werewolfCount; i++) {
       roles.push('WEREWOLF');

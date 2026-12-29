@@ -81,7 +81,10 @@ pnpm --filter dashboard dev # Testing dashboard, and the narrator on Linux
    plays the narration itself; there, only do this with `NARRATOR=dashboard`.
 3. Scan Expo's QR code with every phone. The first player taps **Créer une
    partie** and becomes the host; the others join with the code. Once everyone
-   is in (4 to 16 players), the host taps **Lancer la partie**.
+   is in (4 to 32 players), the host taps **Lancer la partie**. If the creator
+   entered a number of players, the game starts by itself once they are all
+   connected. They may also choose the number of werewolves (one player in
+   three by default).
 4. Short on players? In the dashboard, check **Mock players play by
    themselves** and use **Batch Add Players** to fill the remaining seats.
 

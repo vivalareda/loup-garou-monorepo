@@ -1,14 +1,13 @@
-import { Link, Redirect, useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import {
-  Keyboard,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  Text,
-  View,
-} from 'react-native';
-import { Backdrop, Banner, Button, Eyebrow, Field } from '@/components/ui';
+  EntryButton,
+  EntryField,
+  EntryHeading,
+  EntryScreen,
+} from '@/components/entry-screen';
+import { Banner } from '@/components/ui';
 import { useConnectionStore } from '@/hooks/use-connection-store';
 import {
   parseLobbySettings,
@@ -143,104 +142,95 @@ export default function JoinRoom() {
   }
 
   return (
-    <Backdrop variant="artwork">
-      {/* Tapping outside the field closes the keyboard; not an a11y target */}
-      <Pressable
-        accessible={false}
-        className="flex-1"
-        onPress={Keyboard.dismiss}
-      >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          className="flex-1 justify-end px-6 pb-6"
-        >
-          <View className="gap-3">
-            {recoveryFailed && (
-              <Banner tone="warning">
-                Session précédente expirée — rejoignez la partie.
-              </Banner>
-            )}
-            {joinError && <Banner tone="error">{joinError}</Banner>}
+    <EntryScreen>
+      {recoveryFailed && (
+        <Banner tone="warning">
+          Session précédente expirée — rejoignez la partie.
+        </Banner>
+      )}
+      {joinError && <Banner tone="error">{joinError}</Banner>}
 
-            <Text className="mb-1 text-center text-2xl font-bold text-moon-100">
-              Comment vous appelle-t-on ?
-            </Text>
-            <Field
-              accessibilityLabel="Votre nom"
-              autoCapitalize="words"
-              autoComplete="off"
-              // A name is not a dictionary word: autocorrect turns "Reda"
-              // into "Read" on submit
-              autoCorrect={false}
-              maxLength={20}
-              onChangeText={setName}
+      <EntryHeading>Entrez votre nom</EntryHeading>
+      <EntryField
+        accessibilityLabel="Votre nom"
+        autoCapitalize="words"
+        autoComplete="off"
+        // A name is not a dictionary word: autocorrect turns "Reda"
+        // into "Read" on submit
+        autoCorrect={false}
+        maxLength={20}
+        onChangeText={setName}
+        onSubmitEditing={handleJoinGame}
+        placeholder="Votre nom"
+        returnKeyType="join"
+        spellCheck={false}
+        value={name}
+      />
+      {isCreator && (
+        <View style={styles.settings}>
+          <View style={styles.setting}>
+            <Text style={styles.label}>Joueurs</Text>
+            <EntryField
+              accessibilityLabel="Nombre de joueurs (facultatif)"
+              keyboardType="number-pad"
+              maxLength={2}
+              onChangeText={setPlayerCount}
               onSubmitEditing={handleJoinGame}
-              placeholder="Votre nom"
-              returnKeyType="join"
-              spellCheck={false}
-              value={name}
+              placeholder="Libre"
+              value={playerCount}
             />
-            {isCreator && (
-              <View className="gap-2">
-                <View className="flex-row gap-3">
-                  <View className="flex-1 gap-2">
-                    <Eyebrow className="text-center">Joueurs</Eyebrow>
-                    <Field
-                      accessibilityLabel="Nombre de joueurs (facultatif)"
-                      keyboardType="number-pad"
-                      maxLength={2}
-                      onChangeText={setPlayerCount}
-                      onSubmitEditing={handleJoinGame}
-                      placeholder="Libre"
-                      value={playerCount}
-                    />
-                  </View>
-                  <View className="flex-1 gap-2">
-                    <Eyebrow className="text-center">Loups-garous</Eyebrow>
-                    <Field
-                      accessibilityLabel="Nombre de loups-garous (facultatif)"
-                      keyboardType="number-pad"
-                      maxLength={2}
-                      onChangeText={setWerewolfCount}
-                      onSubmitEditing={handleJoinGame}
-                      placeholder="Auto"
-                      value={werewolfCount}
-                    />
-                  </View>
-                </View>
-                <Text className="text-center text-sm text-ink-300">
-                  Avec un nombre de joueurs, la partie démarre toute seule dès
-                  que tout le monde est là. Auto : un loup-garou pour trois
-                  joueurs.
-                </Text>
-              </View>
-            )}
-            <Button
-              disabled={name.trim() === ''}
-              label="Entrer dans le village"
-              loading={isJoining}
-              onPress={handleJoinGame}
-            />
-            <Button
-              label="Changer de partie"
-              onPress={handleChangeRoom}
-              size="sm"
-              variant="ghost"
-            />
-
-            {isDev && (
-              <Link asChild href="/modal-test">
-                <Button
-                  label="🧪 Tester les modales"
-                  onPress={() => undefined}
-                  size="sm"
-                  variant="ghost"
-                />
-              </Link>
-            )}
           </View>
-        </KeyboardAvoidingView>
-      </Pressable>
-    </Backdrop>
+          <View style={styles.setting}>
+            <Text style={styles.label}>Loups-garous</Text>
+            <EntryField
+              accessibilityLabel="Nombre de loups-garous (facultatif)"
+              keyboardType="number-pad"
+              maxLength={2}
+              onChangeText={setWerewolfCount}
+              onSubmitEditing={handleJoinGame}
+              placeholder="Auto"
+              value={werewolfCount}
+            />
+          </View>
+        </View>
+      )}
+      {isCreator && (
+        <Text style={styles.hint}>
+          Avec un nombre de joueurs, la partie démarre toute seule dès que tout
+          le monde est là. Auto : un loup-garou pour trois joueurs.
+        </Text>
+      )}
+      <EntryButton
+        disabled={name.trim() === '' || isJoining}
+        label={isJoining ? 'Connexion…' : 'Entrer dans le village'}
+        onPress={handleJoinGame}
+      />
+      <EntryButton
+        label="Changer de partie"
+        onPress={handleChangeRoom}
+        variant="text"
+      />
+
+      {isDev && (
+        <EntryButton
+          label="Tester les modales"
+          onPress={() => router.push('/modal-test')}
+          variant="text"
+        />
+      )}
+    </EntryScreen>
   );
 }
+
+const styles = StyleSheet.create({
+  settings: { flexDirection: 'row', gap: 12 },
+  setting: { flex: 1, gap: 6 },
+  label: {
+    fontFamily: 'BebasNeue_400Regular',
+    fontSize: 16,
+    letterSpacing: 1.5,
+    color: '#c7c0da',
+    textAlign: 'center',
+  },
+  hint: { fontSize: 13, lineHeight: 18, color: '#a59fbe', textAlign: 'center' },
+});

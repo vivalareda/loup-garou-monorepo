@@ -50,10 +50,10 @@ export function SheetFrame({
           current.w === w && current.h === h ? current : { w, h }
         );
       }}
-      style={style}
+      style={[styles.frame, style]}
     >
       {size.w > 0 && size.h > 0 && (
-        <Svg height={size.h} style={StyleSheet.absoluteFill} width={size.w}>
+        <Svg height={size.h} style={styles.drawing} width={size.w}>
           <Defs>
             <LinearGradient id={id} x1="0" x2="0" y1="0" y2="1">
               <Stop offset="0" stopColor="#24213e" />
@@ -79,3 +79,11 @@ export function SheetFrame({
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  // Its own stacking layer, so the drawing below can sit behind every child
+  // and still above whatever is behind the sheet. On web an absolute element
+  // otherwise paints over unpositioned siblings, such as a text input
+  frame: { zIndex: 0 },
+  drawing: { ...StyleSheet.absoluteFill, zIndex: -1 },
+});

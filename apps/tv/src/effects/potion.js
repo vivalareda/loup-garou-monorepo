@@ -11,7 +11,7 @@ import {
   Vector2,
   Vector3,
 } from 'three';
-import { ease } from '../motion.js';
+import { ease, once } from '../motion.js';
 import { clay } from './clay.js';
 import { Effect, spring } from './effect.js';
 import { PREMULTIPLIED, drawing, mirrored, shadowMaterial } from './smoke.js';
@@ -159,7 +159,7 @@ function clawMaterial() {
   });
 }
 
-const drawGhost = () =>
+const drawGhost = once(() =>
   drawing(({ blot, both }) => {
     // prettier-ignore
     blot('#a00', 4, mirrored([
@@ -183,9 +183,10 @@ const drawGhost = () =>
         [0, -0.03],
       ])
     );
-  });
+  })
+);
 
-const drawSkull = () =>
+const drawSkull = once(() =>
   drawing(({ blot, both }) => {
     // prettier-ignore
     blot('#c00', 5, mirrored([
@@ -214,7 +215,8 @@ const drawSkull = () =>
       // prettier-ignore
       blot('#000', 2, [[x - 0.009, -0.14], [x + 0.009, -0.14], [x + 0.009, -0.29], [x - 0.009, -0.29]]);
     }
-  });
+  })
+);
 
 const spot = new Vector3();
 

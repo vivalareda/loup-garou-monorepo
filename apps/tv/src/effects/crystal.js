@@ -10,7 +10,7 @@ import {
   TorusGeometry,
   Vector3,
 } from 'three';
-import { ease } from '../motion.js';
+import { ease, once } from '../motion.js';
 import { clay } from './clay.js';
 import { Effect, spring } from './effect.js';
 
@@ -105,7 +105,7 @@ function ballMaterial() {
 }
 
 /** The back of the game's cards: nobody learns anything from them. */
-function cardTexture() {
+const cardTexture = once(() => {
   const canvas = document.createElement('canvas');
   [canvas.width, canvas.height] = [180, 256];
   const context = canvas.getContext('2d');
@@ -145,7 +145,7 @@ function cardTexture() {
   }
 
   return new CanvasTexture(canvas);
-}
+});
 
 /**
  * The seer's crystal ball. An `eye` opens in it and `cards` circle around it,
@@ -164,12 +164,11 @@ export class Crystal extends Effect {
     this.halo.position.z = -0.05;
     this.ball.add(this.sphere, ring, this.halo);
     this.object.add(this.ball);
-    this.texture = cardTexture();
 
     this.cards = Array.from({ length: 5 }, () => {
       const card = new Mesh(
         new PlaneGeometry(0.042, 0.06),
-        new MeshBasicMaterial({ map: this.texture, side: DoubleSide })
+        new MeshBasicMaterial({ map: cardTexture(), side: DoubleSide })
       );
 
       this.ball.add(card);
@@ -237,11 +236,6 @@ export class Crystal extends Effect {
     }
 
     this.shine(0.045 * bright, 0.035 * bright, 0.15 * bright, ball.position);
-  }
-
-  dispose() {
-    this.texture.dispose();
-    super.dispose();
   }
 }
 

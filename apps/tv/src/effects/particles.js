@@ -10,11 +10,12 @@ import {
   ShaderMaterial,
   Vector2,
 } from 'three';
+import { once } from '../motion.js';
 
 const pixels = new Vector2();
 
 /** A round white glow, to tint. */
-export function softDot() {
+export const softDot = once(() => {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 128;
   const context = canvas.getContext('2d');
@@ -28,7 +29,7 @@ export function softDot() {
   context.fillRect(0, 0, 128, 128);
 
   return new CanvasTexture(canvas);
-}
+});
 
 /** Soft glowing dots: sparks, embers and ashes. A fixed pool, one draw call. */
 export class Particles {

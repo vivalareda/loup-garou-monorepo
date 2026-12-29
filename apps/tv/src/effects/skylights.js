@@ -7,7 +7,7 @@ import {
   RingGeometry,
   Vector3,
 } from 'three';
-import { ease } from '../motion.js';
+import { ease, once } from '../motion.js';
 import { air } from '../sky.js';
 import { Effect } from './effect.js';
 import { drawing, shadowMaterial } from './smoke.js';
@@ -130,7 +130,7 @@ export class HeartOfStars extends Effect {
   }
 }
 
-const drawRooster = () =>
+const drawRooster = once(() =>
   drawing(({ blot }) => {
     // prettier-ignore
     blot('#000', 2, [
@@ -141,7 +141,8 @@ const drawRooster = () =>
       [-0.04, -0.23], [-0.05, -0.4], [0, -0.44], [-0.15, -0.43], [-0.09, -0.39], [-0.09, -0.21], [-0.2, -0.1],
       [-0.25, 0.04], [-0.24, 0.16], [-0.27, 0.12], [-0.29, 0.2], [-0.25, 0.25],
     ]);
-  });
+  })
+);
 
 /** On top of a tree in front of the rising sun, he crows at `crow`. */
 const gold = () =>

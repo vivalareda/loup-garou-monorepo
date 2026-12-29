@@ -180,26 +180,6 @@ export function Banner({
   );
 }
 
-/** Small uppercase label above a value or a section. */
-export function Eyebrow({
-  children,
-  className,
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <Text
-      className={clsx(
-        'text-xs font-semibold uppercase tracking-[2px] text-ink-300',
-        className
-      )}
-    >
-      {children}
-    </Text>
-  );
-}
-
 // Muted tints so each player is recognisable at a glance in lists
 const AVATAR_TINTS = [
   '#5B7F86',

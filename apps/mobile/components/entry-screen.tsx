@@ -5,12 +5,14 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  type StyleProp,
   StyleSheet,
   Text,
   TextInput,
   type TextInputProps,
   useWindowDimensions,
   View,
+  type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, G, Path } from 'react-native-svg';
@@ -22,8 +24,8 @@ import Svg, { Circle, G, Path } from 'react-native-svg';
  * of the game itself.
  */
 
-const CREAM = '#ffe2b5';
-const GROUND = '#141328';
+export const CREAM = '#ffe2b5';
+export const GROUND = '#141328';
 
 // The village is drawn on a 390x202 grid, scaled to the screen's width
 const VILLAGE_RATIO = 390 / 202;
@@ -71,6 +73,33 @@ function Village() {
   );
 }
 
+/**
+ * The dusk sky running down to the village, under the status bar; its
+ * children sit in the sky above the rooftops.
+ */
+export function VillageSky({
+  children,
+  style,
+}: {
+  children: ReactNode;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const insets = useSafeAreaInsets();
+
+  return (
+    <LinearGradient
+      colors={['#100f22', '#262345', '#56436c', '#d68060']}
+      locations={[0, 0.44, 0.77, 1]}
+      style={[styles.sky, { paddingTop: insets.top }, style]}
+    >
+      {children}
+      <View style={{ width: '100%', aspectRatio: VILLAGE_RATIO }}>
+        <Village />
+      </View>
+    </LinearGradient>
+  );
+}
+
 export function EntryScreen({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -87,11 +116,7 @@ export function EntryScreen({ children }: { children: ReactNode }) {
         style={styles.fill}
       >
         {/* Takes the space the form leaves, so it gives way to the keyboard */}
-        <LinearGradient
-          colors={['#100f22', '#262345', '#56436c', '#d68060']}
-          locations={[0, 0.44, 0.77, 1]}
-          style={[styles.sky, { paddingTop: insets.top }]}
-        >
+        <VillageSky style={styles.fill}>
           <View style={styles.titleBox}>
             <Text style={styles.spark}>✦</Text>
             <Text
@@ -100,10 +125,7 @@ export function EntryScreen({ children }: { children: ReactNode }) {
               Loup-Garou
             </Text>
           </View>
-          <View style={{ width: '100%', aspectRatio: VILLAGE_RATIO }}>
-            <Village />
-          </View>
-        </LinearGradient>
+        </VillageSky>
         <View style={[styles.form, { paddingBottom: insets.bottom + 24 }]}>
           {children}
         </View>
@@ -168,7 +190,7 @@ const LIP = 4;
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: GROUND },
   fill: { flex: 1 },
-  sky: { flex: 1, justifyContent: 'flex-end', overflow: 'hidden' },
+  sky: { justifyContent: 'flex-end', overflow: 'hidden' },
   titleBox: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   spark: { fontSize: 20, color: CREAM, marginBottom: 12 },
   title: {

@@ -5,8 +5,15 @@ import {
 } from '@repo/types';
 import { useRouter } from 'expo-router';
 import { useEffect } from 'react';
-import { ScrollView, Share, Text, View } from 'react-native';
-import { Avatar, Backdrop, Banner, Button, Eyebrow } from '@/components/ui';
+import { ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  CREAM,
+  EntryButton,
+  GROUND,
+  VillageSky,
+} from '@/components/entry-screen';
+import { Avatar, Banner } from '@/components/ui';
 import { formatRoomCode } from '@/hooks/room';
 import { useConnectionStore } from '@/hooks/use-connection-store';
 import { useGameStore } from '@/hooks/use-game-store';
@@ -48,20 +55,20 @@ function StartGame({
         : startHint;
 
   return (
-    <View className="gap-3">
-      <Button
+    <View style={styles.startGame}>
+      <EntryButton
         disabled={missing > 0 || isSomeoneAway}
         label={
           expectedPlayers === null ? 'Lancer la partie' : 'Lancer sans attendre'
         }
         onPress={() => socket.emit('lobby:start-game')}
-        variant={expectedPlayers === null ? 'primary' : 'secondary'}
+        variant={expectedPlayers === null ? 'cream' : 'outline'}
       />
-      <Text className="text-center text-sm text-ink-400">{hint}</Text>
+      <Text style={styles.hint}>{hint}</Text>
       {missing <= 0 &&
         werewolfCount !== null &&
         dealtWerewolves < werewolfCount && (
-          <Text className="text-center text-sm text-dawn-300">
+          <Text style={[styles.hint, styles.warning]}>
             À {joinedCount} joueurs, seulement {dealtWerewolves}{' '}
             {dealtWerewolves > 1 ? 'loups-garous' : 'loup-garou'}.
           </Text>
@@ -83,18 +90,16 @@ function Seat({
   isDisconnected?: boolean;
 }) {
   return (
-    <View className="flex-row items-center gap-3 rounded-2xl bg-ink-800/80 px-3 py-2.5">
+    <View style={styles.seat}>
       <Avatar name={name} size={36} />
-      <Text className="flex-1 text-base font-semibold text-moon-100">
+      <Text numberOfLines={1} style={styles.seatName}>
         {name}
       </Text>
-      {isDisconnected && (
-        <Text className="text-xs text-dawn-300">Reconnexion…</Text>
-      )}
-      {isHost && <Text className="text-xs text-moon-500">👑 Hôte</Text>}
+      {isDisconnected && <Text style={styles.away}>Reconnexion…</Text>}
+      {isHost && <Text style={styles.tag}>Hôte</Text>}
       {isSelf && (
-        <View className="rounded-full bg-moon/15 px-2 py-0.5">
-          <Text className="text-xs font-semibold text-moon">Vous</Text>
+        <View style={styles.selfPill}>
+          <Text style={styles.selfLabel}>Vous</Text>
         </View>
       )}
     </View>
@@ -115,6 +120,7 @@ export default function WaitingRoom() {
   const { player } = usePlayerStore();
   const roomCode = useConnectionStore((state) => state.roomCode);
   const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   useEffect(() => {
     if (roleAssigned) {
@@ -148,53 +154,40 @@ export default function WaitingRoom() {
   };
 
   return (
-    <Backdrop>
-      <ScrollView
-        className="flex-1"
-        contentContainerClassName="gap-6 px-6 pb-6 pt-6"
-      >
-        <View className="items-center">
-          <Eyebrow>Salle d'attente</Eyebrow>
-          <Text className="mt-2 text-center text-3xl font-bold text-moon-100">
-            Le village se rassemble
-          </Text>
-        </View>
+    <View style={styles.screen}>
+      {/* The sky scrolls away with the list, so a small phone still shows
+          the players */}
+      <ScrollView bounces={false} style={styles.fill}>
+        <VillageSky>
+          {displayCode && (
+            <View style={styles.codeBox}>
+              <Text style={styles.eyebrow}>Code de la partie</Text>
+              <Text selectable style={styles.code}>
+                {displayCode}
+              </Text>
+              <EntryButton
+                label="Partager le code"
+                onPress={shareCode}
+                variant="text"
+              />
+            </View>
+          )}
+        </VillageSky>
+        <View style={styles.list}>
+          {actionError && <Banner tone="error">{actionError}</Banner>}
 
-        {displayCode && (
-          <View className="items-center gap-3 rounded-3xl border border-moon/25 bg-ink-900/80 p-5">
-            <Eyebrow>Code de la partie</Eyebrow>
-            <Text
-              className="text-4xl font-bold tracking-[6px] text-moon"
-              selectable
-            >
-              {displayCode}
-            </Text>
-            <Button
-              label="Partager le code"
-              onPress={shareCode}
-              size="sm"
-              variant="secondary"
-            />
-          </View>
-        )}
-
-        {actionError && <Banner tone="error">{actionError}</Banner>}
-
-        <View className="gap-2">
-          <View className="mb-1 flex-row items-baseline justify-between">
-            <Eyebrow>Joueurs</Eyebrow>
-            <Text className="text-sm font-semibold text-ink-300">
+          <View style={styles.countRow}>
+            <Text style={styles.eyebrow}>Joueurs</Text>
+            <Text style={styles.count}>
               {expectedPlayers === null
                 ? joinedCount
                 : `${joinedCount} / ${expectedPlayers}`}
             </Text>
           </View>
           {werewolfCount !== null && (
-            <View className="mb-1 flex-row items-baseline justify-between">
-              <Eyebrow>Loups-garous</Eyebrow>
-              <Text className="text-sm font-semibold text-ink-300">
-                {werewolfCount}
-              </Text>
+            <View style={styles.countRow}>
+              <Text style={styles.eyebrow}>Loups-garous</Text>
+              <Text style={styles.count}>{werewolfCount}</Text>
             </View>
           )}
           <Seat
@@ -214,7 +207,7 @@ export default function WaitingRoom() {
       </ScrollView>
 
       {/* Outside the scrolled list, so a big lobby does not push it away */}
-      <View className="gap-3 px-6 pb-4 pt-3">
+      <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
         {isHost ? (
           <StartGame
             settings={lobbySettings}
@@ -222,20 +215,82 @@ export default function WaitingRoom() {
             joinedCount={joinedCount}
           />
         ) : (
-          <Text className="text-center text-sm text-ink-400">
+          <Text style={styles.hint}>
             {expectedPlayers === null
               ? "L'hôte lance la partie quand tout le monde est là."
               : autoStartHint(expectedPlayers)}
           </Text>
         )}
 
-        <Button
+        <EntryButton
           label="Quitter la partie"
           onPress={leaveRoom}
-          size="sm"
-          variant="ghost"
+          variant="text"
         />
       </View>
-    </Backdrop>
+    </View>
   );
 }
+
+const LILAC = '#c7c0da';
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: GROUND },
+  fill: { flex: 1 },
+  codeBox: { alignItems: 'center', paddingTop: 20 },
+  eyebrow: {
+    fontFamily: 'BebasNeue_400Regular',
+    fontSize: 16,
+    letterSpacing: 2,
+    color: LILAC,
+  },
+  code: {
+    fontFamily: 'BebasNeue_400Regular',
+    fontSize: 52,
+    letterSpacing: 6,
+    color: CREAM,
+  },
+  list: { paddingHorizontal: 28, paddingTop: 12, paddingBottom: 16, gap: 8 },
+  countRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+  },
+  count: {
+    fontFamily: 'BebasNeue_400Regular',
+    fontSize: 18,
+    letterSpacing: 1,
+    color: CREAM,
+  },
+  seat: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#4d4966',
+    backgroundColor: '#23213c',
+  },
+  seatName: {
+    flex: 1,
+    fontFamily: 'BebasNeue_400Regular',
+    fontSize: 22,
+    letterSpacing: 1,
+    color: CREAM,
+  },
+  away: { fontSize: 12, color: '#ffc97f' },
+  tag: { fontSize: 12, color: LILAC },
+  selfPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255, 226, 181, 0.15)',
+  },
+  selfLabel: { fontSize: 12, fontWeight: '600', color: CREAM },
+  footer: { paddingHorizontal: 28, paddingTop: 12, gap: 4 },
+  startGame: { gap: 10 },
+  hint: { fontSize: 13, lineHeight: 18, color: '#a59fbe', textAlign: 'center' },
+  warning: { color: '#ffc97f' },
+});

@@ -1,37 +1,23 @@
 import { clsx } from 'clsx';
 import { LinearGradient } from 'expo-linear-gradient';
 import { type ReactNode, useId } from 'react';
-import {
-  ActivityIndicator,
-  ImageBackground,
-  Pressable,
-  Text,
-  TextInput,
-  type TextInputProps,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { palette } from '@/lib/palette';
 
 /**
  * The app's shared building blocks. Every screen is a Backdrop holding
- * Buttons, Fields, Banners and Avatars, so the night-village look lives
+ * Buttons, Banners and Avatars, so the night-village look lives
  * here instead of being re-typed as class lists on each screen.
  */
-
-const ARTWORK = require('@/assets/join-screen-background-3.png');
-
-// The artwork's width / height (1024 x 1536)
-const ARTWORK_RATIO = 2 / 3;
 
 type BackdropProps = {
   children: ReactNode;
   /**
-   * `artwork` shows the title art behind the content (entry screens);
    * `moonlit` is the purple night of the role card (game screen).
    */
-  variant?: 'artwork' | 'moonlit' | 'night';
+  variant?: 'moonlit' | 'night';
   /**
    * Lets the content run under the home indicator, for a sheet resting on
    * the screen's bottom edge; that sheet then pads the inset itself.
@@ -41,7 +27,7 @@ type BackdropProps = {
 
 // Top-to-bottom sky gradients for the plain variants
 const SKIES: Record<
-  Exclude<BackdropProps['variant'], 'artwork' | 'moonlit' | undefined>,
+  Exclude<BackdropProps['variant'], 'moonlit' | undefined>,
   [string, string]
 > = {
   night: [palette.ink[800], palette.ink[950]],
@@ -74,32 +60,6 @@ export function Backdrop({
           </Defs>
           <Rect fill={`url(#${skyId})`} height="100%" width="100%" />
         </Svg>
-        <SafeAreaView className="flex-1" edges={edges}>
-          {children}
-        </SafeAreaView>
-      </View>
-    );
-  }
-
-  if (variant === 'artwork') {
-    return (
-      <View className="flex-1 bg-ink-950">
-        {/* Full-width at the top so the title is never cropped; the
-            gradient fades its bottom edge into the solid ink below */}
-        <ImageBackground
-          className="absolute left-0 right-0 top-0"
-          // On web the image keeps its own height unless told otherwise
-          imageStyle={{ height: '100%' }}
-          resizeMode="cover"
-          source={ARTWORK}
-          style={{ width: '100%', aspectRatio: ARTWORK_RATIO }}
-        >
-          <LinearGradient
-            colors={['transparent', palette.ink[950]]}
-            locations={[0.55, 0.95]}
-            style={{ flex: 1 }}
-          />
-        </ImageBackground>
         <SafeAreaView className="flex-1" edges={edges}>
           {children}
         </SafeAreaView>
@@ -190,21 +150,6 @@ export function Button({
   );
 }
 
-/** A large centered text input on a translucent ink surface. */
-export function Field({ className, ...props }: TextInputProps) {
-  return (
-    <TextInput
-      className={clsx(
-        'h-16 rounded-2xl border border-ink-500 bg-ink-900/90 px-4 text-center text-2xl font-bold text-moon-100',
-        className
-      )}
-      placeholderTextColor={palette.ink[400]}
-      selectionColor={palette.moon.DEFAULT}
-      {...props}
-    />
-  );
-}
-
 const BANNER_TONES = {
   warning: { box: 'border-dawn/40 bg-dawn/15', text: 'text-dawn-300' },
   error: { box: 'border-blood/50 bg-blood/20', text: 'text-blood-300' },
@@ -232,26 +177,6 @@ export function Banner({
         {children}
       </Text>
     </View>
-  );
-}
-
-/** Small uppercase label above a value or a section. */
-export function Eyebrow({
-  children,
-  className,
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <Text
-      className={clsx(
-        'text-xs font-semibold uppercase tracking-[2px] text-ink-300',
-        className
-      )}
-    >
-      {children}
-    </Text>
   );
 }
 

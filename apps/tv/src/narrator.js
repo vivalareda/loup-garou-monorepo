@@ -2,6 +2,7 @@ import {
   AdditiveBlending,
   Box3,
   CanvasTexture,
+  Color,
   Group,
   MeshBasicMaterial,
   Object3D,
@@ -11,8 +12,48 @@ import {
   Vector3,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Bow } from './effects/bow.js';
+import { Candles } from './effects/candles.js';
+import { Crystal } from './effects/crystal.js';
+import { Gun } from './effects/gun.js';
+import { Lovers } from './effects/lovers.js';
+import { Potion } from './effects/potion.js';
+import { Scales } from './effects/scales.js';
+import { Fireworks, HeartOfStars, Rooster } from './effects/skylights.js';
+import { Village } from './effects/village.js';
+import { Werewolves } from './effects/werewolves.js';
 import { Idling, clamp, ease, improvise, pulse, sway } from './motion.js';
 import { Lights } from './paint.js';
+import { Sky, air } from './sky.js';
+
+/** What he can conjure: acting files ask for them by name. */
+const EFFECTS = {
+  bow: Bow,
+  candles: Candles,
+  crystal: Crystal,
+  fireworks: Fireworks,
+  gun: Gun,
+  heartOfStars: HeartOfStars,
+  lovers: Lovers,
+  potion: Potion,
+  rooster: Rooster,
+  scales: Scales,
+  village: Village,
+  werewolves: Werewolves,
+};
+
+const CANDLE = new Color(1, 1, 1);
+const BLOOD = new Color(1, 0.22, 0.12);
+
+/** The middle of his open hand, from his wrist, in its bone's axes. */
+const PALM = new Vector3(0, 0.085, 0);
+
+/** His right arm holding something up on his palm: nod, tilt and yaw. */
+const PALM_UP = {
+  upperarmR: [-6, 4, 0],
+  forearmR: [14, -22, 0],
+  handR: [22, -52, 0],
+};
 
 const X = new Vector3(1, 0, 0);
 const UP = new Vector3(0, 1, 0);
@@ -161,6 +202,12 @@ export class Narrator {
     this.bones = {};
     this.speech = null;
     this.beats = [];
+    /** What he conjures for this clip, and all that is still in the air. */
+    this.live = [];
+    this.effects = [];
+    this.sky = new Sky();
+    this.cast = new Color();
+    this.palm = new Vector3();
     this.idling = new Idling(Math.floor(Math.random() * 1e9));
     this.nextBlink = 1;
     this.dart = [0, 0];
@@ -205,6 +252,7 @@ export class Narrator {
           blending: AdditiveBlending,
           depthWrite: false,
         });
+        this.glass = node.material;
       } else if (name in PAINTED) {
         if (!paintedCache.has(orig)) {
           paintedCache.set(orig, this.lights.paint(orig, PAINTED[name]));
@@ -219,8 +267,8 @@ export class Narrator {
     this.flameAnchor = new Object3D();
     this.glow = makeGlow();
     this.glow.scale.setScalar(0.62);
-    const flame = scene.getObjectByName('Flame');
-    const spot = new Box3().setFromObject(flame).getCenter(new Vector3());
+    this.flame = scene.getObjectByName('Flame');
+    const spot = new Box3().setFromObject(this.flame).getCenter(new Vector3());
     const { lantern } = this.bones;
 
     for (const item of [this.flameAnchor, this.glow]) {
@@ -234,11 +282,54 @@ export class Narrator {
     this.speech = speech;
     this.beats =
       acting?.beats ?? improvise(speech, Math.round(speech.duration * 1000));
+    this.sky.follow(acting?.sky);
+    this.conjure(acting?.effects ?? []);
+  }
+
+  conjure(wanted) {
+    const before = this.live;
+
+    this.live = wanted.map(({ name, cues, lingers }) => {
+      const Effect = EFFECTS[name];
+
+      // What a clip left there for the next one: the wolves, a potion...
+      let effect = before.find((one) => one instanceof Effect && one.lingers);
+
+      if (effect) effect.follow(cues);
+      else {
+        effect = new Effect(cues);
+        this.effects.push(effect);
+        this.object.add(effect.object);
+      }
+
+      if (lingers !== undefined) effect.lingers = lingers;
+      else if ('wanted' in effect) effect.lingers = false;
+
+      return effect;
+    });
+
+    for (const effect of before) {
+      if (!this.live.includes(effect)) effect.release();
+    }
   }
 
   hush() {
     this.speech = null;
     this.beats = [];
+    this.sky.skip();
+
+    this.live = this.live.filter((effect) => {
+      if (!effect.lingers) effect.release();
+
+      return effect.lingers;
+    });
+  }
+
+  /** Back to an empty hand and a quiet night: what is in the air fades away. */
+  settle() {
+    for (const effect of this.live) effect.release();
+    this.live = [];
+    this.sky.rest();
   }
 
   /** Rotates a bone around the world's axes, in degrees. Zero allocations. */
@@ -275,7 +366,15 @@ export class Narrator {
       face.cheekSquint = 0.08 * pace;
     }
 
-    const goal = { lean: 0, gesture: 0, lantern: 0, lids: 0 };
+    const goal = {
+      lean: 0,
+      gesture: 0,
+      lantern: 0,
+      lids: 0,
+      palm: 0,
+      flame: 0,
+    };
+
     const head = [0, 0, 0];
     const gaze = [0, 0];
     const clock = speech ? said : t;
@@ -310,6 +409,9 @@ export class Narrator {
         }
       }
     }
+
+    // He holds up what is in his hand, between two clips too
+    if (this.live.some((effect) => effect.holding)) goal.palm = 1;
 
     const glide = (name, value, seconds) => {
       const from = this.smooth[name] ?? value;
@@ -371,6 +473,8 @@ export class Narrator {
     const lean = glide('lean', goal.lean, 0.12);
     const gesture = glide('gesture', goal.gesture, 0.1);
     const raised = glide('lantern', goal.lantern, 0.15);
+    const palm = glide('palm', goal.palm, 0.16);
+    const flame = glide('flame', goal.flame, 0.12);
     const nod = glide('nod', head[0], 0.1);
     const tilt = glide('tilt', head[1], 0.1);
     const yaw = glide('yaw', head[2], 0.1);
@@ -399,19 +503,27 @@ export class Narrator {
       0.6 * tilt + 1.8 * sway(0.15, 10, t),
       0.55 * yaw + 2.2 * sway(0.12, 12, t)
     );
-    this.turn(
+    // Holding something up, he keeps that hand almost still
+    const loose = 1 - 0.75 * palm;
+
+    const arm = (name, ...turns) => {
+      const up = PALM_UP[name];
+      this.turn(name, ...turns.map((angle, i) => angle * loose + up[i] * palm));
+    };
+
+    arm(
       'upperarmR',
       -9 * gesture - 3 * accent + 1.2 * sway(0.13, 13, t),
       3 * gesture + sway(0.1, 14, t),
       -5 * gesture + 1.5 * sway(0.12, 15, t)
     );
-    this.turn(
+    arm(
       'forearmR',
       -9 * gesture - 7 * accent + 2 * sway(0.16, 16, t),
       2 * sway(0.2, 17, t),
       -9 * gesture + 3 * sway(0.14, 18, t)
     );
-    this.turn(
+    arm(
       'handR',
       7 * gesture - 9 * accent + 3 * sway(0.22, 19, t),
       8 * gesture + 4 * sway(0.19, 20, t),
@@ -435,8 +547,49 @@ export class Narrator {
     this.turn('eyeL', -lookUp, 0, lookX);
     this.turn('eyeR', -lookUp, 0, lookX);
 
-    const flicker = 1 + 0.1 * sway(2.3, 3, t) + 0.07 * sway(5.1, 8, t);
+    const flicker =
+      (1 + 0.1 * sway(2.3, 3, t) + 0.07 * sway(5.1, 8, t)) *
+      clamp(1 + flame, 0, 2) *
+      // Nobody needs a lantern by day
+      (1 - ease(0.3, 0.62, air.sun.value));
+
+    this.sky.update(speech ? said : 0, dt);
+    this.updateEffects(speech ? said : null, dt, camera);
+    const blood = air.blood.value;
+    this.lights.tint(blood, air.sun.value);
     this.lights.update(camera, this.flameAnchor, flicker);
     this.glow.material.opacity = 0.6 * flicker;
+    this.flame.visible = flicker > 0.05;
+    this.glass.opacity = 0.08 + 0.32 * Math.min(1, flicker);
+    this.glow.material.color.copy(CANDLE).lerp(BLOOD, blood);
+  }
+
+  updateEffects(said, dt, camera) {
+    this.palm.copy(PALM);
+    this.bones.handR.node.updateWorldMatrix(true, false);
+    this.bones.handR.node.localToWorld(this.palm);
+    air.blood.value = 0;
+    this.cast.setRGB(0, 0, 0);
+    let from = this.palm;
+
+    for (const effect of this.effects) {
+      effect.update(
+        this.live.includes(effect) ? said : null,
+        dt,
+        this.palm,
+        camera
+      );
+      air.blood.value = Math.max(air.blood.value, effect.blood ?? 0);
+
+      if (effect.light.r > this.cast.r) from = effect.lightAt;
+      this.cast.add(effect.light);
+
+      if (!effect.finished) continue;
+      effect.object.removeFromParent();
+      effect.dispose();
+    }
+
+    this.effects = this.effects.filter((effect) => !effect.finished);
+    this.lights.cast(this.cast, from, camera);
   }
 }

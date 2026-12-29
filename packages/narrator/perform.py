@@ -139,7 +139,7 @@ moves = {name: np.zeros(len(T)) for name in ("lean", "gesture", "lantern", "lids
 for beat in beats:
     weight = window(beat["from"], beat["to"], beat.get("in", 0.4), beat.get("out", 0.5))
     for name, value in beat.items():
-        if name in ("from", "to", "in", "out"):
+        if name in ("from", "to", "in", "out", "palm", "flame"):  # the last two: TV only
             continue
         if name == "gaze":
             gaze += np.array(value)[:, None] * weight

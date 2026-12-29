@@ -17,6 +17,7 @@ const LIGHT_UNIFORMS = /* glsl */ `
   uniform vec3 uKeyColor, uKeyDir;
   uniform vec3 uFillColor, uFillDir;
   uniform vec3 uFlameColor, uFlamePos;
+  uniform vec3 uSpellColor, uSpellPos;
   uniform vec3 uRimColor;
   uniform vec3 uGain;
   uniform float uWrap, uSss, uSpec, uShininess, uMetal, uMoon, uFlameGain;
@@ -52,6 +53,12 @@ const VERT_LIT_BODY = /* glsl */ `
   float fAtten = smoothstep(2.4, 0.0, d2) / (0.045 + d2);
   vec3 flameLight = uFlameColor * (fAtten * uFlameGain);
   diffuse += flameLight * max(0.0, (dot(N, Lf) + 0.25) / 1.25);
+
+  vec3 toSpell = uSpellPos - mvPosition.xyz;
+  float s2d = dot(toSpell, toSpell);
+  vec3 Ls = toSpell * inversesqrt(max(s2d, 0.0001));
+  vec3 spellLight = uSpellColor * (smoothstep(1.2, 0.0, s2d) / (0.03 + s2d));
+  diffuse += spellLight * max(0.0, (dot(N, Ls) + 0.25) / 1.25);
 
   vec3 spec = vec3(0.0);
   if (uSpec > 0.0) {
@@ -128,11 +135,18 @@ const PIXEL_FRAG_BODY = /* glsl */ `
   mediump vec3 flameLight = uFlameColor * (fAtten * uFlameGain);
   diffuse += flameLight * max(0.0, (dot(N, Lf) + 0.25) / 1.25);
 
+  mediump vec3 toSpell = uSpellPos + vViewPos;
+  mediump float s2d = dot(toSpell, toSpell);
+  mediump vec3 Ls = toSpell * inversesqrt(max(s2d, 0.0001));
+  mediump vec3 spellLight = uSpellColor * (smoothstep(1.2, 0.0, s2d) / (0.03 + s2d));
+  diffuse += spellLight * max(0.0, (dot(N, Ls) + 0.25) / 1.25);
+
   mediump vec3 Hk = normalize(uKeyDir + V);
   mediump float sk = pow(max(0.0, dot(N, Hk)), uShininess);
   mediump vec3 Hf = normalize(Lf + V);
   mediump float sf = pow(max(0.0, dot(N, Hf)), uShininess * 0.8);
-  mediump vec3 spec = (uKeyColor * sk + flameLight * sf * 1.35) * uSpec;
+  mediump float ss = pow(max(0.0, dot(N, normalize(Ls + V))), uShininess * 0.8);
+  mediump vec3 spec = (uKeyColor * sk + flameLight * sf * 1.35 + spellLight * ss) * uSpec;
   if (uMetal > 0.0) {
     mediump vec3 R = reflect(-V, N);
     mediump float rHemi = 0.5 + 0.5 * dot(R, uUp);
@@ -147,6 +161,16 @@ const PIXEL_FRAG_BODY = /* glsl */ `
 
   vec3 outgoingLight = diffColor * diffuse + spec + rim;
 `;
+
+/** The light from above, at dawn and by day. */
+const DAWN = [
+  new Color('#d08a72').multiplyScalar(0.6),
+  new Color('#cfe2ea').multiplyScalar(0.72),
+];
+
+const DAWN_RIM = new Color('#ffa869');
+const BLOOD_RIM = new Color('#ff4a36');
+const BLOOD_FLAME = new Color('#ff2a14').multiplyScalar(0.26);
 
 const WORLD_UP = new Vector3(0, 1, 0);
 
@@ -165,9 +189,41 @@ export class Lights {
       uFillDir: { value: new Vector3() },
       uFlameColor: { value: new Color('#ff8533').multiplyScalar(0.22) },
       uFlamePos: { value: new Vector3() },
+      // Whatever he conjures in his hand (see effects/); black when nothing is
+      uSpellColor: { value: new Color(0, 0, 0) },
+      uSpellPos: { value: new Vector3() },
       uRimColor: { value: new Color('#7ec0d8') },
     };
     this.flameColor = this.uniforms.uFlameColor.value.clone();
+    this.flame = this.flameColor.clone();
+    this.rimColor = this.uniforms.uRimColor.value.clone();
+    this.skyColor = this.uniforms.uSky.value.clone();
+    this.fillColor = this.uniforms.uFillColor.value.clone();
+    this.keyColor = this.uniforms.uKeyColor.value.clone();
+  }
+
+  /**
+   * @param {number} blood 0 on a normal night, 1 under a blood moon
+   * @param {number} sun 0 at night, 0.5 on the horizon, 1 in broad daylight
+   */
+  tint(blood, sun) {
+    const { uRimColor, uKeyColor, uSky, uFillColor } = this.uniforms;
+    const low = Math.min(1, sun * 2);
+    const high = Math.max(0, sun * 2 - 1);
+
+    const mix = (value, night) =>
+      value.copy(night).lerp(DAWN[0], low).lerp(DAWN[1], high);
+
+    mix(uSky.value, this.skyColor);
+    uRimColor.value
+      .copy(this.rimColor)
+      .lerp(DAWN_RIM, low * (1 - 0.35 * high))
+      .lerp(BLOOD_RIM, blood);
+    uKeyColor.value
+      .copy(this.keyColor)
+      .multiplyScalar((1 - 0.3 * blood) * (1 + 0.12 * high));
+    uFillColor.value.copy(this.fillColor).multiplyScalar(1 + 0.8 * high);
+    this.flame.copy(this.flameColor).lerp(BLOOD_FLAME, blood);
   }
 
   /** Updates view-space light directions and dynamic lantern position each frame. */
@@ -181,7 +237,19 @@ export class Lights {
     flameAnchor
       .getWorldPosition(uFlamePos.value)
       .applyMatrix4(camera.matrixWorldInverse);
-    uFlameColor.value.copy(this.flameColor).multiplyScalar(flicker);
+    uFlameColor.value.copy(this.flame).multiplyScalar(flicker);
+  }
+
+  /**
+   * Lights him from what he conjured.
+   * @param {Color} color black turns it off
+   * @param {Vector3} at in the world
+   */
+  cast(color, at, camera) {
+    this.uniforms.uSpellColor.value.copy(color);
+    this.uniforms.uSpellPos.value
+      .copy(at)
+      .applyMatrix4(camera.matrixWorldInverse);
   }
 
   /** Builds a painted material: vertex-lit for large surfaces, per-pixel for tiny glossy heroes. */

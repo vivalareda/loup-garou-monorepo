@@ -1,19 +1,15 @@
 import {
-  BufferAttribute,
-  BufferGeometry,
-  LinearFilter,
-  Mesh,
   NeutralToneMapping,
   PerspectiveCamera,
   Scene,
-  ShaderMaterial,
   TextureLoader,
   WebGLRenderer,
 } from 'three';
 import { CodeScreen, readable } from './code-screen.js';
 import { Narrator } from './narrator.js';
 import { Room, findRoom } from './room.js';
-import { Voice, readJson } from './voice.js';
+import { paintBackdrop } from './sky.js';
+import { Voice } from './voice.js';
 
 /** Played by "Tester la voix": the clip he has the most to do in. */
 const SAMPLE = 'night/village-falls-asleep';
@@ -62,65 +58,21 @@ addEventListener('resize', fit);
 
 fit();
 
-/**
- * Full-screen forest backdrop drawn at z = 1.0 AFTER the opaque narrator so
- * Early-Z rejects the ~40% of screen pixels hidden behind him.
- */
-function makeBackdrop(texture) {
-  const geometry = new BufferGeometry();
-  geometry.setAttribute(
-    'position',
-    new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)
-  );
+const textures = new TextureLoader();
 
-  const material = new ShaderMaterial({
-    uniforms: { uMap: { value: texture } },
-    vertexShader: /* glsl */ `
-      varying vec2 vUv;
-      void main() {
-        vUv = position.xy * 0.5 + 0.5;
-        gl_Position = vec4(position.xy, 0.99999, 1.0);
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform sampler2D uMap;
-      varying vec2 vUv;
-      void main() {
-        gl_FragColor = texture2D(uMap, vUv);
-      }
-    `,
-    depthTest: true,
-    depthWrite: false,
-    toneMapped: false,
-  });
-
-  const mesh = new Mesh(geometry, material);
-  mesh.frustumCulled = false;
-  mesh.renderOrder = 50;
-
-  return mesh;
-}
-
-const [narrator, forest, nightfall] = await Promise.all([
+const [narrator, forest, trees] = await Promise.all([
   Narrator.load('./narrator.glb'),
-  new TextureLoader().loadAsync('./forest.jpg'),
-  readJson('./acting/night/village-falls-asleep.json'),
+  textures.loadAsync('./forest.jpg'),
+  textures.loadAsync('./trees.png'),
 ]);
-
-// forest.jpg is already sRGB and tone-mapped by Cycles; draw directly to the sRGB framebuffer
-forest.generateMipmaps = false;
-
-forest.minFilter = LinearFilter;
-
-forest.magFilter = LinearFilter;
 
 narrator.object.traverse((node) => {
   if (node.isSprite || node.material?.transparent) node.renderOrder = 100;
 });
 
-scene.add(narrator.object, makeBackdrop(forest));
+scene.add(narrator.object, paintBackdrop(forest, trees));
 
-const voice = new Voice(narrator, { [SAMPLE]: nightfall });
+const voice = new Voice(narrator);
 
 // ---- joining a game
 
@@ -183,6 +135,7 @@ function leave(message) {
   room?.leave();
   room = null;
   voice.stop();
+  narrator.settle();
   openCodeScreen(message);
 }
 

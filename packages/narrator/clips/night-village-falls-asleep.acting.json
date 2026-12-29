@@ -1,0 +1,94 @@
+{
+  "sky": [
+    { "at": 0, "sun": 0.62, "over": 1.3 },
+    { "at": 3.6, "sun": 0, "over": 5.6 },
+    { "at": 7.8, "stars": 0.9, "over": 3 },
+    { "at": 20.5, "stars": 0, "over": 4 }
+  ],
+  "effects": [
+    {
+      "name": "village",
+      "cues": {
+        "show": 2.3,
+        "lights": 8.4,
+        "doomed": 10.4,
+        "safe": 14.3,
+        "out": [17.0, 19.4],
+        "dust": 20.0,
+        "away": 20.5
+      }
+    }
+  ],
+  "beats": [
+    {
+      "from": 0.1,
+      "to": 1.6,
+      "gaze": [14, 8],
+      "head": [-4, 3, 13],
+      "browInnerUp": 0.2
+    },
+    { "from": 2.0, "to": 20.9, "in": 0.6, "out": 0.6, "palm": 1 },
+    {
+      "from": 2.3,
+      "to": 4.6,
+      "gaze": [-33, -14],
+      "head": [6, -4, -16],
+      "mouthSmile": 0.35,
+      "cheekSquint": 0.2
+    },
+    { "from": 5.2, "to": 7.6, "in": 0.6, "gaze": [18, 7], "head": [-3, 4, 17] },
+    {
+      "from": 8.3,
+      "to": 9.8,
+      "gaze": [-12, 16],
+      "head": [-8, 3, -11],
+      "lantern": 0.9
+    },
+    {
+      "from": 10.3,
+      "to": 11.9,
+      "gaze": [-33, -14],
+      "head": [6, -4, -16],
+      "browInnerUp": 0.5
+    },
+    {
+      "from": 12.4,
+      "to": 14.4,
+      "gaze": [0, 0],
+      "head": [2, 0, 0],
+      "lean": 1,
+      "browDown": 0.55,
+      "eyeSquint": 0.35
+    },
+    {
+      "from": 15.6,
+      "to": 16.4,
+      "gaze": [0, 0],
+      "head": [-3, 0, 0],
+      "browInnerUp": 0.35
+    },
+    { "from": 17.0, "to": 17.9, "in": 0.45, "lids": 0.9, "head": [6, -3, -6] },
+    {
+      "from": 18.4,
+      "to": 20.0,
+      "gaze": [-33, -14],
+      "head": [6, -4, -16],
+      "mouthSmile": 0.35
+    },
+    {
+      "from": 20.2,
+      "to": 21.0,
+      "gaze": [-30, 4],
+      "head": [-3, 3, -14],
+      "mouthSmile": 0.45
+    },
+    {
+      "from": 21.2,
+      "to": 22.3,
+      "gaze": [0, 0],
+      "head": [5, 4, 0],
+      "lids": 0.4,
+      "mouthSmile": 0.5
+    }
+  ]
+}

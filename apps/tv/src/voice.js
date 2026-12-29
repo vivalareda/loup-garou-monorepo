@@ -10,13 +10,9 @@ export async function readJson(url) {
 
 /** Plays the clips, with the narrator acting them. */
 export class Voice {
-  /**
-   * @param {import('./narrator.js').Narrator} narrator
-   * @param {Record<string, object>} acting what he does, for the clips it was written for
-   */
-  constructor(narrator, acting) {
+  /** @param {import('./narrator.js').Narrator} narrator */
+  constructor(narrator) {
     this.narrator = narrator;
-    this.acting = acting;
     /** Seconds the lips wait for the sound: TVs and sound bars lag. */
     this.delay = Number(localStorage.getItem('delay') ?? 0);
     this.playing = null;
@@ -31,10 +27,12 @@ export class Voice {
     this.playing = turn;
 
     try {
-      const [lips, sound] = await Promise.all([
+      const [lips, sound, acting] = await Promise.all([
         // Without its lip sync, a clip is still worth hearing
         readJson(`./lipsync/${clip}.json`).catch(console.error),
         fetch(`./audio/${clip}.mp3`),
+        // Without one, he improvises
+        readJson(`./acting/${clip}.json`).catch(console.error),
       ]);
 
       if (!sound.ok) throw new Error(`No recording of ${clip}`);
@@ -42,7 +40,7 @@ export class Voice {
 
       try {
         if (this.playing !== turn) return;
-        await this.playToEnd(turn, new Audio(url), lips, this.acting[clip]);
+        await this.playToEnd(turn, new Audio(url), lips, acting);
       } finally {
         URL.revokeObjectURL(url);
       }

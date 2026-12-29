@@ -1,0 +1,25 @@
+{
+  "sky": [{ "sun": 0, "stars": 0, "over": 1.5 }],
+  "effects": [
+    { "name": "crystal", "cues": { "close": 0.7, "secret": 1.2, "away": 1.6 } }
+  ],
+  "beats": [
+    { "from": -5, "to": 1.8, "in": 0.6, "out": 0.6, "palm": 1 },
+    {
+      "from": 0.0,
+      "to": 1.0,
+      "gaze": [-33, -14],
+      "head": [6, -4, -16],
+      "in": 0.2
+    },
+    {
+      "from": 1.2,
+      "to": 2.0,
+      "gaze": [0, 0],
+      "head": [2, 0, 0],
+      "in": 0.25,
+      "lids": 0.5,
+      "mouthSmile": 0.25
+    }
+  ]
+}

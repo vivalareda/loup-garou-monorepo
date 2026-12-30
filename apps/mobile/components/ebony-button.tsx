@@ -134,6 +134,8 @@ export function GhostButton({
   return (
     <Pressable
       accessibilityRole="button"
+      // NativeWind would drop the style: see EntryButton
+      cssInterop={false}
       onPress={onPress}
       style={({ pressed }) => [styles.ghost, pressed && { opacity: 0.6 }]}
     >

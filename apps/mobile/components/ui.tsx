@@ -120,7 +120,8 @@ export function Button({
       accessibilityRole="button"
       accessibilityState={{ disabled: inactive, busy: loading }}
       className={clsx(
-        'flex-row items-center justify-center rounded-2xl',
+        // Not a style function: on phones NativeWind drops those
+        'flex-row items-center justify-center rounded-2xl active:opacity-75',
         size === 'md' ? 'min-h-14 px-6' : 'min-h-10 px-4',
         style.box,
         inactive && 'opacity-40',
@@ -128,7 +129,6 @@ export function Button({
       )}
       disabled={inactive}
       onPress={onPress}
-      style={({ pressed }) => (pressed ? { opacity: 0.75 } : undefined)}
     >
       {loading && (
         <ActivityIndicator

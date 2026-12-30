@@ -72,7 +72,9 @@ async function read(path) {
 /** Seconds of silence after each clip, for what is left in the air. */
 const PAUSE = 1.6;
 const names = clip.split('+');
-const starts = [];
+
+/** What is heard, and when: his voice, and the sounds of his acting files. */
+const tracks = [];
 let length = 0;
 
 for (const name of names) {
@@ -81,15 +83,29 @@ for (const name of names) {
     'utf8'
   );
 
-  starts.push(length);
+  const acting = await readFile(
+    join(clips, `${name.replace('/', '-')}.acting.json`),
+    'utf8'
+  );
+
+  tracks.push({ file: join(audio, `${name}.mp3`), at: length, volume: 1 });
+
+  for (const { name: sound, at, volume = 1 } of JSON.parse(acting).sounds ?? [])
+    tracks.push({
+      file: join(audio, `../sounds/${sound}.mp3`),
+      at: length + at,
+      volume,
+    });
+
   length += JSON.parse(lips).duration + PAUSE;
 }
 
 const voices = [
-  ...starts.map(
-    (s, i) => `[${i + 1}]adelay=${Math.round(s * 1000)}:all=1[v${i}]`
+  ...tracks.map(
+    ({ at, volume }, i) =>
+      `[${i + 1}]volume=${volume},adelay=${Math.round(at * 1000)}:all=1[v${i}]`
   ),
-  `${starts.map((_, i) => `[v${i}]`).join('')}amix=${starts.length}:normalize=0[voice]`,
+  `${tracks.map((_, i) => `[v${i}]`).join('')}amix=${tracks.length}:normalize=0[voice]`,
 ].join(';');
 
 const video = stills.length === 0;
@@ -100,7 +116,7 @@ const ffmpeg =
     'ffmpeg',
     // prettier-ignore
     ['-y', '-v', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', FPS, '-i', '-',
-      ...names.flatMap((name) => ['-i', join(audio, `${name}.mp3`)]),
+      ...tracks.flatMap(({ file }) => ['-i', file]),
       '-filter_complex', voices, '-map', '0:v', '-map', '[voice]', '-c:v', 'libx264', '-crf', '17', '-pix_fmt', 'yuv420p',
       '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out],
     { stdio: ['pipe', 'inherit', 'inherit'] }

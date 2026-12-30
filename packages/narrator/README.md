@@ -82,6 +82,8 @@ beats, some things only exist on the TV and `perform.py` ignores them:
   `werewolves/fall-asleep`
 - `"sky": [{ "at", "over", "sun", "stars" }]` moves the sky, from night
   (`"sun": 0`) to day. It stays there for the next clips
+- `"sounds": [{ "name", "at", "volume" }]` plays things from `sounds/` over his
+  voice. One in a clip at most, and none in most of them: more was too much
 
 Never show more than the voice says: everybody can see the TV.
 
@@ -100,4 +102,5 @@ pnpm --filter tv run preview werewolves/wake-up+werewolves/fall-asleep /tmp/turn
 
 Head and hands start from the MakeHuman base mesh, and the skin, eye, teeth and
 tongue textures from its system assets, both CC0. The face shapes are the CC0
-MakeHuman packs `faceunits01` and `visemes02`, by Mika Suominen.
+MakeHuman packs `faceunits01` and `visemes02`, by Mika Suominen. The sound
+effects in `sounds/` were made with ElevenLabs.

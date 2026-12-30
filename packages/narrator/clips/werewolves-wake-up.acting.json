@@ -15,6 +15,7 @@
       }
     }
   ],
+  "sounds": [{ "name": "howl", "at": 1.45, "volume": 0.66 }],
   "beats": [
     {
       "from": 0.2,

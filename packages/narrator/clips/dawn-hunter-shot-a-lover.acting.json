@@ -26,6 +26,7 @@
       }
     }
   ],
+  "sounds": [{ "name": "musket", "at": 0.53, "volume": 0.9 }],
   "beats": [
     { "from": -5, "to": 14, "in": 0.2, "out": 0.6, "palm": 1 },
     {

@@ -16,6 +16,7 @@
       "lingers": true
     }
   ],
+  "sounds": [{ "name": "howl", "at": 2.1, "volume": 0.8 }],
   "beats": [
     { "from": -0.3, "to": 1.7, "in": 0.2, "out": 0.6, "palm": 1 },
     {

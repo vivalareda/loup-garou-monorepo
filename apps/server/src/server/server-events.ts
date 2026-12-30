@@ -13,6 +13,7 @@ import { Schema } from 'effect';
 import type { Game } from '@/core/game';
 import type { Player } from '@/core/player';
 import { MockScenario } from '@/segments/mock-scenario';
+import { resolveMs } from '@/resolve-ms';
 import type { SegmentsManager } from '@/segments/segments-manager';
 import type { Connection, ConnectionHost } from '@/server/connection';
 import type { EventsActions } from '@/server/events-actions';
@@ -50,13 +51,6 @@ function sanitizeSettings(settings: LobbySettings): LobbySettings {
         ? werewolfCount
         : null,
   };
-}
-
-/** A duration from the env var `name`, or `defaultMs` when it is not set. */
-function resolveMs(name: string, defaultMs: number) {
-  const raw = process.env[name];
-
-  return raw === undefined || raw === '' ? defaultMs : Number(raw);
 }
 
 /**

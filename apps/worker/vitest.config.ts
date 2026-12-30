@@ -7,9 +7,13 @@ export default defineConfig({
     cloudflareTest({
       wrangler: { configPath: './wrangler.jsonc' },
       // A 4-player game, so a test can fill a room without 6 sockets, and a
-      // small cap so a test can reach it
+      // small cap so a test can reach it; no silences to sit through
       miniflare: {
-        bindings: { MAX_CONNECTIONS_PER_ROOM: '6' },
+        bindings: {
+          MAX_CONNECTIONS_PER_ROOM: '6',
+          NIGHTFALL_PAUSE_MS: '0',
+          SLEEP_PAUSE_MS: '0',
+        },
       },
     }),
   ],

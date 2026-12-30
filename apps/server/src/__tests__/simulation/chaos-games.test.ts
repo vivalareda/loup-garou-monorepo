@@ -382,6 +382,9 @@ const unhandled = vi.fn();
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubEnv('DAY_DISCUSSION_MS', '20000');
+  // Phones also lock, leave and tap during the night's silences
+  vi.stubEnv('NIGHTFALL_PAUSE_MS', '4000');
+  vi.stubEnv('SLEEP_PAUSE_MS', '3000');
   errors.mockReset();
   unhandled.mockReset();
   process.on('unhandledRejection', unhandled);

@@ -170,6 +170,9 @@ export function EntryButton({
       accessibilityLabel={label}
       accessibilityRole="button"
       accessibilityState={{ disabled }}
+      // On phones, NativeWind's wrapper drops a style given as a function,
+      // which left these buttons without a box
+      cssInterop={false}
       disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [

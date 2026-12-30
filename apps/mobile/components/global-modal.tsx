@@ -306,6 +306,8 @@ function PromptSheet({
                     <Pressable
                       accessibilityRole="button"
                       accessibilityState={{ selected, disabled: locked }}
+                      // NativeWind would drop the style: see EntryButton
+                      cssInterop={false}
                       disabled={locked}
                       onPress={() => toggle(item)}
                       style={({ pressed }) => [

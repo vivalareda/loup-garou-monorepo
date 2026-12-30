@@ -69,22 +69,34 @@ export function createGameRuntime({
   events.setupSocketHandlers({ adminEvents });
 
   if (narrator instanceof DashboardNarrator) {
-    wireDashboardNarrator(host, narrator);
+    wireDashboardNarrator(host, narrator, events);
   }
 
   return { game, segmentsManager, events, reset: () => events.resetGame() };
 }
 
-/** Forwards the narrator events of every client to the dashboard narrator. */
+/**
+ * Forwards the narrator events of every client to the dashboard narrator,
+ * and tells the lobby whether it has one.
+ */
 function wireDashboardNarrator(
   host: ConnectionHost,
-  narrator: DashboardNarrator
+  narrator: DashboardNarrator,
+  events: GameEvents
 ) {
+  events.setHasNarrator(narrator.isAttached);
+
   host.on('connection', (connection) => {
-    connection.on('narrator:register', () => narrator.attach(connection.id));
+    connection.on('narrator:register', () => {
+      narrator.attach(connection.id);
+      events.setHasNarrator(narrator.isAttached);
+    });
     connection.on('narrator:done', (clipId) =>
       narrator.complete(connection.id, clipId)
     );
-    connection.on('disconnect', () => narrator.detach(connection.id));
+    connection.on('disconnect', () => {
+      narrator.detach(connection.id);
+      events.setHasNarrator(narrator.isAttached);
+    });
   });
 }

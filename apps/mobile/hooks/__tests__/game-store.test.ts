@@ -137,6 +137,22 @@ describe('useGameStore socket listeners', () => {
     expect(useGameStore.getState().playersList).toEqual([bob]);
   });
 
+  it('follows the narrator, and leaves it unknown on a server that never says', () => {
+    useGameStore.getState().resetGame();
+    useGameStore.getState().initializeSocketListeners(server.socket);
+    const settings = { expectedPlayers: 8, werewolfCount: null };
+    expect(useGameStore.getState().hasNarrator).toBeNull();
+
+    server.send('lobby:players-list', [], null, settings, false);
+    expect(useGameStore.getState().hasNarrator).toBe(false);
+
+    server.send('lobby:players-list', [], null, settings, true);
+    expect(useGameStore.getState().hasNarrator).toBe(true);
+
+    server.send('lobby:players-list', [], null, settings);
+    expect(useGameStore.getState().hasNarrator).toBeNull();
+  });
+
   it('keeps an unrelated modal open when another phase times out', () => {
     useGameStore.getState().initializeSocketListeners(server.socket);
     useModalStore.getState().setModalState({ type: 'SEER-RESULT', open: true });

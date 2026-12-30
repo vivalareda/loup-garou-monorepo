@@ -28,6 +28,11 @@ export class DashboardNarrator implements Narrator {
     this.clipTimeoutMs = clipTimeoutMs;
   }
 
+  /** Whether a dashboard is there to play the clips. */
+  get isAttached() {
+    return this.narratorSocketId !== undefined;
+  }
+
   /**
    * The latest dashboard to register takes over narration. Clips already
    * sent to the previous one still finish when it reports them or leaves.

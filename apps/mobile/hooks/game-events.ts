@@ -15,6 +15,7 @@ const ACTION_ERROR_MESSAGES = new Map([
   ['Game is finished', 'La partie est terminée.'],
   ['Game is not finished', "La partie n'est pas terminée."],
   ['A player is reconnecting', 'Un joueur est en train de se reconnecter.'],
+  ['No narrator connected', 'Aucun narrateur connecté.'],
   ['Not enough players', "Il n'y a pas assez de joueurs."],
   ['Only the host can start the game', "Seul l'hôte peut lancer la partie."],
   [

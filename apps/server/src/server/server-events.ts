@@ -13,6 +13,7 @@ import { Schema } from 'effect';
 import type { Game } from '@/core/game';
 import type { Player } from '@/core/player';
 import { MockScenario } from '@/segments/mock-scenario';
+import { resolveMs } from '@/resolve-ms';
 import type { SegmentsManager } from '@/segments/segments-manager';
 import type { Connection, ConnectionHost } from '@/server/connection';
 import type { EventsActions } from '@/server/events-actions';
@@ -52,13 +53,6 @@ function sanitizeSettings(settings: LobbySettings): LobbySettings {
   };
 }
 
-/** A duration from the env var `name`, or `defaultMs` when it is not set. */
-function resolveMs(name: string, defaultMs: number) {
-  const raw = process.env[name];
-
-  return raw === undefined || raw === '' ? defaultMs : Number(raw);
-}
-
 /**
  * How long a disconnected player keeps their seat before the game treats
  * the disconnect as a death (same consequences as before: votes cleared,
@@ -86,6 +80,11 @@ export class GameEvents {
   private readonly graceTimers = new Map<string, NodeJS.Timeout>();
   /** What the lobby's creator chose. */
   private settings = DEFAULT_SETTINGS;
+  /**
+   * Whether anything plays the narration. Speakers always do; a dashboard or
+   * TV comes and goes (see `setHasNarrator`).
+   */
+  private hasNarrator = true;
 
   constructor(
     game: Game,
@@ -111,8 +110,8 @@ export class GameEvents {
         this.handlePlayerJoin(socket, name, settings);
       });
 
-      socket.on('lobby:start-game', () => {
-        this.handleStartGame(socket);
+      socket.on('lobby:start-game', (options) => {
+        this.handleStartGame(socket, options?.withoutNarrator === true);
       });
 
       socket.on('lobby:leave', () => {
@@ -321,12 +320,33 @@ export class GameEvents {
     this.startOnceComplete();
   }
 
-  /** Starts the game when every player the creator expected is connected. */
+  /**
+   * The narrator connected or left. The lobby is told, and a complete one
+   * that was only waiting for its narrator starts.
+   */
+  setHasNarrator(hasNarrator: boolean) {
+    if (this.hasNarrator === hasNarrator) {
+      return;
+    }
+
+    this.hasNarrator = hasNarrator;
+
+    if (!this.segmentsManager.hasStarted()) {
+      this.io.emit('lobby:players-list', ...this.lobbyState());
+      this.startOnceComplete();
+    }
+  }
+
+  /**
+   * Starts the game when every player the creator expected is connected, and
+   * a narrator to wake them up.
+   */
   private startOnceComplete() {
     const { expectedPlayers } = this.settings;
 
     if (
       expectedPlayers !== null &&
+      this.hasNarrator &&
       !this.segmentsManager.hasStarted() &&
       this.game.getPlayerList().size >= expectedPlayers &&
       this.game.isEveryoneConnected()
@@ -336,8 +356,8 @@ export class GameEvents {
   }
 
   /** The lobby's host (its earliest joined player) starts the game. */
-  private handleStartGame(socket: Connection) {
-    const rejection = this.startRejection(socket.id);
+  private handleStartGame(socket: Connection, withoutNarrator: boolean) {
+    const rejection = this.startRejection(socket.id, withoutNarrator);
 
     if (rejection) {
       socket.emit('alert:action-error', rejection);
@@ -355,7 +375,7 @@ export class GameEvents {
     this.segmentsManager.startGame();
   }
 
-  private startRejection(senderSid: string) {
+  private startRejection(senderSid: string, withoutNarrator: boolean) {
     if (this.segmentsManager.hasStarted()) {
       return 'Game already started';
     }
@@ -374,15 +394,21 @@ export class GameEvents {
       return 'A player is reconnecting';
     }
 
+    // With their eyes closed, nobody could tell when to wake up
+    if (!this.hasNarrator && !withoutNarrator) {
+      return 'No narrator connected';
+    }
+
     return null;
   }
 
-  /** `lobby:players-list`'s arguments: roster, host and settings. */
+  /** `lobby:players-list`'s arguments: roster, host, settings, narrator. */
   private lobbyState() {
     return [
       this.game.getClientPlayerList(),
       this.game.getHost()?.getSocketId() ?? null,
       this.settings,
+      this.hasNarrator,
     ] as const;
   }
 

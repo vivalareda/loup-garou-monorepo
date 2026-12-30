@@ -167,7 +167,7 @@ async function emptied(code: string) {
   throw new Error(`Room ${code} still has sockets`);
 }
 
-/** Four players join a room, and its host starts the game. */
+/** Four players join a room, and its host starts the game, unnarrated. */
 async function startGame(code: string) {
   const players = await Promise.all(
     ['A', 'B', 'C', 'D'].map(() => connect(code))
@@ -178,7 +178,7 @@ async function startGame(code: string) {
     await player.event('lobby:player-data');
   }
 
-  players[0]?.emit('lobby:start-game');
+  players[0]?.emit('lobby:start-game', { withoutNarrator: true });
 
   for (const player of players) {
     await player.event('player:role-assigned');
@@ -343,6 +343,29 @@ describe('rooms', () => {
     expect(
       await inRoom(code, ({ runtime }) => runtime.segmentsManager.hasStarted())
     ).toBe(true);
+  });
+
+  it('holds a full room until a narrator registers', async () => {
+    const code = await newRoom();
+
+    const hasStarted = () =>
+      inRoom(code, ({ runtime }) => runtime.segmentsManager.hasStarted());
+
+    for (const name of ['A', 'B', 'C', 'D']) {
+      const player = await connect(code);
+      player.emit('player:join', name, {
+        expectedPlayers: 4,
+        werewolfCount: null,
+      });
+      await player.event('lobby:player-data');
+    }
+
+    expect(await hasStarted()).toBe(false);
+
+    const tv = await connect(code);
+    tv.emit('narrator:register');
+    await tv.event('narrator:play');
+    expect(await hasStarted()).toBe(true);
   });
 
   it('ignores admin events by default', async () => {

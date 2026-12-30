@@ -3,6 +3,7 @@ import { Cause, Effect, Fiber, FiberSet, Scope, Semaphore } from 'effect';
 import type { Game } from '@/core/game';
 import { GameActions } from '@/core/game-actions';
 import type { SpecialScenarios } from '@/core/special-scenarios';
+import { resolveMs } from '@/resolve-ms';
 import type { AudioManager } from '@/segments/audio-manager';
 import type { Broadcaster } from '@/server/broadcaster';
 import { NightDawnResolution } from '@/server/night-dawn-resolution';
@@ -34,6 +35,22 @@ export function resolveSegmentTimeoutMs(segmentType: CycleSegment): number {
 
   return Number(rawValue);
 }
+
+/**
+ * Silence after the village is told to sleep, before the first role wakes:
+ * everyone puts their phone down and closes their eyes.
+ */
+const resolveNightfallPauseMs = () => resolveMs('NIGHTFALL_PAUSE_MS', 4000);
+
+/**
+ * Silence after a role is sent back to sleep, before the next one (or the
+ * village) wakes.
+ */
+const resolveSleepPauseMs = () => resolveMs('SLEEP_PAUSE_MS', 3000);
+
+/** Stays silent for `ms`; not at all when it is 0, negative or no number. */
+const pause = (ms: number) =>
+  Number.isFinite(ms) && ms > 0 ? Effect.sleep(ms) : Effect.void;
 
 /**
  * The order segments play in, one night-and-day cycle after another.
@@ -97,7 +114,7 @@ export class SegmentsManager {
     Scope.provide(FiberSet.make<void>(), Scope.makeUnsafe())
   );
   /**
-   * Set while `advanceSegment` plays the segment's end clip: one
+   * Set while `advanceSegment` plays the segment's end clip and pauses: one
    * transition per segment, so a second call meanwhile (a wolf's repeated
    * agreeing vote, a deadline racing the last action) is a no-op.
    */
@@ -265,6 +282,7 @@ export class SegmentsManager {
         Effect.gen({ self: this }, function* () {
           if (isNightfall) {
             yield* this.audioManager.playNightfallAudio();
+            yield* pause(resolveNightfallPauseMs());
           }
 
           yield* segmentType === 'WITCH-POISON' && !this.isWitchAwake
@@ -455,8 +473,9 @@ export class SegmentsManager {
   //
   // Ending the segment interrupts its fibers, the caller's own included
   // (a deadline, a day-vote resolution): nothing runs after this call.
-  // The end clip runs as the segment's last fiber, so a reset or a game
-  // end meanwhile drops the transition.
+  // The end clip and the pause after it run as the segment's last fiber, so
+  // a reset or a game end meanwhile drops the transition. Until they are
+  // over the phase does not change: no phone reacts to the next role early.
   async advanceSegment({
     playEndAudio = true,
   }: { playEndAudio?: boolean } = {}) {
@@ -475,6 +494,11 @@ export class SegmentsManager {
 
         if (playEndAudio && !this.isWitchAwake) {
           yield* this.audioManager.playSegmentAudio(segmentType, false);
+
+          // After the day, eyes only close at the nightfall clip
+          if (segmentType !== 'DAY') {
+            yield* pause(resolveSleepPauseMs());
+          }
         }
 
         this.ending = false;

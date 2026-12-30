@@ -1,4 +1,5 @@
 import { Speech } from './motion.js';
+import { Sounds } from './sounds.js';
 
 export async function readJson(url) {
   const response = await fetch(url);
@@ -13,6 +14,7 @@ export class Voice {
   /** @param {import('./narrator.js').Narrator} narrator */
   constructor(narrator) {
     this.narrator = narrator;
+    this.sounds = new Sounds();
     /** Seconds the lips wait for the sound: TVs and sound bars lag. */
     this.delay = Number(localStorage.getItem('delay') ?? 0);
     this.playing = null;
@@ -39,8 +41,10 @@ export class Voice {
       const url = URL.createObjectURL(await sound.blob());
 
       try {
+        const effects = await this.sounds.ready(acting?.sounds);
+
         if (this.playing !== turn) return;
-        await this.playToEnd(turn, new Audio(url), lips, acting);
+        await this.playToEnd(turn, new Audio(url), lips, acting, effects);
       } finally {
         URL.revokeObjectURL(url);
       }
@@ -51,11 +55,20 @@ export class Voice {
     }
   }
 
-  playToEnd(turn, audio, lips, acting) {
+  playToEnd(turn, audio, lips, acting, effects) {
     return new Promise((resolve, reject) => {
       Object.assign(turn, { audio, resolve });
       audio.addEventListener('ended', resolve);
       audio.addEventListener('error', () => reject(audio.error));
+      audio.addEventListener(
+        'playing',
+        () => {
+          if (this.playing === turn) {
+            this.sounds.play(effects, audio.currentTime);
+          }
+        },
+        { once: true }
+      );
 
       if (lips) this.narrator.speak(new Speech(lips), acting);
       audio.play().catch(reject);
@@ -67,6 +80,7 @@ export class Voice {
     this.playing = null;
     turn?.audio?.pause();
     turn?.resolve?.();
+    this.sounds.hush();
     this.narrator.hush();
   }
 

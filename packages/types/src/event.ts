@@ -102,10 +102,13 @@ export type ServerToClientEvents = EventMap<{
   // The full lobby: who joined, and the host (the earliest joined player, who
   // starts the game), if anyone joined
   // Once the game started, only its living players are listed
+  // `hasNarrator`: whether something plays the narration. Sent again when that
+  // changes in the lobby. Servers from before it leave it out
   'lobby:players-list': (
     playersList: LobbyPlayer[],
     hostSocketId: string | null,
-    settings: LobbySettings
+    settings: LobbySettings,
+    hasNarrator?: boolean
   ) => void;
   'game:snapshot': (snapshot: PlayerGameSnapshot) => void;
   // The presented session token matched no player (server restarted, game
@@ -176,8 +179,9 @@ export type ClientToServerEvents = EventMap<{
   'player:join': (playerName: string, settings?: LobbySettings | null) => void;
   // Host only: deals the roles to everyone in the lobby and starts. Takes
   // MIN_PLAYER_COUNT players, all of them connected, even when more were
-  // expected
-  'lobby:start-game': () => void;
+  // expected. Without a narrator the host must ask for it explicitly: players
+  // with their eyes closed would not hear when to wake up
+  'lobby:start-game': (options?: { withoutNarrator?: boolean }) => void;
   'player:rejoin': (sessionToken: string) => void;
   // Give up the lobby seat now. Without it a dropped connection keeps the
   // seat for a grace period, as it may only be a phone locking

@@ -47,7 +47,9 @@ A room exists once `POST /rooms` created it; there is no default room.
   creator credential to carry through joins and restarts. The host starts the
   game with `lobby:start-game` once 4 to 32 players are in, all of them
   connected. If the creator announced a number of players when joining, the
-  game also starts by itself once that many are in and connected. The
+  game also starts by itself once that many are in and connected, and a
+  narrator is. With no narrator, the host's start needs
+  `{ withoutNarrator: true }`. The
   creator's settings travel with their `player:join` and live with the game,
   in memory; a restart keeps the number of werewolves, not of players.
 
@@ -164,7 +166,8 @@ casual traffic out. Before sharing the URL beyond friends:
   sent back to its join screen.
 - **The narrator is a dashboard tab.** There are no speakers on Workers:
   the clips play in the tab that clicked "Play narration here" for that
-  room. With none, clips are skipped. The dashboard joins the room in its
+  room, or in the TV app. The lobby waits for one (see Host above); if it
+  leaves mid-game, clips are skipped. The dashboard joins the room in its
   URL's `?room=<code>` (its room panel creates or switches rooms by
   reloading with a new one), falling back to the build-time
   `VITE_PUBLIC_ROOM_CODE`.

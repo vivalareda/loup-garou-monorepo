@@ -260,6 +260,11 @@ describe('registerGameEventListeners', () => {
       'Impossible de lancer le vote maintenant.'
     );
 
+    server.send('alert:action-error', 'No narrator connected');
+    expect(useGameStore.getState().actionError).toBe(
+      'Aucun narrateur connecté.'
+    );
+
     server.send('alert:action-error', 'Some unknown message');
     expect(useGameStore.getState().actionError).toBe('Some unknown message');
   });

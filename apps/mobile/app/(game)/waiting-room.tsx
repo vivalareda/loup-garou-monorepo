@@ -21,31 +21,80 @@ import { usePlayerStore } from '@/hooks/use-player-store';
 import { rooms } from '@/utils/rooms';
 import { socket } from '@/utils/sockets';
 
-const autoStartHint = (expectedPlayers: number) =>
-  `La partie démarre dès que les ${expectedPlayers} joueurs sont là.`;
+/** What a game that starts by itself still waits for. */
+function autoStartHint(
+  expectedPlayers: number,
+  everyoneIsHere: boolean,
+  narratorMissing: boolean
+) {
+  if (!narratorMissing) {
+    return `La partie démarre dès que les ${expectedPlayers} joueurs sont là.`;
+  }
+
+  return everyoneIsHere
+    ? "Tout le monde est là : la partie démarre dès qu'un narrateur se connecte."
+    : `La partie démarre dès que les ${expectedPlayers} joueurs et le narrateur sont là.`;
+}
+
+/**
+ * Whether the voice of the game is there. Without it, players with their
+ * eyes closed can't tell when to wake up.
+ */
+function NarratorStatus({ isConnected }: { isConnected: boolean }) {
+  if (isConnected) {
+    return (
+      <View accessibilityLiveRegion="polite" style={styles.countRow}>
+        <Text style={styles.eyebrow}>Narrateur</Text>
+        <Text style={styles.count}>Connecté</Text>
+      </View>
+    );
+  }
+
+  return (
+    <View accessibilityLiveRegion="polite" style={styles.noNarrator}>
+      <Text style={styles.noNarratorTitle}>Aucun narrateur connecté</Text>
+      <Text style={styles.noNarratorHint}>
+        Ouvrez l'app TV et entrez le code de la partie.
+      </Text>
+    </View>
+  );
+}
 
 /**
  * The host's button, and what it is still waiting for. With a number of
  * expected players the game starts by itself, and the button is only for
- * starting without the missing ones.
+ * starting without the missing ones, or without a narrator.
  */
 function StartGame({
   joinedCount,
   settings,
   isSomeoneAway,
+  narratorMissing,
 }: {
   joinedCount: number;
   settings: LobbySettings;
   isSomeoneAway: boolean;
+  narratorMissing: boolean;
 }) {
   const { expectedPlayers, werewolfCount } = settings;
   const dealtWerewolves = werewolfCountFor(joinedCount, werewolfCount);
   const missing = MIN_PLAYER_COUNT - joinedCount;
 
+  const manualStartHint = narratorMissing
+    ? 'Sans narrateur, personne ne saura quand se réveiller.'
+    : 'Lancez quand tout le monde est là.';
+
   const startHint =
     expectedPlayers === null
-      ? 'Lancez quand tout le monde est là.'
-      : autoStartHint(expectedPlayers);
+      ? manualStartHint
+      : autoStartHint(
+          expectedPlayers,
+          joinedCount >= expectedPlayers && !isSomeoneAway,
+          narratorMissing
+        );
+
+  const startLabel =
+    expectedPlayers === null ? 'Lancer la partie' : 'Lancer sans attendre';
 
   const hint =
     missing > 0
@@ -58,11 +107,13 @@ function StartGame({
     <View style={styles.startGame}>
       <EntryButton
         disabled={missing > 0 || isSomeoneAway}
-        label={
-          expectedPlayers === null ? 'Lancer la partie' : 'Lancer sans attendre'
+        label={narratorMissing ? 'Lancer sans narrateur' : startLabel}
+        onPress={() =>
+          socket.emit('lobby:start-game', { withoutNarrator: narratorMissing })
         }
-        onPress={() => socket.emit('lobby:start-game')}
-        variant={expectedPlayers === null ? 'cream' : 'outline'}
+        variant={
+          expectedPlayers === null && !narratorMissing ? 'cream' : 'outline'
+        }
       />
       <Text style={styles.hint}>{hint}</Text>
       {missing <= 0 &&
@@ -112,10 +163,13 @@ export default function WaitingRoom() {
     roleAssigned,
     hostSocketId,
     lobbySettings,
+    hasNarrator,
     actionError,
   } = useGameStore();
 
   const { expectedPlayers, werewolfCount } = lobbySettings;
+  // Not while it is unknown: an older server never says
+  const narratorMissing = hasNarrator === false;
 
   const { player } = usePlayerStore();
   const roomCode = useConnectionStore((state) => state.roomCode);
@@ -137,6 +191,7 @@ export default function WaitingRoom() {
 
   // playersList excludes the local player
   const joinedCount = playersList.length + 1;
+  const isSomeoneAway = playersList.some((other) => other.isDisconnected);
   const isHost = hostSocketId !== null && hostSocketId === player.socketId;
   const displayCode = roomCode ? formatRoomCode(roomCode) : null;
 
@@ -176,6 +231,7 @@ export default function WaitingRoom() {
         <View style={styles.list}>
           {actionError && <Banner tone="error">{actionError}</Banner>}
 
+          {hasNarrator !== null && <NarratorStatus isConnected={hasNarrator} />}
           <View style={styles.countRow}>
             <Text style={styles.eyebrow}>Joueurs</Text>
             <Text style={styles.count}>
@@ -211,14 +267,19 @@ export default function WaitingRoom() {
         {isHost ? (
           <StartGame
             settings={lobbySettings}
-            isSomeoneAway={playersList.some((other) => other.isDisconnected)}
+            isSomeoneAway={isSomeoneAway}
             joinedCount={joinedCount}
+            narratorMissing={narratorMissing}
           />
         ) : (
           <Text style={styles.hint}>
             {expectedPlayers === null
               ? "L'hôte lance la partie quand tout le monde est là."
-              : autoStartHint(expectedPlayers)}
+              : autoStartHint(
+                  expectedPlayers,
+                  joinedCount >= expectedPlayers && !isSomeoneAway,
+                  narratorMissing
+                )}
           </Text>
         )}
 
@@ -262,6 +323,21 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
     color: CREAM,
   },
+  noNarrator: {
+    gap: 2,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#ffc97f',
+  },
+  noNarratorTitle: {
+    fontFamily: 'BebasNeue_400Regular',
+    fontSize: 20,
+    letterSpacing: 1,
+    color: '#ffc97f',
+  },
+  noNarratorHint: { fontSize: 13, lineHeight: 18, color: LILAC },
   seat: {
     flexDirection: 'row',
     alignItems: 'center',

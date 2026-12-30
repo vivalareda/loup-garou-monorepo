@@ -138,7 +138,7 @@ The game follows a structured sequence of segments that repeat each night/day cy
 - **`lobby:player-data`** `(player: Player)` - Sends player's own data after joining
 - **`lobby:player-left`** `(playerName: string)` - Notifies when a player leaves  
 - **`lobby:update-players-list`** `(player: PlayerListItem)` - Adds new player to client's list
-- **`lobby:players-list`** `(playersList: LobbyPlayer[], hostSocketId: string | null, settings: LobbySettings)` - Sends the complete players list (once the game started, its living players), the host, and the creator's settings
+- **`lobby:players-list`** `(playersList: LobbyPlayer[], hostSocketId: string | null, settings: LobbySettings, hasNarrator?: boolean)` - Sends the complete players list (once the game started, its living players), the host, the creator's settings, and whether a narrator is connected
 - **`lobby:villagers-list`** `(villagers: string[])` - Sends list of villagers for voting
 
 #### Game Events  
@@ -160,6 +160,7 @@ The game follows a structured sequence of segments that repeat each night/day cy
 #### Lobby Events
 - **`lobby:get-players-list`** `()` - Requests current players list
 - **`player:join`** `(playerName: string, settings?: LobbySettings | null)` - Player joins the waiting room; the first one in may set how many players start the game and how many werewolves are dealt
+- **`lobby:start-game`** `(options?: { withoutNarrator?: boolean })` - The host starts the game; refused with no narrator connected unless `withoutNarrator` is set
 - **`lobby:leave`** `()` - Gives up the lobby seat (a mere disconnect keeps it for `LOBBY_GRACE_MS`)
 
 #### Cupid Events

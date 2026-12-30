@@ -167,7 +167,8 @@ function startAgent(name: string) {
 
     if (started || name !== hostName || joined < names.length - 1) return;
     started = true;
-    socket.emit('lobby:start-game');
+    // Agents read events, they need no voice
+    socket.emit('lobby:start-game', { withoutNarrator: true });
   });
   socket.on('alert:action-error', (message) => {
     client.acted = '';

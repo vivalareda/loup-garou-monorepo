@@ -47,6 +47,11 @@ type GameData = {
   /** What the lobby's creator chose (from the server). */
   lobbySettings: LobbySettings;
   /**
+   * Whether a narrator (the TV app) is connected. Null until the server says,
+   * which one older than the app never does.
+   */
+  hasNarrator: boolean | null;
+  /**
    * The name of the victim the witch may heal. A name, not a socket ID: the
    * victim's ID changes if their phone reconnects while she decides.
    */
@@ -114,6 +119,7 @@ const createInitialGameState = (): GameData => ({
   news: null,
   hostSocketId: null,
   lobbySettings: { expectedPlayers: null, werewolfCount: null },
+  hasNarrator: null,
   werewolvesVictim: null,
   hunterTargets: [],
   seerVision: null,
@@ -165,17 +171,21 @@ export const useGameStore = create<GameState>((set, get) => ({
   // Socket management
   initializeSocketListeners: (socket) => {
     // Existing socket listeners
-    socket.on('lobby:players-list', (players, hostSocketId, lobbySettings) => {
-      set(() => {
-        const { player } = usePlayerStore.getState();
+    socket.on(
+      'lobby:players-list',
+      (players, hostSocketId, lobbySettings, hasNarrator) => {
+        set(() => {
+          const { player } = usePlayerStore.getState();
 
-        return {
-          playersList: players.filter((p) => p.socketId !== player?.socketId),
-          hostSocketId,
-          lobbySettings,
-        };
-      });
-    });
+          return {
+            playersList: players.filter((p) => p.socketId !== player?.socketId),
+            hostSocketId,
+            lobbySettings,
+            hasNarrator: hasNarrator ?? null,
+          };
+        });
+      }
+    );
 
     socket.on('lobby:update-players-list', (newPlayer) => {
       // The full list may have carried them already

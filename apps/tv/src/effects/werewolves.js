@@ -7,7 +7,7 @@ import {
   ShaderMaterial,
   Vector3,
 } from 'three';
-import { clamp, ease } from '../motion.js';
+import { clamp, ease, once } from '../motion.js';
 import { clay } from './clay.js';
 import { spring } from './effect.js';
 import { Particles, softDot } from './particles.js';
@@ -81,7 +81,7 @@ function eyesMaterial() {
 
 // Red is how much a part catches the light
 
-const drawHead = () =>
+const drawHead = once(() =>
   drawing(({ blot, both }) => {
     // prettier-ignore
     blot('#000', 5, mirrored([
@@ -137,9 +137,10 @@ const drawHead = () =>
       [0.075, -0.16],
       [0.05, -0.175],
     ]);
-  });
+  })
+);
 
-const drawJaw = () =>
+const drawJaw = once(() =>
   drawing(({ blot }) => {
     // prettier-ignore
     blot('#000', 5, mirrored([
@@ -156,7 +157,8 @@ const drawJaw = () =>
         [0, -0.12],
       ])
     );
-  });
+  })
+);
 
 /** Out-and-down pairs for one jaw's teeth: where, how long and how thick. */
 const FANGS = [
@@ -580,11 +582,6 @@ export class Werewolves {
 
   dispose() {
     this.particles.dispose();
-    this.dot.dispose();
-
-    for (const { uniforms } of this.master.smoke) uniforms.uMap.value.dispose();
-
-    for (const { uniforms } of this.wolf.smoke) uniforms.uMap.value.dispose();
     this.object.traverse((node) => {
       node.geometry?.dispose();
       node.material?.dispose();

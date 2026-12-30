@@ -3,7 +3,9 @@ import {
   BufferGeometry,
   LinearFilter,
   Mesh,
+  Scene,
   ShaderMaterial,
+  WebGLRenderTarget,
 } from 'three';
 import { clamp, ease } from './motion.js';
 
@@ -70,6 +72,77 @@ export class Sky {
   }
 }
 
+const WHOLE_SCREEN = new BufferGeometry().setAttribute(
+  'position',
+  new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)
+);
+
+const VERTEX = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = position.xy * 0.5 + 0.5;
+    gl_Position = vec4(position.xy, 0.99999, 1.0);
+  }
+`;
+
+/**
+ * The sky from dawn to dusk, painted small and stretched behind the trees: it
+ * is all soft, and too much work for a TV to paint pixel by pixel.
+ */
+class Daylight {
+  constructor() {
+    this.target = new WebGLRenderTarget(480, 270, { depthBuffer: false });
+
+    const material = new ShaderMaterial({
+      uniforms: { uSun: air.sun, uTime: air.time },
+      vertexShader: VERTEX,
+      fragmentShader: /* glsl */ `
+      uniform float uSun, uTime;
+      varying vec2 vUv;
+
+      vec3 daySky(float far) {
+        float up = clamp((vUv.y - 0.4) / 0.6, 0.0, 1.0);
+        vec3 low = mix(vec3(0.96, 0.5, 0.26), vec3(0.86, 0.9, 0.84), smoothstep(0.55, 1.0, uSun));
+        vec3 high = mix(vec3(0.28, 0.25, 0.42), vec3(0.4, 0.66, 0.8), smoothstep(0.5, 1.0, uSun));
+        vec3 sky = mix(low, high, smoothstep(0.0, 0.85, up));
+        vec3 warm = mix(vec3(1.0, 0.5, 0.2), vec3(1.0, 0.92, 0.7), smoothstep(0.5, 1.0, uSun));
+        sky += warm * (0.42 * exp(-3.2 * far) + 0.3 * exp(-11.0 * far));
+        sky = mix(sky, mix(vec3(1.0, 0.8, 0.5), vec3(1.0, 0.97, 0.86), uSun),
+          smoothstep(0.079, 0.075, far));
+        // Long flat clouds
+        float band = sin(vUv.y * 38.0 + 1.3 * sin(vUv.x * 5.0 + uTime * 0.02))
+          * sin(vUv.x * 7.0 - uTime * 0.03 + vUv.y * 9.0);
+        sky += warm * 0.1 * smoothstep(0.45, 0.95, band) * smoothstep(0.02, 0.3, up);
+        return min(sky, vec3(1.0));
+      }
+
+      void main() {
+        float lift = -0.17 + 0.32 * uSun + 0.24 * uSun * uSun;
+        vec2 toSun = (vUv - vec2(${SUN[0]}, ${SUN[1]} + lift)) * vec2(16.0 / 9.0, 1.0);
+        float far = length(toSun);
+        // And how much of the sun gets into the trees
+        gl_FragColor = vec4(daySky(far), exp(-4.0 * far));
+      }
+    `,
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+    });
+
+    const mesh = new Mesh(WHOLE_SCREEN, material);
+    mesh.frustumCulled = false;
+    this.scene = new Scene().add(mesh);
+  }
+
+  /** Before the picture itself, not in the middle of it. */
+  paint(renderer, camera) {
+    if (air.sun.value === 0) return;
+    renderer.setRenderTarget(this.target);
+    renderer.render(this.scene, camera);
+    renderer.setRenderTarget(null);
+  }
+}
+
 /**
  * Full-screen forest backdrop drawn at z = 1.0 AFTER the opaque narrator so
  * Early-Z rejects the ~40% of screen pixels hidden behind him.
@@ -84,31 +157,22 @@ export function paintBackdrop(forest, trees) {
     texture.magFilter = LinearFilter;
   }
 
-  const geometry = new BufferGeometry();
-  geometry.setAttribute(
-    'position',
-    new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)
-  );
+  const daylight = new Daylight();
 
   const material = new ShaderMaterial({
     uniforms: {
       uForest: { value: forest },
       uTrees: { value: trees },
+      uDay: { value: daylight.target.texture },
       uBlood: air.blood,
       uSun: air.sun,
       uStars: air.stars,
       uTime: air.time,
     },
-    vertexShader: /* glsl */ `
-      varying vec2 vUv;
-      void main() {
-        vUv = position.xy * 0.5 + 0.5;
-        gl_Position = vec4(position.xy, 0.99999, 1.0);
-      }
-    `,
+    vertexShader: VERTEX,
     // forest.jpg is already sRGB and tone-mapped by Cycles: it is drawn as it is
     fragmentShader: /* glsl */ `
-      uniform sampler2D uForest, uTrees;
+      uniform sampler2D uForest, uTrees, uDay;
       uniform float uBlood, uSun, uStars, uTime;
       varying vec2 vUv;
 
@@ -142,22 +206,6 @@ export function paintBackdrop(forest, trees) {
         return vec3(0.85, 0.92, 1.0) * dot_ * step(0.8, pick) * twinkle;
       }
 
-      vec3 daySky(vec2 toSun, float far) {
-        float up = clamp((vUv.y - 0.4) / 0.6, 0.0, 1.0);
-        vec3 low = mix(vec3(0.96, 0.5, 0.26), vec3(0.86, 0.9, 0.84), smoothstep(0.55, 1.0, uSun));
-        vec3 high = mix(vec3(0.28, 0.25, 0.42), vec3(0.4, 0.66, 0.8), smoothstep(0.5, 1.0, uSun));
-        vec3 sky = mix(low, high, smoothstep(0.0, 0.85, up));
-        vec3 warm = mix(vec3(1.0, 0.5, 0.2), vec3(1.0, 0.92, 0.7), smoothstep(0.5, 1.0, uSun));
-        sky += warm * (0.42 * exp(-3.2 * far) + 0.3 * exp(-11.0 * far));
-        sky = mix(sky, mix(vec3(1.0, 0.8, 0.5), vec3(1.0, 0.97, 0.86), uSun),
-          smoothstep(0.079, 0.075, far));
-        // Long flat clouds
-        float band = sin(vUv.y * 38.0 + 1.3 * sin(vUv.x * 5.0 + uTime * 0.02))
-          * sin(vUv.x * 7.0 - uTime * 0.03 + vUv.y * 9.0);
-        sky += warm * 0.1 * smoothstep(0.45, 0.95, band) * smoothstep(0.02, 0.3, up);
-        return min(sky, vec3(1.0));
-      }
-
       void main() {
         vec3 color = texture2D(uForest, vUv).rgb;
 
@@ -171,16 +219,14 @@ export function paintBackdrop(forest, trees) {
           }
 
           if (uSun > 0.0) {
-            float lift = -0.17 + 0.32 * uSun + 0.24 * uSun * uSun;
-            vec2 toSun = (vUv - vec2(${SUN[0]}, ${SUN[1]} + lift)) * vec2(16.0 / 9.0, 1.0);
-            float far = length(toSun);
-            vec3 sky = daySky(toSun, far);
+            vec4 day = texture2D(uDay, vUv);
+            vec3 sky = day.rgb;
             // The further the tree, the more air in front of it
             float near = smoothstep(0.4, 1.0, tree);
             vec3 wood = mix(vec3(0.1, 0.085, 0.12), vec3(0.1, 0.22, 0.17), smoothstep(0.5, 1.0, uSun));
             vec3 mist = mix(sky, vec3(0.62, 0.42, 0.42), 0.55 * (1.0 - smoothstep(0.55, 1.0, uSun)));
             vec3 trees = mix(mist * 0.72, wood, 0.32 + 0.66 * near);
-            trees += vec3(1.0, 0.6, 0.3) * 0.1 * exp(-4.0 * far) * (1.0 - near);
+            trees += vec3(1.0, 0.6, 0.3) * 0.1 * day.a * (1.0 - near);
             color = mix(color, mix(sky, trees, isTree), smoothstep(0.02, 0.42, uSun));
           }
         }
@@ -194,9 +240,10 @@ export function paintBackdrop(forest, trees) {
     toneMapped: false,
   });
 
-  const mesh = new Mesh(geometry, material);
+  const mesh = new Mesh(WHOLE_SCREEN, material);
   mesh.frustumCulled = false;
   mesh.renderOrder = 50;
+  mesh.paint = (renderer, camera) => daylight.paint(renderer, camera);
 
   return mesh;
 }

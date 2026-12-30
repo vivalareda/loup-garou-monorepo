@@ -295,7 +295,7 @@ const away = new Vector3();
 export class Lovers {
   constructor(wanted) {
     const cues = { ...NEVER, ...wanted };
-    cues.hits = cues.arrows ?? cues.hearts;
+    cues.hits = cues.arrows ?? cues.hearts ?? [Infinity, Infinity];
     this.cues = cues;
     this.object = new Group();
     this.light = new Color();
@@ -586,7 +586,6 @@ export class Lovers {
 
   dispose() {
     this.sparks.dispose();
-    this.halo.dispose();
     this.object.traverse((node) => {
       node.geometry?.dispose();
       node.material?.dispose();

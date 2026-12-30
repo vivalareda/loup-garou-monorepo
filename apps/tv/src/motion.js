@@ -2,6 +2,13 @@
 
 export const clamp = (x, low, high) => Math.min(high, Math.max(low, x));
 
+/** Makes something the first time it is asked for, and keeps it. */
+export function once(make) {
+  let made;
+
+  return () => (made ??= make());
+}
+
 export function ease(start, end, x) {
   const t = clamp((x - start) / (end - start), 0, 1);
 

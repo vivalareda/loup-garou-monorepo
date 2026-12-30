@@ -18,7 +18,7 @@ const stills = query.get('stills').split(',').filter(Boolean).map(Number);
 while (!window.stage?.renderer)
   await new Promise((resolve) => setTimeout(resolve, 50));
 
-const { renderer, scene, camera, narrator } = window.stage;
+const { renderer, scene, camera, narrator, backdrop } = window.stage;
 
 renderer.setAnimationLoop(null);
 
@@ -73,6 +73,7 @@ for (let frame = 0; frame <= last * fps; frame++) {
     continue;
   }
 
+  backdrop.paint(renderer, camera);
   renderer.render(scene, camera);
 
   const picture = await new Promise((resolve) =>

@@ -313,6 +313,33 @@ export class Narrator {
     }
   }
 
+  /**
+   * Draws once all that he may conjure, where nobody sees it. A TV needs up to
+   * a quarter of a second to get a new effect ready: not in the middle of a clip.
+   */
+  rehearse(renderer, scene, camera) {
+    // Kept, or their shaders would be thrown away
+    this.understudies = Object.values(EFFECTS).map((Effect) => {
+      const effect = new Effect({});
+
+      effect.object.traverse((node) => {
+        node.visible = true;
+        node.frustumCulled = false;
+      });
+
+      return effect;
+    });
+
+    const stage = new Group();
+
+    for (const { object } of this.understudies) stage.add(object);
+    scene.add(stage);
+    // On the screen itself: anywhere else, the shaders would be other ones
+    renderer.setViewport(0, 0, 1, 1);
+    renderer.render(scene, camera);
+    scene.remove(stage);
+  }
+
   hush() {
     this.speech = null;
     this.beats = [];

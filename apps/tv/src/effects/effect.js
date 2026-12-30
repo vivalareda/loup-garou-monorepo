@@ -149,11 +149,9 @@ export class Effect {
   }
 
   dispose() {
-    this.dot.dispose();
     this.sparks.dispose();
     this.object.traverse(({ geometry, material }) => {
       geometry?.dispose();
-      material?.uniforms?.uMap?.value.dispose();
       material?.dispose();
     });
   }

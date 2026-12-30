@@ -14,9 +14,12 @@ import { Voice } from './voice.js';
 /** Played by "Tester la voix": the clip he has the most to do in. */
 const SAMPLE = 'night/village-falls-asleep';
 
-/** Picture heights to try, best first, until the TV holds smooth 60 fps. */
+/** Picture heights to try, best first, until the TV keeps up. */
 const HEIGHTS = [1080, 960, 840, 720];
-const SMOOTH_FPS = 55;
+const SMOOTH_FPS = 52;
+
+/** Longer frames are a hiccup: a smaller picture wouldn't help. */
+const HICCUP = 60;
 
 const canvas = document.getElementById('stage');
 const info = document.getElementById('info');
@@ -70,7 +73,13 @@ narrator.object.traverse((node) => {
   if (node.isSprite || node.material?.transparent) node.renderOrder = 100;
 });
 
-scene.add(narrator.object, paintBackdrop(forest, trees));
+const backdrop = paintBackdrop(forest, trees);
+
+scene.add(narrator.object, backdrop);
+
+narrator.rehearse(renderer, scene, camera);
+
+fit();
 
 const voice = new Voice(narrator);
 
@@ -196,6 +205,10 @@ let since = last;
 /** Read by the tests, over the TV's remote debugging. */
 const stats = (window.stats = { fps: 0, height: HEIGHTS[0], worst: 0 });
 let worst = 0;
+let hiccups = { count: 0, time: 0 };
+
+/** How many times in a row it was too slow. */
+let slow = 0;
 
 /** For trying things out on the TV, over the same remote debugging. */
 window.stage = {
@@ -204,6 +217,7 @@ window.stage = {
   renderer,
   camera,
   narrator,
+  backdrop,
   setHeight: (i) => ((height = i), fit()),
   adapt: true,
 };
@@ -212,9 +226,17 @@ renderer.setAnimationLoop((now) => {
   const dt = Math.min(0.1, (now - last) / 1000);
 
   if (dt <= 0) return;
-  worst = Math.max(worst, now - last);
+  const took = now - last;
+  worst = Math.max(worst, took);
+
+  if (took > HICCUP) {
+    hiccups.count += 1;
+    hiccups.time += took;
+  }
+
   last = now;
   narrator.update(now / 1000, dt, voice.time(now / 1000), camera);
+  backdrop.paint(renderer, camera);
   renderer.render(scene, camera);
   frames += 1;
 
@@ -226,18 +248,26 @@ renderer.setAnimationLoop((now) => {
     triangles: renderer.info.render.triangles,
     calls: renderer.info.render.calls,
   });
+
+  const steady =
+    ((frames - hiccups.count) * 1000) / (now - since - hiccups.time);
+
+  slow = steady < SMOOTH_FPS ? slow + 1 : 0;
   frames = 0;
   worst = 0;
+  hiccups = { count: 0, time: 0 };
   since = now;
 
-  // The first seconds are slow anywhere: shaders are still being built
+  // The first seconds are slow anywhere. After that, one slow moment isn't
+  // worth a blurrier picture for the whole game
   if (
     window.stage.adapt &&
     now > 8000 &&
-    stats.fps < SMOOTH_FPS &&
+    slow >= 2 &&
     height < HEIGHTS.length - 1
   ) {
     height += 1;
+    slow = 0;
     fit();
   }
 });

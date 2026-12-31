@@ -17,7 +17,7 @@ const ROLES: Role[] = [
 ];
 
 const SCAPEGOAT = 6;
-const AFTER_GRACE_MS = 91_000;
+const AFTER_GRACE_MS = 301_000;
 const HOUR_MS = 60 * 60_000;
 
 /** No time limits: the vote opens when a player asks for it. */
@@ -477,17 +477,14 @@ describe('the day after', () => {
     ]);
     expect(askedSince(table, before)).not.toContain('p0');
 
+    const deathsTold = others.count('day:deaths-announced');
+
     for (const voter of [1, 2, 5]) {
-      expect(others.count('day:votes-revealed')).toBe(1);
+      expect(others.count('day:deaths-announced')).toBe(deathsTold);
       table.phone(voter).send('day:player-voted', others.sid);
       await vi.advanceTimersByTimeAsync(0);
     }
 
-    expect(others.last('day:votes-revealed')[0]).toEqual([
-      { voterName: 'p1', targetName: 'p0' },
-      { voterName: 'p2', targetName: 'p0' },
-      { voterName: 'p5', targetName: 'p0' },
-    ]);
     await vi.advanceTimersByTimeAsync(CLIP_MS);
     expect(dayDeaths(table)).toEqual([['p0', 'DAY_VOTE']]);
   });
@@ -574,7 +571,6 @@ describe('the day after', () => {
     await openVote(table);
     expect(askedSince(table, before)).toEqual([]);
     expect(lastClip(table)).toBe('day/nobody-is-executed');
-    expect(table.phone(0).last('day:votes-revealed')).toEqual([[]]);
     expect(table.phone(0).last('game:countdown')).toEqual(['DAY', null]);
     await table.untilPhase('SEER');
     expect(table.livingNames()).toHaveLength(5);

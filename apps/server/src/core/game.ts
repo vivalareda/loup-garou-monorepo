@@ -1,5 +1,4 @@
 import type {
-  DayVote,
   DeathCause,
   DeathInfo,
   GameEndResult,
@@ -8,6 +7,7 @@ import type {
   Role,
   VillageNews,
   VoteLimit,
+  WerewolvesVoters,
   WerewolvesVoteState,
   WinningFaction,
 } from '@repo/types';
@@ -415,9 +415,21 @@ export class Game {
     );
   }
 
-  /** Whether everyone who may vote today is dead or gone. */
-  isNobodyLeftToVote() {
-    return this.isVoteLimited() && this.getVoters().length === 0;
+  /**
+   * Whether those kept from voting leave nobody to vote today: whoever may is
+   * dead or gone, or has nobody to vote for, like a werewolf alone with the
+   * pardoned idiot.
+   */
+  isVotePointless() {
+    const living = this.getAlivePlayers();
+    const targets = living.filter((player) => player.canVoteByDay);
+
+    return (
+      living.some((player) => !this.mayVote(player)) &&
+      !this.getVoters().some((voter) =>
+        targets.some((target) => target !== voter)
+      )
+    );
   }
 
   /** Tells everyone who alone may vote today or tomorrow, if anyone chose. */
@@ -526,6 +538,14 @@ export class Game {
     return this.getWerewolfList().filter((werewolf) => werewolf.isAlive);
   }
 
+  /** Neither side may have anyone left while queued deaths wait for dawn. */
+  canWerewolvesHunt() {
+    return (
+      this.getLivingWerewolves().length > 0 &&
+      this.getAlivePlayers().some((player) => player.role !== 'WEREWOLF')
+    );
+  }
+
   /**
    * Who the werewolves agreed on tonight, until healed or processed at
    * dawn. Unlike `getWerewolfTarget` it does not depend on the werewolves
@@ -554,6 +574,16 @@ export class Game {
   isOneOfLoversInDeathQueue() {
     return this.lovers.isAnyInDeathQueue((sid) =>
       this.deathManager.isInDeathQueue(sid)
+    );
+  }
+
+  /**
+   * Whether the night killed someone besides the couple. A lover about to die
+   * of grief may not be queued yet: the couple counts whole either way.
+   */
+  hasDeathsBesidesCouple() {
+    return [...this.deathManager.getDeathsToTell()].some(
+      (sid) => !this.lovers.hasPartner(sid)
     );
   }
 
@@ -686,13 +716,29 @@ export class Game {
     return this.calculateWerewolfVoteTallies();
   }
 
+  /** The names behind the tallies, for the werewolves only. */
+  private getWerewolfVoters(): WerewolvesVoters {
+    const voters = this.werewolfVotes.votersByTarget(
+      this.getRequiredWerewolfVotes().requiredSids
+    );
+
+    return Object.fromEntries(
+      Object.entries(voters).map(([targetSid, voterSids]) => [
+        targetSid,
+        voterSids.map((sid) => this.players.get(sid)?.getName() ?? '?'),
+      ])
+    );
+  }
+
+  /** Tells the living werewolves, and nobody else, who votes for whom. */
   broadcastWerewolfVotes() {
     const voteTallies = this.getWerewolfVoteTallies();
+    const voters = this.getWerewolfVoters();
 
     for (const werewolf of this.getLivingWerewolves()) {
       this.io
         .to(werewolf.getSocketId())
-        .emit('werewolf:current-votes', voteTallies);
+        .emit('werewolf:current-votes', voteTallies, voters);
     }
   }
 
@@ -910,21 +956,6 @@ export class Game {
     this.news = null;
   }
 
-  /** The vote is over: tells everyone who voted for whom. */
-  revealDayVotes() {
-    const nameOf = (sid: string) => this.players.get(sid)?.getName() ?? '?';
-
-    const dayVotes = this.dayVotes
-      .entries()
-      .map(([voterSid, targetSid]): DayVote => ({
-        voterName: nameOf(voterSid),
-        targetName: nameOf(targetSid),
-      }));
-
-    this.news = { ...(this.news ?? noNews()), dayVotes };
-    this.io.emit('day:votes-revealed', dayVotes);
-  }
-
   /** Someone died during the day: tells everyone, and who else has today. */
   announceDayDeath(player: Player, cause: DeathCause) {
     const { tieCaptainName, ...news } = this.news ?? noNews();
@@ -1076,15 +1107,20 @@ export class Game {
 
   /**
    * Drops the votes cast against a player who just died; returns the
-   * living voters, who must choose again.
+   * living voters, who must choose again, unless nobody else is left.
    */
   removeVotesAgainst(sid: string) {
+    const werewolfSids = this.werewolfVotes.removeVotesAgainst(sid);
+    const dayVoterSids = this.dayVotes.removeVotesAgainst(sid);
+
     const voterSids = [
-      ...this.werewolfVotes.removeVotesAgainst(sid),
-      ...this.dayVotes.removeVotesAgainst(sid),
+      ...werewolfSids,
+      ...(this.isVotePointless() ? [] : dayVoterSids),
     ];
 
-    return voterSids.filter((voterSid) => this.players.get(voterSid)?.isAlive);
+    return this.getAlivePlayers().length > 1
+      ? voterSids.filter((voterSid) => this.players.get(voterSid)?.isAlive)
+      : [];
   }
 
   handlePlayerDeath(player: Player) {
@@ -1418,16 +1454,11 @@ export class Game {
       .getTeamWerewolves()
       .filter((p) => p.isAlive);
 
-    const livingWitch = villagers.find((p) => p.role === 'WITCH');
-
     return checkWinner({
       totalPlayers: this.players.size,
       pendingDeathCount: this.deathManager.getPendingDeaths().length,
       livingVillagerCount: villagers.length,
       livingWerewolfCount: werewolves.length,
-      witchCanStillAct:
-        livingWitch !== undefined &&
-        (this.canWitchHeal() || this.canWitchPoison()),
       mixedCoupleAlive: this.lovers.isMixedCoupleAlive(),
     });
   }

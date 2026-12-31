@@ -1,4 +1,4 @@
-import type { DayVote, Role } from '@repo/types';
+import type { Role } from '@repo/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CLIP_MS, type Phone, seatTable, type Table } from './helpers/table';
 
@@ -52,9 +52,6 @@ async function openVote(table: Table) {
 
 const names = (deaths: { playerName: string }[] | undefined) =>
   deaths?.map((death) => death.playerName);
-
-const pairs = (votes: DayVote[] | undefined) =>
-  votes?.map(({ voterName, targetName }) => `${voterName}>${targetName}`);
 
 /** What the server sent this phone since `from`, as text. */
 const sentSince = (phone: Phone, from: number) =>
@@ -166,7 +163,7 @@ describe('who voted for whom', () => {
   /** p5 is dead. Three for p1, two for p0 and one for p3. */
   const VOTES = ['p0>p1', 'p1>p0', 'p2>p1', 'p3>p1', 'p4>p0', 'p6>p3'];
 
-  it('stays secret until the last vote, then reaches the living and the dead', async () => {
+  it('never leaves the server, only who died of it does', async () => {
     const table = seatTable(ROLES);
     await playUntilDawn(table);
     await openVote(table);
@@ -180,45 +177,53 @@ describe('who voted for whom', () => {
     // The vote's own silence: nothing at all is sent while it runs
     expect(reader.received.slice(from)).toEqual([]);
     expect(dead.received.slice(deadFrom)).toEqual([]);
+
+    cast(table, VOTES.slice(-1));
+    await vi.advanceTimersByTimeAsync(CLIP_MS);
+    expect(table.clips).toContain('day/village-has-voted');
+
+    // Of all the names, only the victim's
+    for (const sent of [sentSince(reader, from), sentSince(dead, deadFrom)]) {
+      expect(new Set(sent.match(/"p\d"/g))).toEqual(new Set(['"p1"']));
+    }
+
     dead.drop();
     expect(dead.rejoin().news).toEqual({
       nightDeaths: [expect.objectContaining({ playerName: 'p5' })],
-      dayDeaths: [],
+      dayDeaths: [expect.objectContaining({ playerName: 'p1' })],
       dayVoteTie: [],
     });
-
-    cast(table, VOTES.slice(-1));
-    await vi.advanceTimersByTimeAsync(0);
-
-    for (const phone of table.phones) {
-      expect(pairs(phone.last('day:votes-revealed')[0])).toEqual(VOTES);
-      expect(phone.count('day:votes-revealed')).toBe(1);
-    }
-
-    // Known as the narrator starts talking of it
-    expect(table.clips.at(-1)).toBe('day/village-has-voted');
   });
 
-  it('shows a tie too, before the captain is asked, and all along', async () => {
+  it('counts the vote of someone who left right after it', async () => {
+    const table = seatTable(ROLES);
+    await playUntilDawn(table);
+    await openVote(table);
+    cast(table, VOTES.slice(0, -1));
+    // Without p3's vote, p0 and p1 would be tied
+    table.phone(3).drop();
+    table.phone(1).drop();
+    table.phone(1).rejoin();
+    cast(table, VOTES.slice(-1));
+    await vi.advanceTimersByTimeAsync(CLIP_MS);
+    expect(names(table.phone(0).last('day:deaths-announced')[0])).toEqual([
+      'p1',
+    ]);
+  });
+});
+
+describe('a tie', () => {
+  it('stays in the news while the captain decides, and after', async () => {
     const table = seatTable(ROLES, CLIP_MS, { captains: [6] });
     await playUntilDawn(table);
     await openVote(table);
-    const tied = ['p0>p1', 'p1>p0', 'p2>p1', 'p3>p1', 'p4>p0', 'p6>p0'];
-    cast(table, tied);
-    await vi.advanceTimersByTimeAsync(0);
+    cast(table, ['p0>p1', 'p1>p0', 'p2>p1', 'p3>p1', 'p4>p0', 'p6>p0']);
+    await vi.advanceTimersByTimeAsync(CLIP_MS);
 
     const captain = table.phone(6);
-    const order = captain.received.map(({ event }) => event);
-    expect(order.indexOf('day:votes-revealed')).toBeLessThan(
-      order.indexOf('day:vote-tie')
-    );
-
-    // It does not hold the captain's prompt back, nor get lost behind it
-    await vi.advanceTimersByTimeAsync(CLIP_MS);
     expect(captain.count('captain:pick-required')).toBe(1);
     captain.drop();
     const { news, pendingPrompt } = captain.rejoin();
-    expect(pairs(news?.dayVotes)).toEqual(tied);
     expect(news?.dayVoteTie).toHaveLength(2);
     expect(pendingPrompt?.kind).toBe('CAPTAIN');
 
@@ -226,10 +231,13 @@ describe('who voted for whom', () => {
     await vi.advanceTimersByTimeAsync(0);
     table.phone(0).drop();
     const after = table.phone(0).rejoin().news;
-    expect(pairs(after?.dayVotes)).toEqual(tied);
+    expect(after?.dayVoteTie).toHaveLength(2);
+    expect(names(after?.nightDeaths)).toEqual(['p5']);
     expect(names(after?.dayDeaths)).toEqual(['p1']);
   });
+});
 
+describe('the news', () => {
   it('is there while the hunter who was voted out aims', async () => {
     const table = seatTable(ROLES);
     await playUntilDawn(table);
@@ -240,7 +248,7 @@ describe('who voted for whom', () => {
     hunter.drop();
     const { news, pendingPrompt } = hunter.rejoin();
     expect(pendingPrompt?.kind).toBe('HUNTER');
-    expect(news?.dayVotes).toHaveLength(6);
+    expect(names(news?.dayDeaths)).toEqual(['p3']);
     hunter.send('hunter:killed-player', table.phone(6).sid);
     await vi.advanceTimersByTimeAsync(0);
     expect(names(table.phone(0).last('day:deaths-announced')[0])).toEqual([
@@ -249,26 +257,11 @@ describe('who voted for whom', () => {
     ]);
   });
 
-  it('counts the vote of someone who left right after it, by name', async () => {
+  it('is gone when night falls', async () => {
     const table = seatTable(ROLES);
     await playUntilDawn(table);
     await openVote(table);
-    cast(table, VOTES.slice(0, -1));
-    table.phone(4).drop();
-    table.phone(1).drop();
-    table.phone(1).rejoin();
-    cast(table, VOTES.slice(-1));
-    await vi.advanceTimersByTimeAsync(0);
-    expect(
-      pairs(table.phone(0).last('day:votes-revealed')[0])?.toSorted()
-    ).toEqual(VOTES);
-  });
-
-  it('is gone with the rest of the news when night falls', async () => {
-    const table = seatTable(ROLES);
-    await playUntilDawn(table);
-    await openVote(table);
-    cast(table, VOTES);
+    cast(table, ['p0>p6', 'p1>p6', 'p2>p6', 'p3>p6', 'p4>p6', 'p6>p0']);
     await table.untilPhase('SEER');
     const phone = table.phone(6);
     phone.drop();

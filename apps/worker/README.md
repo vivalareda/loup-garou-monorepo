@@ -94,7 +94,8 @@ pnpm --filter worker dev --var SEGMENT_TIMEOUT_MS:5000 \
 
 The silences that let people close their eyes, `NIGHTFALL_PAUSE_MS` (4000)
 and `SLEEP_PAUSE_MS` (3000), and the one that lets them name who was voted
-out, `VERDICT_PAUSE_MS` (4000), are set the same way; see
+out, `VERDICT_PAUSE_MS` (4000), are set the same way, like the time the seer
+has to read a vision, `SEER_VISION_MS` (10000); see
 `apps/server/.env.example`.
 
 Worker-only vars:
@@ -156,7 +157,7 @@ casual traffic out. Before sharing the URL beyond friends:
   the in-memory game. A finished game clears its deadlines, and when the
   last socket leaves a lobby or a finished game the room resets itself,
   so the object can be evicted (its expiry alarm wakes it later). A game in progress is kept (players have
-  the 90s reconnect grace), and its timers keep the object awake.
+  the 5-minute reconnect grace), and its timers keep the object awake.
 - **Resets are safe mid-narration.** A game generation
   (`segments/game-generation.ts`, bumped on finish and reset) is checked
   by `AudioManager.playAudio` after every clip: a clip that outlives its

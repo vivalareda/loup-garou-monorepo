@@ -32,7 +32,7 @@
   // ACCESS_TOKEN is deliberately absent: set it as a secret (or --var) to
   // require ?token= on /room/* and /rooms; unset, they are open
   "vars": {
-    "DISCONNECT_GRACE_MS": "90000",
+    "DISCONNECT_GRACE_MS": "300000",
     "ENABLE_ADMIN_EVENTS": "false",
     "MAX_CONNECTIONS_PER_ROOM": "80",
   },

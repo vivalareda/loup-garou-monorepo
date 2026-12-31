@@ -15,7 +15,7 @@ const ROLES: Role[] = [
 ];
 
 const [WOLF, CUPID, WITCH, HUNTER, SEER, GUARD, ANNA, BRUNO] = ROLES.keys();
-const AFTER_GRACE_MS = 91_000;
+const AFTER_GRACE_MS = 301_000;
 const GUARD_TIMEOUT_MS = 60_000;
 
 const SETTINGS: LobbySettings = {

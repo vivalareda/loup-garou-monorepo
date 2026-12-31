@@ -31,7 +31,7 @@ const fewWith = (role: Role): Role[] => [
   'VILLAGER',
 ];
 
-const AFTER_GRACE_MS = 91_000;
+const AFTER_GRACE_MS = 301_000;
 const LOSS = 'elder/powers-are-lost';
 
 type Night = {
@@ -358,7 +358,7 @@ describe('the villagers lose their powers', () => {
     expectLossTold(table);
     expect(table.clips.slice(-4)).toEqual([
       'dawn/village-wakes-up',
-      'dawn/someone-died',
+      'dawn/two-died',
       LOSS,
       'day/debate-begins',
     ]);
@@ -496,9 +496,10 @@ describe('the Ancien and the hunter in love', () => {
     await playNight(table, { victim: CUPID, poisoned: ELDER, lovers });
     expect(nightDeaths(table)).toEqual(['p1', 'p3', 'p5']);
     await vi.advanceTimersByTimeAsync(2 * CLIP_MS);
-    expect(table.clips.slice(-4)).toEqual([
+    expect(table.clips.slice(-5)).toEqual([
       'dawn/village-wakes-up',
       'dawn/victim-had-a-lover',
+      'dawn/someone-else-died',
       LOSS,
       'day/debate-begins',
     ]);
@@ -569,36 +570,20 @@ describe('coming back after the powers are lost', () => {
 });
 
 describe('the end of the game', () => {
-  // At parity, a witch who can still use a potion keeps the game going
-  const endings = [
-    ['goes on without a villager', 'VILLAGER', 'WEREWOLF', null],
-    ['ends without the Ancien', 'ELDER', 'FINISHED', 'werewolves'],
-  ] as const;
-
-  it.each(endings)(
-    'at parity after the vote, it %s',
-    async (_, role, phase, winner) => {
-      const table = seatTable(fewWith(role));
-      await playNight(table, { victim: 4, poisoned: CUPID, lovers: [4, 5] });
-      await vote(table, 3);
-      await table.untilPhase(phase);
-      expect(table.livingNames()).toEqual(['p0', 'p2']);
-      expect(table.runtime.game.checkIfWinner()).toBe(winner);
-    }
-  );
-
-  it.each(endings)(
-    'at parity after a poisoning, it %s',
-    async (_, role, phase, winner) => {
-      const table = seatTable(fewWith(role));
-      await playNight(table, { victim: 4, lovers: [4, 5] });
-      await vote(table, CUPID);
-      await playNight(table, { victim: 3, poisoned: 3 });
-      expect(table.livingNames()).toEqual(['p0', 'p2']);
-      expect(table.phase()).toBe(phase === 'FINISHED' ? phase : 'DAY');
-      expect(table.runtime.game.checkIfWinner()).toBe(winner);
-    }
-  );
+  it('comes no sooner for the villagers having lost their powers', async () => {
+    const table = seatTable(fewWith('ELDER'));
+    await playNight(table, { victim: 4, poisoned: CUPID, lovers: [4, 5] });
+    await vote(table, 3);
+    // The werewolf still has the witch to devour
+    await table.untilPrompted(table.phone(0), 'werewolf:pick-required');
+    expect(table.livingNames()).toEqual(['p0', 'p2']);
+    expect(table.runtime.game.arePowersLost()).toBe(true);
+    table.phone(0).send('werewolf:player-voted', table.phone(2).sid);
+    await table.untilPhase('FINISHED');
+    expect(table.runtime.game.getLastGameResult()?.winningFaction).toBe(
+      'werewolves'
+    );
+  });
 
   it('forgets the lost powers and the spare life for the next game', async () => {
     const table = seatTable(ROLES);

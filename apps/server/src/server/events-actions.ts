@@ -156,7 +156,7 @@ export class EventsActions {
 
   /**
    * Resolve the day vote when every required (living, connected) player
-   * has voted, or nobody who may vote is left. Also called when a player
+   * has voted, or nobody can (any more). Also called when a player
    * disconnects, since that can be the event that completes the vote. The
    * vote closes right then: the resolution narrates for a while, and nothing
    * in the meantime may resolve the same votes again.
@@ -164,9 +164,8 @@ export class EventsActions {
   async tryCompleteDayVote() {
     const gameActions = this.segmentsManager.getGameActions();
 
-    if (gameActions.isDayVotingOpen() && this.game.isNobodyLeftToVote()) {
+    if (gameActions.isDayVotingOpen() && this.game.isVotePointless()) {
       gameActions.closeDayVote();
-      this.game.revealDayVotes();
       await this.dayVoteResolution.runWithoutVoters();
 
       return;
@@ -183,7 +182,6 @@ export class EventsActions {
     }
 
     gameActions.closeDayVote();
-    this.game.revealDayVotes();
 
     const result = this.game.getDayVoteResult();
 

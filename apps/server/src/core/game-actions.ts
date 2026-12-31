@@ -244,7 +244,9 @@ export class GameActions {
     this.endDiscussion();
     this.dayVotingOpen = true;
 
-    if (this.game.isVoteLimited()) {
+    if (this.game.isVotePointless()) {
+      console.log('☀ Nobody can vote today');
+    } else if (this.game.isVoteLimited()) {
       for (const voter of this.game.getVoters()) {
         this.io.to(voter.getSocketId()).emit('day:voting-phase-start');
       }

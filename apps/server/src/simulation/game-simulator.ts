@@ -69,12 +69,9 @@ export class RecordingNarrator implements Narrator {
  * programs — only the transport (socket + audio) is recorded — so the audio
  * sequence is authentic.
  *
- * The day vote uses a light "self-correcting village" heuristic: when the
- * werewolves are at risk of overrunning the village (≥2 werewolves and the
- * villagers are outnumbered-or-nearly), the village votes a werewolf out.
- * This keeps random games terminating under the production `checkIfWinner`
- * (which only ends the game at 0 werewolves or a 1-v-1), without biasing the
- * lover/hunter death-audio sequences that this harness exists to validate.
+ * The day vote is random. Games still end under the production
+ * `checkIfWinner`: once the witch has no potion left, someone dies every night
+ * until one side has nobody alive.
  */
 export class GameSimulator {
   readonly io = new RecordingIO();
@@ -462,7 +459,7 @@ export class GameSimulator {
     }
 
     // Nobody the scapegoat chose is left: the day ends without a vote
-    if (this.game.isNobodyLeftToVote()) {
+    if (this.game.isVotePointless()) {
       await this.flush();
 
       return;
@@ -510,10 +507,7 @@ export class GameSimulator {
   }
 
   private pickDayVoteTarget(alive: Player[]): string | undefined {
-    // Fully random vote — the village doesn't meta-game toward werewolves.
-    // The production `checkIfWinner` (which now declares a werewolf win at 0
-    // villagers) keeps every game terminating, so no self-correcting
-    // heuristic is needed.
+    // Fully random vote — the village doesn't meta-game toward werewolves
     return this.pickRandom(alive)?.getSocketId();
   }
 

@@ -14,27 +14,16 @@ export function FateHeading({
   title,
   titleColor,
   line,
-  isCompact = false,
 }: {
   art: ReactNode;
   title: string;
   titleColor: string;
   line: string | null;
-  /** A smaller title, for a screen with more to show below. */
-  isCompact?: boolean;
 }) {
   return (
     <View style={styles.heading}>
       {art}
-      <Text
-        style={[
-          styles.title,
-          isCompact && styles.compactTitle,
-          { color: titleColor },
-        ]}
-      >
-        {title}
-      </Text>
+      <Text style={[styles.title, { color: titleColor }]}>{title}</Text>
       {line && <Text style={styles.line}>{line}</Text>}
     </View>
   );
@@ -49,7 +38,6 @@ const styles = StyleSheet.create({
     letterSpacing: 2,
     textAlign: 'center',
   },
-  compactTitle: { fontSize: 36, lineHeight: 38 },
   line: {
     fontSize: 16,
     lineHeight: 22,

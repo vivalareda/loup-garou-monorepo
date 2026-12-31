@@ -2,18 +2,18 @@ import { isGamePlayer } from '@repo/types';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { RoleCard } from '@/components/role-card';
-import { VillageNewsPanel } from '@/components/village-news';
 import { Backdrop, Banner, Button } from '@/components/ui';
+import { VillageNotice } from '@/components/village-notice';
 import { useGameStore } from '@/hooks/use-game-store';
 import { usePlayerStore } from '@/hooks/use-player-store';
+import { describeNews } from '@/lib/day-news';
 import { palette } from '@/lib/palette';
 import { socket } from '@/utils/sockets';
 
 /**
- * The screen a living player keeps through the game: their role card, what
- * the village was told today, and the vote button while it debates. Prompts
- * open above it. From the end of the vote until nightfall, who voted for whom
- * takes the card's place.
+ * The screen a living player keeps through the game: their role card, the
+ * vote button while the village debates, and what the day changes for the
+ * village. Prompts open above it.
  */
 export default function GameInterface() {
   const { player, isAlive } = usePlayerStore();
@@ -63,45 +63,35 @@ export default function GameInterface() {
     return null;
   }
 
+  const isPardonedIdiot = player.name === pardonedIdiotName;
+
+  const notices = describeNews(
+    news,
+    isAlive ? { name: player.name, isPardonedIdiot } : undefined
+  );
+
   const canStartVote = isAlive && countdown?.phase === 'DAY-DISCUSSION';
-  const hasVoted = news?.dayVotes !== undefined;
 
   return (
     <Backdrop variant="moonlit">
-      {news && hasVoted ? (
-        <View className="flex-1 justify-center px-6 py-4">
-          <VillageNewsPanel news={news} />
-        </View>
-      ) : (
-        <View
-          className="flex-1 items-center justify-center px-6"
-          onLayout={(event) => setCardRoom(event.nativeEvent.layout.height)}
-        >
-          <RoleCard
-            arePowersLost={arePowersLost}
-            availableHeight={cardRoom}
-            isCaptain={isCaptain}
-            isPardonedIdiot={player.name === pardonedIdiotName}
-            loverPartnerName={loverPartnerName}
-            role={player.role}
-          />
-        </View>
-      )}
+      <View
+        className="flex-1 items-center justify-center px-6"
+        onLayout={(event) => setCardRoom(event.nativeEvent.layout.height)}
+      >
+        <RoleCard
+          arePowersLost={arePowersLost}
+          availableHeight={cardRoom}
+          isCaptain={isCaptain}
+          isPardonedIdiot={isPardonedIdiot}
+          loverPartnerName={loverPartnerName}
+          role={player.role}
+        />
+      </View>
 
-      {(actionError || canStartVote || (news && !hasVoted)) && (
+      {(actionError || canStartVote || notices.length > 0) && (
         <View className="gap-3 px-6 pb-4">
           {actionError && <Banner tone="error">{actionError}</Banner>}
-          {news && !hasVoted && (
-            <VillageNewsPanel
-              news={news}
-              // The pardoned idiot, who never votes, is told so already
-              readerName={
-                isAlive && player.name !== pardonedIdiotName
-                  ? player.name
-                  : undefined
-              }
-            />
-          )}
+          {notices.length > 0 && <VillageNotice lines={notices} />}
           {canStartVote && (
             <Button
               label="Passer au vote"

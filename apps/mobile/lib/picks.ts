@@ -25,3 +25,26 @@ export function togglePick(
 
   return isAtLimit ? current : [...current, item];
 }
+
+type PackVote = {
+  choices: readonly string[];
+  /** Whose votes the server counts, by target. */
+  voters: Partial<Record<string, readonly string[]>>;
+  ownName: string | undefined;
+};
+
+/**
+ * Whom a werewolf votes for: their last tap, which the server has yet to
+ * confirm, else the vote it holds. The tap is lost when this phone, or its
+ * target's, reconnects; the vote is not.
+ */
+export function packPick(
+  picked: readonly string[],
+  { choices, voters, ownName }: PackVote
+) {
+  const tapped = picked.filter((item) => choices.includes(item));
+
+  return tapped.length > 0 || ownName === undefined
+    ? tapped
+    : choices.filter((item) => voters[item]?.includes(ownName));
+}

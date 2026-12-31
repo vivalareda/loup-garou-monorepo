@@ -46,7 +46,11 @@ type EventType =
   | 'captain'
   | Lowercase<Role>;
 
+/** How many werewolves vote for each player, by the target's socket ID. */
 export type WerewolvesVoteState = Record<string, number>;
+
+/** The names of the werewolves voting for each player, by the same key. */
+export type WerewolvesVoters = Record<string, string[]>;
 
 export type GamePhase = SegmentType | 'LOBBY' | 'FINISHED';
 
@@ -83,9 +87,6 @@ export type PlayerGameSnapshot = {
   arePowersLost?: true;
 };
 
-/** One player's vote against another, by name. */
-export type DayVote = { voterName: string; targetName: string };
-
 /** The only players who may vote, as the scapegoat chose before dying. */
 export type VoteLimit = {
   /** The day it is for: the one after their death. */
@@ -95,14 +96,12 @@ export type VoteLimit = {
 };
 
 /**
- * The day's public news: who died in the night, who voted for whom and how
- * that ended. The next night clears it.
+ * The day's public news: who died in the night, how the vote ended and who
+ * died of it, never who voted for whom. The next night clears it.
  */
 export type VillageNews = {
   nightDeaths: DeathInfo[];
   dayDeaths: DeathInfo[];
-  /** Who voted for whom; absent until the vote is over. */
-  dayVotes?: DayVote[];
   /** The tied players' names when the day vote ended in a tie. */
   dayVoteTie: string[];
   /**
@@ -189,7 +188,12 @@ export type ServerToClientEvents = EventMap<{
   'guard:pick-required': (targets: PlayerListItem[]) => void;
 
   'werewolf:pick-required': () => void;
-  'werewolf:current-votes': (currentvotes: WerewolvesVoteState) => void;
+  // Living werewolves only, on every change: the votes that count, and whose
+  // they are. Servers from before `voters` leave it out
+  'werewolf:current-votes': (
+    currentvotes: WerewolvesVoteState,
+    voters?: WerewolvesVoters
+  ) => void;
   'werewolf:voting-complete': () => void;
   'werewolf:player-update-vote': (
     targetPlayer: string,
@@ -207,8 +211,6 @@ export type ServerToClientEvents = EventMap<{
   // Day phase events
   // Sent to those who may vote: everyone, unless the scapegoat chose some
   'day:voting-phase-start': () => void;
-  // The vote is over: who voted for whom. Nobody is told anything before
-  'day:votes-revealed': (votes: DayVote[]) => void;
   // `captainName` settles it (and is spared, when tied): someone will die of
   // it. Without one, nobody does. Sent again without one if the captain leaves
   // before choosing
@@ -298,6 +300,9 @@ export type ClientToServerEvents = EventMap<{
   'alert:lover-closed-alert': () => void;
 
   'seer:picked-player': (targetSid: string) => void;
+  // The seer has read the vision: the night goes on. Without it (an app from
+  // before it, a phone put down), it does a few seconds later by itself
+  'seer:closed-vision': () => void;
 
   'guard:picked-player': (targetSid: string) => void;
 
@@ -361,7 +366,6 @@ const serverEventNames: Record<keyof ServerToClientEvents, true> = {
   'witch:pick-poison-player': true,
   'night:deaths-announced': true,
   'day:voting-phase-start': true,
-  'day:votes-revealed': true,
   'day:vote-tie': true,
   'day:scapegoat-pays': true,
   'day:vote-limited': true,
@@ -402,6 +406,7 @@ const clientEventNames: Record<keyof ClientToServerEvents, true> = {
   'cupid:lovers-pick': true,
   'alert:lover-closed-alert': true,
   'seer:picked-player': true,
+  'seer:closed-vision': true,
   'guard:picked-player': true,
   'werewolf:player-voted': true,
   'witch:healed-player': true,

@@ -11,7 +11,7 @@ import { EventsActions } from '@/server/events-actions';
 import { GameEvents } from '@/server/server-events';
 import { enterSegment, finishGame } from './helpers/segments';
 
-const GRACE_MS = 90_000;
+const GRACE_MS = 300_000;
 
 type Handler = (...args: unknown[]) => void;
 
@@ -121,7 +121,9 @@ describe('disconnect grace period and reconnection', () => {
     const socket = connect('a-sid');
 
     socket.fire('disconnect');
-    vi.advanceTimersByTime(GRACE_MS);
+    vi.advanceTimersByTime(GRACE_MS - 1);
+    expect(player.isAlive).toBe(true);
+    vi.advanceTimersByTime(1);
 
     expect(player.isAlive).toBe(false);
   });

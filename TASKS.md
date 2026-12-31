@@ -263,7 +263,7 @@ game completes without driving six physical phones, and it verifies tasks 22-27.
 - [x] Add a reconnect/rejoin event that associates a new socket with the existing player.
 - [x] Do not immediately kill a player on a temporary transport disconnect. Add a grace
       period and a documented policy after it expires. (`DISCONNECT_GRACE_MS`,
-      default 90s; while it runs the player is not required for phase completion;
+      default 5 minutes; while it runs the player is not required for phase completion;
       on expiry the previous disconnect-equals-death policy applies.)
 - [x] Add a server game-state snapshot containing only information that player is allowed
       to see: lifecycle, phase, public roster/alive state, own role, own pending prompt,
@@ -361,9 +361,10 @@ Do not enable Seer assignment until the complete private server-to-mobile path e
 
 ### 14. Finalize victory rules
 
-- [ ] Decide whether werewolves win at parity (`werewolves >= other living players`) or
+- [x] Decide whether werewolves win at parity (`werewolves >= other living players`) or
       only under the current narrower conditions. Encode the chosen rule in a complete
-      table-driven test matrix.
+      table-driven test matrix. (Decided: they win only once no villager is left alive.
+      See `apps/server/src/core/win-conditions.ts`.)
 - [ ] Define the victory condition for cross-team lovers and same-team lovers.
 - [ ] Define an abandoned/no-active-player outcome.
 - [ ] Ensure an empty lobby cannot report a village victory.

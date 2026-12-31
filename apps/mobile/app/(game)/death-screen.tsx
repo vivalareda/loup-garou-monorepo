@@ -5,19 +5,20 @@ import { BLOOD, FateHeading } from '@/components/fate-heading';
 import { CARD_COLORS } from '@/components/role-card-art';
 import { FallenRoleIcon } from '@/components/role-icons';
 import { Backdrop } from '@/components/ui';
-import { VillageNewsPanel } from '@/components/village-news';
+import { VillageNotice } from '@/components/village-notice';
 import { useGameStore } from '@/hooks/use-game-store';
 import { usePlayerStore } from '@/hooks/use-player-store';
+import { describeNews } from '@/lib/day-news';
 import { DEATH_LINES } from '@/lib/game-labels';
 
 /**
  * Where the dead wait out the rest of the game: their fallen role, how they
- * died, and the same news as the living.
+ * died, and what the day changes for the village.
  */
 export default function DeathScreen() {
   const { player } = usePlayerStore();
   const { news } = useGameStore();
-  const hasVoted = news?.dayVotes !== undefined;
+  const notices = describeNews(news);
   const role = player && isGamePlayer(player) ? player.role : null;
 
   const ownDeath = [
@@ -40,19 +41,17 @@ export default function DeathScreen() {
   return (
     <Backdrop variant="moonlit">
       <View style={styles.screen}>
-        {/* The votes take the room of the art, and most of the screen */}
-        <View style={hasVoted ? styles.top : styles.center}>
+        <View style={styles.center}>
           <FateHeading
-            isCompact={hasVoted}
-            art={!hasVoted && role && <FallenRoleIcon name={role} size={180} />}
+            art={role && <FallenRoleIcon name={role} size={180} />}
             line={cause && DEATH_LINES[cause]}
             title="Vous êtes mort"
             titleColor={BLOOD}
           />
         </View>
-        {news && (
-          <View style={[styles.news, hasVoted && styles.votes]}>
-            <VillageNewsPanel news={news} />
+        {notices.length > 0 && (
+          <View style={styles.notice}>
+            <VillageNotice lines={notices} />
           </View>
         )}
         <Text style={styles.hint}>Les morts ne parlent pas</Text>
@@ -64,9 +63,7 @@ export default function DeathScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, paddingBottom: 32 },
   center: { flex: 1, justifyContent: 'center' },
-  top: { paddingTop: 16 },
-  news: { paddingHorizontal: 24, paddingVertical: 16 },
-  votes: { flex: 1, justifyContent: 'center' },
+  notice: { paddingHorizontal: 24, paddingVertical: 16 },
   hint: {
     fontFamily: 'BebasNeue_400Regular',
     fontSize: 18,

@@ -17,6 +17,7 @@ export class SpecialScenarios {
       yield* this.audioManager.nightHasEndedAudio();
       // Don't call playLoverAudio() here as it includes wake-up audio
       yield* this.audioManager.playAudio('dawn/victim-had-a-lover');
+      yield* this.tellOtherDeaths();
       yield* this.audioManager.playSecondLoverIsHunterAudio();
     });
   }
@@ -25,6 +26,16 @@ export class SpecialScenarios {
     return Effect.gen({ self: this }, function* () {
       yield* this.audioManager.nightHasEndedAudio();
       yield* this.audioManager.playHunterIsLoverAudio();
+      yield* this.tellOtherDeaths();
     });
+  }
+
+  /** The lines about a couple tell of the two of them, and of nobody else. */
+  tellOtherDeaths() {
+    return Effect.suspend(() =>
+      this.game.hasDeathsBesidesCouple()
+        ? this.audioManager.playSomeoneElseDiedAudio()
+        : Effect.void
+    );
   }
 }

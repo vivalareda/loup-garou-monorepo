@@ -147,10 +147,9 @@ The game follows a structured sequence of segments that repeat each night/day cy
 - **`game:countdown`** `(phase: CountdownPhase, remainingMs: number | null)` - The day's debate or a segment starts waiting; `null` when it has no time limit
 
 #### Village News
-What every phone shows, living or dead, until the next night. A reconnecting player gets it back in `game:snapshot` (`news`).
+What every phone is told, living or dead, until the next night. It only shows what the day changes (a tied vote, a pardon, lost powers, who may vote) and, to the dead, what killed them: the players tell the table the rest. A reconnecting player gets it back in `game:snapshot` (`news`).
 - **`night:deaths-announced`** `(deaths: DeathInfo[])` - Who died in the night (empty: nobody), once the narrator has said it. Without the cause, which only the dead player's own phone gets
-- **`day:votes-revealed`** `(votes: DayVote[])` - Who voted for whom, once the vote is closed. Nothing about the votes is sent before
-- **`day:deaths-announced`** `(deaths: DeathInfo[])` - Who died during the day so far: the vote, then the deaths that follow from it
+- **`day:deaths-announced`** `(deaths: DeathInfo[])` - Who died during the day so far: the vote, then the deaths that follow from it. Who voted for whom never leaves the server
 - **`day:idiot-pardoned`** `(playerName: string)` - The village condemned its idiot, who lives on without a vote
 
 #### Cupid Events
@@ -161,7 +160,7 @@ What every phone shows, living or dead, until the next night. A reconnecting pla
 
 #### Werewolf Events  
 - **`werewolf:pick-required`** `()` - Prompts werewolves to vote for victim
-- **`werewolf:current-votes`** `(voteTallies: VoteTallies)` - Broadcasts current vote status to werewolves
+- **`werewolf:current-votes`** `(votes: WerewolvesVoteState, voters?: WerewolvesVoters)` - Tells the living werewolves, and nobody else, how many of them want each player and their names. Sent again when a vote changes, and when anyone leaves or reconnects during their turn. The vote of a werewolf who is away does not count and is left out
 
 #### Alert Events
 - **`alert:player-is-lover`** `(loverName: string)` - Notifies player they are a lover
@@ -189,6 +188,10 @@ What every phone shows, living or dead, until the next night. A reconnecting pla
 
 #### Cupid Events
 - **`cupid:lovers-pick`** `(selectedPlayers: string[])` - Cupid submits lover selection
+
+#### Seer Events
+- **`seer:picked-player`** `(targetSid: string)` - Seer looks at a player's role
+- **`seer:closed-vision`** `()` - Seer has read the vision. The night waits for it, for at most `SEER_VISION_MS` (10 seconds)
 
 #### Guard Events
 - **`guard:picked-player`** `(targetSid: string)` - The guard protects a player for the night
@@ -310,9 +313,10 @@ A title on top of the secret role, on unless the lobby's creator turns it off
    and the scapegoat no longer pays for a tie: the captain settles it. A pardon
    or a choice of voters made before stands. The second attack, grief and
    leaving the game cost nothing
-3. Everyone is told right after the death, and who the Ancien was, but not how
-   they died. Poison takes effect in the night, so a hunter who dies that same
+3. Everyone is told right after the death, but not how they died, nor on the
+   phones who the Ancien was: they tell the table. Poison takes effect in the night, so a hunter who dies that same
    night doesn't shoot
+
 #### Scapegoat
 An optional role.
 
@@ -329,7 +333,8 @@ An optional role.
 
 #### Team Victory Conditions
 - **Villagers**: Eliminate all werewolves
-- **Werewolves**: Equal or outnumber villagers  
+- **Werewolves**: Eliminate all villagers, special roles included. Being as many
+  as them, or more, is not enough: the game is played to the end
 - **Lovers**: A mixed couple are the last two alive
 
 ## Development Architecture

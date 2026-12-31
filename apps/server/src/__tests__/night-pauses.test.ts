@@ -245,6 +245,104 @@ describe('the silences of the night', () => {
   });
 });
 
+describe('the time to read a vision', () => {
+  const VISION_MS = 10_000;
+  let table: Table;
+  let wolf: Phone;
+  let seer: Phone;
+
+  /** Lets the seer pick, `thinkingMs` after being asked. */
+  async function pickAfter(thinkingMs: number) {
+    await table.untilPrompted(seer, 'seer:pick-required');
+    await wait(thinkingMs);
+    seer.send('seer:picked-player', wolf.sid);
+    expect(seer.count('seer:vision-result')).toBe(1);
+  }
+
+  const isSeerAsleep = () => table.clips.includes('seer/falls-asleep');
+
+  beforeEach(() => {
+    vi.stubEnv('SEER_VISION_MS', '');
+    table = seatTable(ROLES);
+    wolf = table.phone(0);
+    seer = table.phone(4);
+  });
+
+  it('lasts until the seer closes it', async () => {
+    await pickAfter(0);
+    await wait(VISION_MS - 1);
+    expect(isSeerAsleep()).toBe(false);
+
+    seer.send('seer:closed-vision');
+    await wait(0);
+    expect(isSeerAsleep()).toBe(true);
+    expect(seer.count('alert:action-error')).toBe(0);
+  });
+
+  it('runs out by itself, without closing the vision on the phone', async () => {
+    await pickAfter(0);
+    await wait(VISION_MS - 1);
+    expect(isSeerAsleep()).toBe(false);
+    await wait(1);
+    expect(isSeerAsleep()).toBe(true);
+    // That would close it: only Cupid and the lovers timed out before
+    expect(seer.last('game:phase-timed-out')).toEqual(['LOVERS']);
+  });
+
+  it('is whole even for a seer who picked at the last second', async () => {
+    await pickAfter(59_000);
+    expect(seer.last('game:countdown')).toEqual(['SEER', VISION_MS]);
+    await wait(VISION_MS - 1);
+    expect(isSeerAsleep()).toBe(false);
+    await wait(1);
+    expect(isSeerAsleep()).toBe(true);
+  });
+
+  it('is only cut short by the seer, and only during it', async () => {
+    await table.untilPrompted(seer, 'seer:pick-required');
+    seer.send('seer:closed-vision');
+    expect(isSeerAsleep()).toBe(false);
+    seer.send('seer:picked-player', wolf.sid);
+    wolf.send('seer:closed-vision');
+    await wait(0);
+    expect(isSeerAsleep()).toBe(false);
+
+    // Closed twice, then once more on the werewolves' turn
+    seer.send('seer:closed-vision');
+    seer.send('seer:closed-vision');
+    await table.untilPrompted(wolf, 'werewolf:pick-required');
+    seer.send('seer:closed-vision');
+    await wait(CLIP_MS);
+    expect(table.phase()).toBe('WEREWOLF');
+    expect(table.clips.filter((clip) => clip === 'seer/falls-asleep')).toEqual([
+      'seer/falls-asleep',
+    ]);
+    expect(seer.count('alert:action-error')).toBe(0);
+  });
+
+  it('gives no second look, not even after a reconnect', async () => {
+    await pickAfter(0);
+    seer.drop();
+    expect(seer.rejoin().pendingPrompt).toBeUndefined();
+    seer.send('seer:picked-player', table.phone(2).sid);
+    expect(seer.count('seer:vision-result')).toBe(1);
+
+    // They can still close it from the new connection
+    seer.send('seer:closed-vision');
+    await wait(0);
+    expect(isSeerAsleep()).toBe(true);
+  });
+
+  it('is dropped by a reset, and leaves nothing running', async () => {
+    await pickAfter(0);
+    table.runtime.reset();
+    await wait(60_000);
+    expect(table.phase()).toBe('LOBBY');
+    expect(isSeerAsleep()).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
 it.each(['0', '-5', 'soon'])('keeps no silence when set to %s', async (ms) => {
   vi.stubEnv('NIGHTFALL_PAUSE_MS', ms);
   vi.stubEnv('SLEEP_PAUSE_MS', ms);

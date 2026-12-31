@@ -89,12 +89,12 @@ function sanitizeSettings(settings: LobbySettings): Settings {
 /**
  * How long a disconnected player keeps their seat before the game treats
  * the disconnect as a death (same consequences as before: votes cleared,
- * a lover's partner grieves). Long enough to cover a locked phone or an
- * app hop, the heartbeat noticing a dead socket (the host's 45s idle
- * timeout), and the client's reconnect backoff (capped at 5s, see
- * @repo/realtime).
+ * a lover's partner grieves). Long enough to answer a message in another app:
+ * iOS cuts the socket of an app in the background, and only the client's
+ * reconnect once it is back on screen ends the grace.
  */
-const resolveDisconnectGraceMs = () => resolveMs('DISCONNECT_GRACE_MS', 90_000);
+const resolveDisconnectGraceMs = () =>
+  resolveMs('DISCONNECT_GRACE_MS', 300_000);
 
 /**
  * The same before the game starts, when the seat is given up instead:
@@ -545,11 +545,9 @@ export class GameEvents {
     this.refreshGuardTargets();
     this.eventsActions.refreshScapegoatChoice();
 
-    // A wolf coming back mid-vote also needs the current tallies
-    if (
-      this.segmentsManager.isCurrentSegment('WEREWOLF') &&
-      player.role === 'WEREWOLF'
-    ) {
+    // A wolf coming back mid-vote needs the current votes, and the pack those
+    // against whoever came back, by their new ID
+    if (this.segmentsManager.isAwaitingAction('WEREWOLF')) {
       this.segmentsManager.getGameActions().broadcastWerewolfVotes();
     }
 
@@ -690,7 +688,16 @@ export class GameEvents {
       }
 
       socket.emit('seer:vision-result', target.getName(), target.getRole());
-      this.segmentsManager.finishSegment();
+      this.segmentsManager.openSeerVision();
+    });
+
+    // Late or repeated, it is no mistake of theirs: nothing to tell them
+    socket.on('seer:closed-vision', () => {
+      const seer = this.game.getSpecialRolePlayer('SEER');
+
+      if (seer?.getSocketId() === socket.id) {
+        this.segmentsManager.closeSeerVision();
+      }
     });
   }
 
@@ -1230,6 +1237,7 @@ export class GameEvents {
       `Grace period expired for ${player.getName()} — treating as death`
     );
     this.game.handleDisconnect(player.getSocketId());
+    this.giveUpShotAtNobody();
 
     // Before the dawn reveals the night's deaths, this one joins them
     if (
@@ -1249,7 +1257,15 @@ export class GameEvents {
       return;
     }
 
-    this.askVotersAgain(player, 'werewolf:pick-required');
+    // Once they agreed, the night has moved on without this vote. Nor is there
+    // a choice to make when nobody is left to devour
+    if (
+      this.segmentsManager.isAwaitingAction('WEREWOLF') &&
+      this.game.canWerewolvesHunt()
+    ) {
+      this.askVotersAgain(player, 'werewolf:pick-required');
+    }
+
     this.reevaluatePhaseCompletion();
     this.refreshGuardTargets();
   }
@@ -1257,6 +1273,13 @@ export class GameEvents {
   /** Nothing else ends the wait for the last shot of a hunter who left. */
   private giveUpShotOf(player: Player) {
     if (player.role === 'HUNTER') {
+      this.eventsActions.giveUpHunterPick();
+    }
+  }
+
+  /** Nor for a hunter still choosing when the last of his targets leaves. */
+  private giveUpShotAtNobody() {
+    if (this.game.getHunterTargets().length === 0) {
       this.eventsActions.giveUpHunterPick();
     }
   }
@@ -1313,12 +1336,16 @@ export class GameEvents {
 
     switch (phase) {
       case 'WEREWOLF':
-        if (this.game.getLivingWerewolves().length === 0) {
+        if (!this.game.canWerewolvesHunt()) {
           // Only until dawn settles the deaths still queued: then the
-          // village has won
+          // game is over
           this.segmentsManager.finishSegment();
-        } else if (this.segmentsManager.isAwaitingAction(phase)) {
-          this.eventsActions.tryCompleteWerewolfVote();
+        } else if (
+          this.segmentsManager.isAwaitingAction(phase) &&
+          !this.eventsActions.tryCompleteWerewolfVote()
+        ) {
+          // A vote that no longer counts may have gone with them
+          this.segmentsManager.getGameActions().broadcastWerewolfVotes();
         }
 
         break;

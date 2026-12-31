@@ -48,7 +48,7 @@ describe('describeTie', () => {
     );
   });
 
-  it('only tells the outcome once it is settled', () => {
+  it('says nothing more once someone is eliminated, nor who', () => {
     expect(
       describeTie(
         news({
@@ -56,24 +56,23 @@ describe('describeTie', () => {
           dayDeaths: [death('Eve', 'LEFT_GAME'), death('Bob', 'DAY_VOTE')],
         })
       )
-    ).toBe('Égalité entre Ann et Bob : Bob est éliminé.');
+    ).toBeNull();
   });
 
-  it('says that the scapegoat pays, before and after their death', () => {
+  it('says that the scapegoat pays, until they are gone', () => {
     const tie = { tieScapegoatName: 'Carl' };
     expect(describeTie(news(tie))).toBe(
       'Égalité entre Ann et Bob. Carl, le bouc émissaire, paie pour tout le monde et choisit qui votera demain.'
     );
     expect(
       describeTie(news({ ...tie, dayDeaths: [death('Carl', 'SCAPEGOAT')] }))
-    ).toBe(
-      'Égalité entre Ann et Bob. Carl, le bouc émissaire, a payé pour tout le monde.'
-    );
+    ).toBeNull();
+    expect(
+      describeTie(news({ ...tie, dayDeaths: [death('Carl', 'LEFT_GAME')] }))
+    ).toBeNull();
   });
 
-  it('names the pardoned idiot, who is not eliminated', () => {
-    expect(describeTie(news({ pardonedIdiotName: 'Bob' }))).toBe(
-      'Égalité entre Ann et Bob : Bob est désigné.'
-    );
+  it('leaves it to the pardon when the idiot was chosen', () => {
+    expect(describeTie(news({ pardonedIdiotName: 'Bob' }))).toBeNull();
   });
 });

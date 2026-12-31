@@ -4,7 +4,6 @@ export {
   type ClientToServerEvents,
   type Countdown,
   type CountdownPhase,
-  type DayVote,
   type GamePhase,
   isClientEvent,
   isServerEvent,
@@ -14,6 +13,7 @@ export {
   type SnapshotPlayer,
   type VillageNews,
   type VoteLimit,
+  type WerewolvesVoters,
   type WerewolvesVoteState,
 } from './src/event';
 

@@ -85,6 +85,8 @@ class CarelessPlayer {
   private roster = new Map<string, string>();
   private hunterTargets: string[] = [];
   private captainTargets: string[] = [];
+  /** Prompts that left them nobody to choose. */
+  readonly emptyPrompts: Prompt[] = [];
   /** Whom the werewolves lean towards, from the votes they are shown. */
   private packTarget: string | undefined;
 
@@ -276,6 +278,10 @@ class CarelessPlayer {
       return;
     }
 
+    if (args[prompt].flat().includes(undefined)) {
+      this.emptyPrompts.push(prompt);
+    }
+
     this.phone.send(answer, ...args[prompt]);
 
     // A nervous second tap, on something else
@@ -322,6 +328,15 @@ function referee(table: Table, players: CarelessPlayer[], watcher: Phone) {
   const wolvesLive = game.getLivingWerewolves().length > 0;
   check(wolvesLive === (winner !== 'villagers'), `${winner} won wrongly`);
 
+  const isWolf = new Map(
+    players.map(({ phone, role }) => [phone.name, role === 'WEREWOLF'])
+  );
+
+  check(
+    winner !== 'werewolves' || living.every((name) => isWolf.get(name)),
+    'the werewolves won before the last villager died'
+  );
+
   const lovers = game.getLovers().map((lover) => lover.getName());
 
   check(
@@ -350,6 +365,11 @@ function referee(table: Table, players: CarelessPlayer[], watcher: Phone) {
   for (const player of players) {
     player.readPhone();
     const { phone, role } = player;
+
+    check(
+      player.emptyPrompts.length === 0,
+      `${phone.name} had nobody to choose: ${player.emptyPrompts.join()}`
+    );
 
     if (!phone.isOnline) {
       continue;

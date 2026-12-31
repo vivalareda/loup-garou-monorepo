@@ -6,14 +6,21 @@ const midGame = {
   pendingDeathCount: 0,
   livingVillagerCount: 3,
   livingWerewolfCount: 1,
-  witchCanStillAct: false,
   mixedCoupleAlive: false,
 };
 
 describe('checkWinner', () => {
-  it('continues while the wolves are outnumbered', () => {
-    expect(checkWinner(midGame)).toBeNull();
-  });
+  it.each([
+    { livingWerewolfCount: 1, livingVillagerCount: 3 },
+    { livingWerewolfCount: 3, livingVillagerCount: 3 },
+    { livingWerewolfCount: 2, livingVillagerCount: 1 },
+    { livingWerewolfCount: 1, livingVillagerCount: 1 },
+  ])(
+    'goes on at $livingWerewolfCount wolves against $livingVillagerCount',
+    (living) => {
+      expect(checkWinner({ ...midGame, ...living })).toBeNull();
+    }
+  );
 
   it('waits for queued deaths to resolve', () => {
     expect(
@@ -45,25 +52,10 @@ describe('checkWinner', () => {
     ).toBe('villagers');
   });
 
-  it('gives the wolves the win at parity', () => {
-    expect(
-      checkWinner({
-        ...midGame,
-        livingVillagerCount: 1,
-        livingWerewolfCount: 1,
-      })
-    ).toBe('werewolves');
-  });
-
-  it('keeps the game going at parity while a living witch holds a potion', () => {
-    expect(
-      checkWinner({
-        ...midGame,
-        livingVillagerCount: 1,
-        livingWerewolfCount: 1,
-        witchCanStillAct: true,
-      })
-    ).toBeNull();
+  it('gives the wolves the win once no villager is alive', () => {
+    expect(checkWinner({ ...midGame, livingVillagerCount: 0 })).toBe(
+      'werewolves'
+    );
   });
 
   describe('with a werewolf in love with a villager', () => {
@@ -79,7 +71,7 @@ describe('checkWinner', () => {
       ).toBe('lovers');
     });
 
-    it('does not count parity as a werewolf win', () => {
+    it('goes on while anyone else is alive', () => {
       expect(
         checkWinner({
           ...inLove,

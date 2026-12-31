@@ -1145,6 +1145,7 @@ export class GameEvents {
       `Grace period expired for ${player.getName()} — treating as death`
     );
     this.game.handleDisconnect(player.getSocketId());
+    this.giveUpShotAtNobody();
 
     // Before the dawn reveals the night's deaths, this one joins them
     if (
@@ -1164,13 +1165,28 @@ export class GameEvents {
       return;
     }
 
-    this.askVotersAgain(player, 'werewolf:pick-required');
+    // Once they agreed, the night has moved on without this vote. Nor is there
+    // a choice to make when nobody is left to devour
+    if (
+      this.segmentsManager.isAwaitingAction('WEREWOLF') &&
+      this.game.canWerewolvesHunt()
+    ) {
+      this.askVotersAgain(player, 'werewolf:pick-required');
+    }
+
     this.reevaluatePhaseCompletion();
   }
 
   /** Nothing else ends the wait for the last shot of a hunter who left. */
   private giveUpShotOf(player: Player) {
     if (player.role === 'HUNTER') {
+      this.eventsActions.giveUpHunterPick();
+    }
+  }
+
+  /** Nor for a hunter still choosing when the last of his targets leaves. */
+  private giveUpShotAtNobody() {
+    if (this.game.getHunterTargets().length === 0) {
       this.eventsActions.giveUpHunterPick();
     }
   }
@@ -1225,9 +1241,9 @@ export class GameEvents {
 
     switch (phase) {
       case 'WEREWOLF':
-        if (this.game.getLivingWerewolves().length === 0) {
+        if (!this.game.canWerewolvesHunt()) {
           // Only until dawn settles the deaths still queued: then the
-          // village has won
+          // game is over
           this.segmentsManager.finishSegment();
         } else if (
           this.segmentsManager.isAwaitingAction(phase) &&

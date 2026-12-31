@@ -691,7 +691,7 @@ describe('the narration', () => {
 
     expect(table.clips.slice(-3)).toEqual([
       'dawn/village-wakes-up',
-      'dawn/someone-died',
+      'dawn/two-died',
       'end/villagers-won',
     ]);
   });

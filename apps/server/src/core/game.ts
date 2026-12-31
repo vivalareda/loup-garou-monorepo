@@ -419,6 +419,14 @@ export class Game {
     return this.getWerewolfList().filter((werewolf) => werewolf.isAlive);
   }
 
+  /** Neither side may have anyone left while queued deaths wait for dawn. */
+  canWerewolvesHunt() {
+    return (
+      this.getLivingWerewolves().length > 0 &&
+      this.getAlivePlayers().some((player) => player.role !== 'WEREWOLF')
+    );
+  }
+
   /**
    * Who the werewolves agreed on tonight, until healed or processed at
    * dawn. Unlike `getWerewolfTarget` it does not depend on the werewolves
@@ -447,6 +455,16 @@ export class Game {
   isOneOfLoversInDeathQueue() {
     return this.lovers.isAnyInDeathQueue((sid) =>
       this.deathManager.isInDeathQueue(sid)
+    );
+  }
+
+  /**
+   * Whether the night killed someone besides the couple. A lover about to die
+   * of grief may not be queued yet: the couple counts whole either way.
+   */
+  hasDeathsBesidesCouple() {
+    return [...this.deathManager.getDeathsToTell()].some(
+      (sid) => !this.lovers.hasPartner(sid)
     );
   }
 
@@ -867,7 +885,7 @@ export class Game {
 
   /**
    * Drops the votes cast against a player who just died; returns the
-   * living voters, who must choose again.
+   * living voters, who must choose again, unless nobody else is left.
    */
   removeVotesAgainst(sid: string) {
     const voterSids = [
@@ -875,7 +893,9 @@ export class Game {
       ...this.dayVotes.removeVotesAgainst(sid),
     ];
 
-    return voterSids.filter((voterSid) => this.players.get(voterSid)?.isAlive);
+    return this.getAlivePlayers().length > 1
+      ? voterSids.filter((voterSid) => this.players.get(voterSid)?.isAlive)
+      : [];
   }
 
   handlePlayerDeath(player: Player) {
@@ -1170,16 +1190,11 @@ export class Game {
       .getTeamWerewolves()
       .filter((p) => p.isAlive);
 
-    const livingWitch = villagers.find((p) => p.role === 'WITCH');
-
     return checkWinner({
       totalPlayers: this.players.size,
       pendingDeathCount: this.deathManager.getPendingDeaths().length,
       livingVillagerCount: villagers.length,
       livingWerewolfCount: werewolves.length,
-      witchCanStillAct:
-        livingWitch !== undefined &&
-        (this.witchHasHealPotion || this.witchHasPoisonPotion),
       mixedCoupleAlive: this.lovers.isMixedCoupleAlive(),
     });
   }

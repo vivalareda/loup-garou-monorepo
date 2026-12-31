@@ -73,11 +73,17 @@ export class AudioManager {
   }
 
   getDeathAnnouncementAudio() {
-    if (this.deathManager.hasDeathsToTell()) {
-      return 'dawn/someone-died';
+    // Phones don't show who died: the table only learns how many from this
+    switch (this.deathManager.getDeathsToTell().size) {
+      case 0:
+        return 'dawn/nobody-died';
+      case 1:
+        return 'dawn/someone-died';
+      case 2:
+        return 'dawn/two-died';
+      default:
+        return 'dawn/many-died';
     }
-
-    return 'dawn/nobody-died';
   }
 
   /** The witch has nobody to heal tonight: she only wakes up to poison. */
@@ -130,7 +136,7 @@ export class AudioManager {
   playHunterAudio() {
     return Effect.gen({ self: this }, function* () {
       yield* this.playAudio('dawn/village-wakes-up');
-      yield* this.playAudio('dawn/someone-died');
+      yield* this.playAudio(this.getDeathAnnouncementAudio());
       yield* this.playAudio('dawn/hunter-takes-last-shot');
     });
   }
@@ -140,6 +146,7 @@ export class AudioManager {
     return Effect.gen({ self: this }, function* () {
       yield* this.playAudio('dawn/village-wakes-up');
       yield* this.playAudio('dawn/victim-had-a-lover');
+      yield* this.playAudio('dawn/someone-else-died');
       yield* this.playAudio('dawn/hunter-takes-last-shot');
     });
   }
@@ -158,8 +165,18 @@ export class AudioManager {
     return this.playAudio('dawn/hunter-and-lover-died');
   }
 
+  /** The shot took a couple along: three deaths, unless the night had more. */
   playHunterKilledLover() {
-    return this.playAudio('dawn/hunter-shot-a-lover');
+    return this.playAudio(
+      this.deathManager.getDeathsToTell().size > 3
+        ? 'day/victim-had-a-lover'
+        : 'dawn/hunter-shot-a-lover'
+    );
+  }
+
+  /** Someone else than the couple the narrator just told of. */
+  playSomeoneElseDiedAudio() {
+    return this.playAudio('dawn/someone-else-died');
   }
 
   playLoverAudio() {

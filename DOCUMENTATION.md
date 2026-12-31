@@ -260,7 +260,8 @@ A title on top of the secret role, on unless the lobby's creator turns it off
 
 #### Team Victory Conditions
 - **Villagers**: Eliminate all werewolves
-- **Werewolves**: Equal or outnumber villagers  
+- **Werewolves**: Eliminate all villagers, special roles included. Being as many
+  as them, or more, is not enough: the game is played to the end
 - **Lovers**: A mixed couple are the last two alive
 
 ## Development Architecture

@@ -66,9 +66,12 @@ export class DeathManager {
     return departures;
   }
 
-  /** Whether the dawn has a death to tell, a departure included. */
-  hasDeathsToTell() {
-    return this.pendingDeaths.size > 0 || this.nightDepartures.length > 0;
+  /** Whose death the dawn has to tell, departures included. */
+  getDeathsToTell(): ReadonlySet<string> {
+    return new Set([
+      ...this.pendingDeaths.keys(),
+      ...this.nightDepartures.map((departure) => departure.playerId),
+    ]);
   }
 
   getTeamWerewolves(): Player[] {

@@ -116,6 +116,7 @@ export class NightDawnResolution {
 
         // Branch C — lover died, partner is not the hunter
         yield* audioManager.playLoverAudio();
+        yield* specialScenarios.tellOtherDeaths();
         yield* this.startDay('day/debate-begins');
 
         return;

@@ -2,15 +2,14 @@ import type { WinningFaction } from '@repo/types';
 
 /**
  * Decides the winner once queued deaths have resolved, from the living team
- * sizes, whether the witch can still use a potion, and the couple. Returns null while the
- * game should go on.
+ * sizes and the couple. Returns null while the game should go on: it is played
+ * to the end, however outnumbered a side is.
  */
 export function checkWinner(params: {
   totalPlayers: number;
   pendingDeathCount: number;
   livingVillagerCount: number;
   livingWerewolfCount: number;
-  witchCanStillAct: boolean;
   /** The lovers are both alive, and one of them is a werewolf. */
   mixedCoupleAlive: boolean;
 }): WinningFaction | null {
@@ -19,7 +18,6 @@ export function checkWinner(params: {
     pendingDeathCount,
     livingVillagerCount,
     livingWerewolfCount,
-    witchCanStillAct,
     mixedCoupleAlive,
   } = params;
 
@@ -39,16 +37,14 @@ export function checkWinner(params: {
     return 'villagers';
   }
 
-  // A werewolf in love with a villager plays for the couple, so werewolf
-  // parity decides nothing: the game goes on until the two are alone
-  if (mixedCoupleAlive) {
-    return livingWerewolfCount + livingVillagerCount === 2 ? 'lovers' : null;
+  if (livingVillagerCount === 0) {
+    return 'werewolves';
   }
 
-  // Parity: wolves control every day vote from here, unless a living
-  // witch can still swing the numbers at night with a potion
-  if (livingWerewolfCount >= livingVillagerCount) {
-    return witchCanStillAct ? null : 'werewolves';
+  // A werewolf in love with a villager plays for the couple, who win once
+  // they are alone
+  if (mixedCoupleAlive && livingWerewolfCount + livingVillagerCount === 2) {
+    return 'lovers';
   }
 
   return null;

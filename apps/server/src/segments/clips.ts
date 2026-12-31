@@ -30,9 +30,14 @@ export const CLIPS = [
   'dawn/village-wakes-up',
   'dawn/nobody-died',
   'dawn/someone-died',
+  // The same for two deaths, and for three or more
+  'dawn/two-died',
+  'dawn/many-died',
   'dawn/victim-had-a-lover',
   'dawn/hunter-and-lover-died',
-  // After `someone-died` or `victim-had-a-lover`: the hunter may shoot
+  // After either: the couple are not the only dead of the night
+  'dawn/someone-else-died',
+  // After whatever told the night's deaths: the hunter may shoot
   'dawn/hunter-takes-last-shot',
   // After `victim-had-a-lover`: the lover is the hunter, who may shoot
   'dawn/grieving-lover-is-hunter',

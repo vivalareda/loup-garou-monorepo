@@ -80,7 +80,7 @@ export class NightDawnResolution {
       const specialScenarios = this.segmentsManager.specialScenarios;
 
       // Branch A — hunter is in the death queue
-      if (this.game.hunterIsInDeathQueue()) {
+      if (this.isHunterToShoot()) {
         const hunter = this.game.getSpecialRolePlayer('HUNTER');
 
         if (!hunter) {
@@ -120,7 +120,7 @@ export class NightDawnResolution {
 
       // Branch B/C — a lover is in the death queue
       if (this.game.isOneOfLoversInDeathQueue()) {
-        if (this.game.isPartnerHunter()) {
+        if (this.game.isPartnerHunter() && !this.game.arePowersLost()) {
           // Branch B — surviving partner is the hunter
           yield* specialScenarios.partnerIsHunter();
           yield* this.hunterPickAndContinue();
@@ -148,6 +148,11 @@ export class NightDawnResolution {
       .filter((player) => !this.revealed.has(player));
   }
 
+  /** The night doomed the hunter, and he still has his last shot. */
+  private isHunterToShoot() {
+    return !this.game.arePowersLost() && this.game.hunterIsInDeathQueue();
+  }
+
   /**
    * Turns over the cards of the night's dead and carries out their deaths,
    * which may end the game, then opens the vote, or first the debate with
@@ -160,7 +165,7 @@ export class NightDawnResolution {
 
       // Someone may leave for good while the narrator talks
       while (true) {
-        if (!this.hunterHadHisShot && this.game.hunterIsInDeathQueue()) {
+        if (!this.hunterHadHisShot && this.isHunterToShoot()) {
           yield* this.segmentsManager.audioManager.playSecondLoverIsHunterAudio();
           yield* this.hunterPickAndContinue();
 
@@ -183,6 +188,13 @@ export class NightDawnResolution {
 
       if (!gameActions.revealNightDeaths()) {
         return;
+      }
+
+      // Their card told who they were: now what it costs
+      if (this.game.announcePowerLoss()) {
+        yield* this.segmentsManager.audioManager.playAudio(
+          'elder/powers-are-lost'
+        );
       }
 
       yield* this.segmentsManager.audioManager.playAudio(

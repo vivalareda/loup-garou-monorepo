@@ -32,6 +32,8 @@ export interface SimOptions {
   /** Force this player NAME to be the HUNTER via DEV_FORCE_HUNTER. */
   forceHunterName?: string | null;
   lovers?: LoversSpec;
+  /** The optional roles to deal, none by default. */
+  optionalRoles?: readonly Role[];
   witchHealStrategy?: WitchStrategy;
   witchPoisonStrategy?: WitchStrategy;
   /** Max night rounds before giving up (safety cap). */
@@ -137,6 +139,7 @@ export class GameSimulator {
       playerNames: options.playerNames ?? [],
       forceHunterName: options.forceHunterName ?? null,
       lovers: options.lovers ?? 'random',
+      optionalRoles: options.optionalRoles ?? [],
       witchHealStrategy: options.witchHealStrategy ?? 'random',
       witchPoisonStrategy: options.witchPoisonStrategy ?? 'random',
       maxRounds: options.maxRounds ?? 30,
@@ -230,7 +233,7 @@ export class GameSimulator {
     // forceHunterName is set, DEV_FORCE_HUNTER controls WHICH player gets
     // the hunter: `indexOf('HUNTER')` finds its slot in the shuffled pool and
     // splices it, so exactly one hunter is dealt — the forced one.
-    this.game.assignRoles();
+    this.game.assignRoles(null, this.opts.optionalRoles);
     this.game.alertPlayersOfRoles();
     this.game.startCaptaincy();
 

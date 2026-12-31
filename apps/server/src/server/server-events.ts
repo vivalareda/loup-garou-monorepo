@@ -1334,6 +1334,10 @@ export class GameEvents {
       snapshot.isCaptain = true;
     }
 
+    if (this.game.isPowerLossKnown()) {
+      snapshot.arePowersLost = true;
+    }
+
     const countdown = this.buildCountdown(phase);
 
     if (countdown) {

@@ -1,5 +1,6 @@
 import {
   MAX_PLAYER_COUNT,
+  OPTIONAL_ROLES,
   type Role,
   type ServerToClientEvents,
 } from '@repo/types';
@@ -17,11 +18,17 @@ import { type Phone, seatTable, type Table } from '../helpers/table';
  */
 const SEEDS = Array.from({ length: 60 }, (_, index) => index + 1);
 
-/** Sixty small games, and a few with every seat taken. */
+/** Sixty small games, and a few with every seat taken. No optional roles. */
 const GAMES = [
   ...SEEDS.map((seed) => ({ seed, playerCount: 4 + (seed % 9) })),
   ...SEEDS.slice(0, 4).map((seed) => ({ seed, playerCount: MAX_PLAYER_COUNT })),
 ];
+
+/** More games, with every optional role dealt that there is a seat for. */
+const GAMES_WITH_OPTIONAL_ROLES = SEEDS.map((seed) => ({
+  seed: 1000 + seed,
+  playerCount: 6 + (seed % 9),
+}));
 
 const STEP_MS = 1000;
 const MAX_STEPS = 4 * 60 * 60;
@@ -401,6 +408,10 @@ function referee(table: Table, players: CarelessPlayer[], watcher: Phone) {
       `${phone.name} was not told the result`
     );
     check(didWin === shouldWin, `${phone.name} was told the wrong fate`);
+    check(
+      !usedLostPower(phone),
+      `${phone.name} was asked to use a power the village had lost`
+    );
   }
 
   const wolves = players.filter(({ role }) => role === 'WEREWOLF');
@@ -461,6 +472,26 @@ function referee(table: Table, players: CarelessPlayer[], watcher: Phone) {
   return faults;
 }
 
+/** The seer, the witch or the hunter had a turn after the Ancien's fall. */
+function usedLostPower({ received }: Phone) {
+  const events = received.map(({ event }) => event);
+  const lossAt = events.indexOf('elder:powers-lost');
+
+  return (
+    lossAt !== -1 &&
+    events
+      .slice(lossAt)
+      .some((event) =>
+        [
+          'seer:pick-required',
+          'witch:can-heal',
+          'witch:pick-poison-player',
+          'hunter:pick-required',
+        ].includes(event)
+      )
+  );
+}
+
 const isSameList = (left: readonly string[], right: readonly string[]) =>
   left.join() === right.join();
 
@@ -519,13 +550,22 @@ afterEach(() => {
 });
 
 describe('games among careless players', () => {
-  it.each(GAMES)(
+  it.each([
+    ...GAMES.map((game) => ({ ...game, optionalRoles: [] })),
+    ...GAMES_WITH_OPTIONAL_ROLES.map((game) => ({
+      ...game,
+      optionalRoles: OPTIONAL_ROLES.map(({ role }) => role),
+    })),
+  ])(
     'seed $seed with $playerCount players ends, and every phone knows how',
     { timeout: 60_000 },
-    async ({ seed, playerCount }) => {
+    async ({ seed, playerCount, optionalRoles }) => {
       const random = seededRandom(seed);
+      vi.spyOn(Math, 'random').mockImplementation(random);
 
-      const roles = buildRolesList(playerCount).toSorted(() => random() - 0.5);
+      const roles = buildRolesList(playerCount, null, optionalRoles).toSorted(
+        () => random() - 0.5
+      );
 
       const table = seatTable(roles, 13_000, {
         // One in four has an app from before the captain

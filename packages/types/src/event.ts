@@ -79,6 +79,8 @@ export type PlayerGameSnapshot = {
   isCaptain?: true;
   /** What the lobby's creator chose. */
   settings?: LobbySettings;
+  /** Everyone was told that the villagers lost their powers, for good. */
+  arePowersLost?: true;
 };
 
 /**
@@ -96,6 +98,8 @@ export type VillageNews = {
    * its victim, if any.
    */
   tieCaptainName?: string;
+  /** The Ancien, whose death today cost the villagers their powers. */
+  fallenElderName?: string;
 };
 
 /**
@@ -196,6 +200,10 @@ export type ServerToClientEvents = EventMap<{
   // Who the captain may eliminate: the tied players still alive, never
   // themself. Sent again when one of them leaves or reconnects
   'captain:pick-required': (targets: PlayerListItem[]) => void;
+
+  // The villagers have lost their powers for good, `elderName` having been
+  // killed by their own side. Never says how
+  'elder:powers-lost': (elderName: string) => void;
 
   // TODO: remove this, temporary for testing
   'hunter:killed-player': (selectedPlayer: string) => void;
@@ -321,6 +329,7 @@ const serverEventNames: Record<keyof ServerToClientEvents, true> = {
   'hunter:pick-required': true,
   'captain:badge-changed': true,
   'captain:pick-required': true,
+  'elder:powers-lost': true,
   'hunter:killed-player': true,
   'narrator:play': true,
 };

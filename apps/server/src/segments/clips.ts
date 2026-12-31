@@ -54,6 +54,7 @@ export const CLIPS = [
   'reveal/hunter',
   'reveal/cupid',
   'reveal/witch',
+  'reveal/elder',
   'reveal/lovers',
   'reveal/hunter-and-target',
   'reveal/hunter-lover-and-target',
@@ -82,6 +83,10 @@ export const CLIPS = [
   // The hunter is dead and may shoot: voted out, or dying of grief
   'day/hunter-takes-last-shot',
   'day/grieving-lover-is-hunter',
+
+  // By day or at dawn, right after the cards of the dead: the village, the
+  // witch or the hunter killed the Ancien
+  'elder/powers-are-lost',
 
   'end/villagers-won',
   'end/werewolves-won',

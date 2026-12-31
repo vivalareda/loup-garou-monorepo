@@ -146,7 +146,7 @@ The game follows a structured sequence of segments that repeat each night/day cy
 - **`game:countdown`** `(phase: CountdownPhase, remainingMs: number | null)` - The day's debate or a segment starts waiting; `null` when it has no time limit
 
 #### Village News
-What every phone is told, living or dead, until the next night. It only shows how a tied vote ends and, to the dead, what killed them: the players tell the table the rest. A reconnecting player gets it back in `game:snapshot` (`news`).
+What every phone is told, living or dead, until the next night. It only shows how a tied vote ends, that the villagers lost their powers and, to the dead, what killed them: the players tell the table the rest. A reconnecting player gets it back in `game:snapshot` (`news`).
 - **`night:deaths-announced`** `(deaths: DeathInfo[])` - Who died in the night (empty: nobody), once the narrator has said it. Without the cause, which only the dead player's own phone gets
 - **`day:deaths-announced`** `(deaths: DeathInfo[])` - Who died during the day so far: the vote, then the deaths that follow from it. Who voted for whom never leaves the server
 
@@ -165,6 +165,9 @@ What every phone is told, living or dead, until the next night. It only shows ho
 - **`day:vote-tie`** `(tiedPlayerNames: string[], captainName?: string)` - The day vote ended in a tie, which the captain settles; without a captain, nobody dies
 - **`captain:badge-changed`** `(isCaptain: boolean)` - Tells one player that they are the captain, or no longer
 - **`captain:pick-required`** `(targets: PlayerListItem[])` - Prompts the captain to eliminate one of the tied players
+
+#### Ancien Events
+- **`elder:powers-lost`** `(elderName: string)` - The villagers lost their powers for good, `elderName` being the Ancien their own side killed
 
 ### Client to Server Events
 
@@ -201,6 +204,7 @@ What every phone is told, living or dead, until the next night. It only shows ho
 - **HUNTER** - Can eliminate another player upon death  
 - **CUPID** - Selects two lovers, other than themself, on the first night
 - **WITCH** - Has healing and poison potions (one-time use each)
+- **ELDER** (Ancien, optional) - Survives the first werewolf attack; see [Ancien](#ancien)
 
 #### Werewolf Team  
 - **WEREWOLF** - Eliminates villagers each night
@@ -216,7 +220,7 @@ Based on player count (`apps/server/src/core/role-assignment.ts`), from 4 to
 - The remaining players are Villagers
 
 ### Optional Roles
-Roles the creator may turn on, listed in `OPTIONAL_ROLES` (`packages/types/src/role.ts`), which is empty for now. An entry there, with the role in `roles`, its description and its label (`apps/mobile/lib/game-labels.ts`), is enough for its switch to appear in the options, for the waiting room to name it, and for it to be dealt. What the role does is up to the server's segments. The type checker lists the other places that need it: its icon, its animation and the dashboard's badge.
+Roles the creator may turn on, listed in `OPTIONAL_ROLES` (`packages/types/src/role.ts`). An entry there, with the role in `roles`, its description and its label (`apps/mobile/lib/game-labels.ts`), is enough for its switch to appear in the options, for the waiting room to name it, and for it to be dealt. What the role does is up to the server's segments. The type checker lists the other places that need it: its icon, its animation and the dashboard's badge.
 
 ### Lobby Settings
 The creator's options (`LobbySettings`), all optional. The server checks them, and a missing one has its default:
@@ -257,6 +261,21 @@ A title on top of the secret role, on unless the lobby's creator turns it off
    is settled
 6. Without a captain (setting off, or no app that supports it), nobody dies of a
    tie
+
+#### Ancien
+1. The first time the werewolves devour them, they live, and nobody is told: the
+   dawn has one death fewer. An attack the witch heals doesn't count
+2. When the day vote (or the captain), the poison or the hunter's shot kills
+   them, the villagers lose their powers for the rest of the game
+   (`Game.arePowersLost`): no more turns for the seer and the witch, no last shot
+   for the hunter. The second attack, grief and leaving the game cost nothing
+3. The narrator tells everyone (`elder/powers-are-lost`) right after the cards of
+   the dead turned over, and the phones show it until the night, but never how
+   the Ancien died. Poison takes effect in the night, so a hunter who dies that
+   same night doesn't shoot
+4. When they die alone, the narrator turns their card over with its own line
+   (`reveal/elder`), true whatever killed them. The card is
+   `apps/tv/web/card-face-elder.jpg`
 
 #### Team Victory Conditions
 - **Villagers**: Eliminate all werewolves

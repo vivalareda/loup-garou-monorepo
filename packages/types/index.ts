@@ -47,6 +47,7 @@ export {
   knownOptionalRoles,
   OPTIONAL_ROLES,
   type OptionalRole,
+  POWERS_LOST_WITH_ELDER,
   type Role,
 } from './src/role';
 

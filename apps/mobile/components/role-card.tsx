@@ -1,5 +1,9 @@
 import { ImpactFeedbackStyle, impactAsync } from 'expo-haptics';
-import { getRoleDescription, type Role } from '@repo/types';
+import {
+  getRoleDescription,
+  POWERS_LOST_WITH_ELDER,
+  type Role,
+} from '@repo/types';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   Pressable,
@@ -90,16 +94,19 @@ function buzz() {
 function CardFront({
   role,
   loverPartnerName,
+  arePowersLost,
   width,
   arrival,
 }: {
   role: Role;
   loverPartnerName: string | null;
+  arePowersLost: boolean;
   width: number;
   /** Set on the reveal: milliseconds since the face came into view. */
   arrival: SharedValue<number> | null;
 }) {
   const descriptionSize = Math.min(15, width * 0.05);
+  const isPowerLost = arePowersLost && POWERS_LOST_WITH_ELDER.includes(role);
 
   const nameStyle = [
     styles.roleName,
@@ -114,7 +121,9 @@ function CardFront({
           { fontSize: descriptionSize, lineHeight: descriptionSize * 1.45 },
         ]}
       >
-        {getRoleDescription(role)}
+        {isPowerLost
+          ? 'Vous avez perdu votre pouvoir à la mort de l’Ancien. Aidez le village à éliminer les loups-garous.'
+          : getRoleDescription(role)}
       </Text>
       {loverPartnerName && (
         <View style={styles.lover}>
@@ -167,6 +176,7 @@ export function RoleCard({
   role,
   loverPartnerName,
   isCaptain,
+  arePowersLost,
   isUnseen,
   onSeen,
   availableHeight = Number.POSITIVE_INFINITY,
@@ -174,6 +184,7 @@ export function RoleCard({
   role: Role;
   loverPartnerName: string | null;
   isCaptain: boolean;
+  arePowersLost: boolean;
   /** The role was just dealt: the first turn is its reveal. */
   isUnseen: boolean;
   /** The card's owner turned it. */
@@ -427,6 +438,7 @@ export function RoleCard({
                 <CardFrontArt />
               ) : (
                 <CardFront
+                  arePowersLost={arePowersLost}
                   arrival={face === 'first' ? arrival : null}
                   loverPartnerName={loverPartnerName}
                   role={role}

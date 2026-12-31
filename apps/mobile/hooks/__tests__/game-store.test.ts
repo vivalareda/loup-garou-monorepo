@@ -155,6 +155,28 @@ describe('useGameStore socket listeners', () => {
     expect(useGameStore.getState().isCaptain).toBe(false);
   });
 
+  it('says that the powers are lost, and no longer who the Ancien was at night', () => {
+    useGameStore.getState().initializeSocketListeners(server.socket);
+    server.send('night:deaths-announced', []);
+    expect(useGameStore.getState().arePowersLost).toBe(false);
+
+    server.send('elder:powers-lost', 'Carl');
+    expect(useGameStore.getState().arePowersLost).toBe(true);
+    expect(useGameStore.getState().news).toEqual({
+      nightDeaths: [],
+      dayDeaths: [],
+      dayVoteTie: [],
+      fallenElderName: 'Carl',
+    });
+
+    server.send('game:phase-changed', 'WEREWOLF');
+    expect(useGameStore.getState().arePowersLost).toBe(true);
+    expect(useGameStore.getState().news).toBeNull();
+
+    useGameStore.getState().resetGame();
+    expect(useGameStore.getState().arePowersLost).toBe(false);
+  });
+
   it('returns a placeholder instead of throwing for an unknown socketId', () => {
     useGameStore.setState({
       playersList: [{ name: 'Alice', socketId: 'alice-sid' }],

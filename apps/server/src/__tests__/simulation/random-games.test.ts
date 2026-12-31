@@ -72,4 +72,26 @@ describe('random game audio invariants', () => {
       assertClipsExist(sim);
     }
   );
+
+  it('holds with the Ancien, whose fall takes the last shot away', async () => {
+    const falls: boolean[] = [];
+
+    for (let seed = 2000; seed < 2000 + GAMES; seed++) {
+      const sim = new GameSimulator({
+        flush,
+        rng: mulberry32(seed),
+        playerCount: 9,
+        optionalRoles: ['ELDER'],
+      });
+
+      await sim.run();
+      assertCompleted(sim);
+      assertDeathAudioInvariants(sim);
+      assertClipsExist(sim);
+      falls.push(sim.game.arePowersLost());
+    }
+
+    // Both kinds of games were played
+    expect(new Set(falls).size).toBe(2);
+  });
 });

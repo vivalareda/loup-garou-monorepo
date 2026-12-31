@@ -59,6 +59,10 @@ export const CLIPS = [
   'day/hunter-takes-last-shot',
   'day/grieving-lover-is-hunter',
 
+  // By day or at dawn, once the table read who died: the village, the witch or
+  // the hunter killed the Ancien
+  'elder/powers-are-lost',
+
   'end/villagers-won',
   'end/werewolves-won',
   'end/lovers-won',

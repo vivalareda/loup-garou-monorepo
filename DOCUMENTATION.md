@@ -167,6 +167,9 @@ What every phone shows, living or dead, until the next night. A reconnecting pla
 - **`captain:badge-changed`** `(isCaptain: boolean)` - Tells one player that they are the captain, or no longer
 - **`captain:pick-required`** `(targets: PlayerListItem[])` - Prompts the captain to eliminate one of the tied players
 
+#### Ancien Events
+- **`elder:powers-lost`** `(elderName: string)` - The villagers lost their powers for good, `elderName` being the Ancien their own side killed
+
 ### Client to Server Events
 
 #### Lobby Events
@@ -198,6 +201,7 @@ What every phone shows, living or dead, until the next night. A reconnecting pla
 - **HUNTER** - Can eliminate another player upon death  
 - **CUPID** - Selects two lovers, other than themself, on the first night
 - **WITCH** - Has healing and poison potions (one-time use each)
+- **ELDER** (Ancien, optional) - Survives the first werewolf attack; see [Ancien](#ancien)
 
 #### Werewolf Team  
 - **WEREWOLF** - Eliminates villagers each night
@@ -213,7 +217,7 @@ Based on player count (`apps/server/src/core/role-assignment.ts`), from 4 to
 - The remaining players are Villagers
 
 ### Optional Roles
-Roles the creator may turn on, listed in `OPTIONAL_ROLES` (`packages/types/src/role.ts`), which is empty for now. An entry there, with the role in `roles`, its description and its label (`apps/mobile/lib/game-labels.ts`), is enough for its switch to appear in the options, for the waiting room to name it, and for it to be dealt. What the role does is up to the server's segments. The type checker lists the other places that need it: its icon, its animation and the dashboard's badge.
+Roles the creator may turn on, listed in `OPTIONAL_ROLES` (`packages/types/src/role.ts`). An entry there, with the role in `roles`, its description and its label (`apps/mobile/lib/game-labels.ts`), is enough for its switch to appear in the options, for the waiting room to name it, and for it to be dealt. What the role does is up to the server's segments. The type checker lists the other places that need it: its icon, its animation and the dashboard's badge.
 
 ### Lobby Settings
 The creator's options (`LobbySettings`), all optional. The server checks them, and a missing one has its default:
@@ -254,6 +258,17 @@ A title on top of the secret role, on unless the lobby's creator turns it off
    is settled
 6. Without a captain (setting off, or no app that supports it), nobody dies of a
    tie
+
+#### Ancien
+1. The first time the werewolves devour them, they live, and nobody is told: the
+   dawn has one death fewer. An attack the witch heals doesn't count
+2. When the day vote (or the captain), the poison or the hunter's shot kills
+   them, the villagers lose their powers for the rest of the game
+   (`Game.arePowersLost`): no more turns for the seer and the witch, no last shot
+   for the hunter. The second attack, grief and leaving the game cost nothing
+3. Everyone is told right after the death, and who the Ancien was, but not how
+   they died. Poison takes effect in the night, so a hunter who dies that same
+   night doesn't shoot
 
 #### Team Victory Conditions
 - **Villagers**: Eliminate all werewolves

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { formatTimeLimit } from '@/lib/game-labels';
-import { deathsTitle, tallyVotes } from '@/lib/village-news';
+import { deathsTitle, describePowerLoss, tallyVotes } from '@/lib/village-news';
 
 describe('tallyVotes', () => {
   it('groups the voters by target, the most voted first', () => {
@@ -34,6 +34,14 @@ describe('deathsTitle', () => {
     [2, 'day', 'Morts aujourd’hui'],
   ] as const)('says %i dead of the %s', (count, when, title) => {
     expect(deathsTitle(count, when)).toBe(title);
+  });
+});
+
+describe('describePowerLoss', () => {
+  it('names the Ancien, and never says how they died', () => {
+    expect(describePowerLoss('Carl')).toBe(
+      'Carl était l’Ancien. Les villageois perdent leurs pouvoirs.'
+    );
   });
 });
 

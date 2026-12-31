@@ -1,4 +1,8 @@
-import { getRoleDescription, type Role } from '@repo/types';
+import {
+  getRoleDescription,
+  POWERS_LOST_WITH_ELDER,
+  type Role,
+} from '@repo/types';
 import { useEffect, useRef, useState } from 'react';
 import {
   Pressable,
@@ -50,13 +54,16 @@ const TITLE_FONT = 'BebasNeue_400Regular';
 function CardFront({
   role,
   loverPartnerName,
+  arePowersLost,
   width,
 }: {
   role: Role;
   loverPartnerName: string | null;
+  arePowersLost: boolean;
   width: number;
 }) {
   const descriptionSize = Math.min(15, width * 0.05);
+  const isPowerLost = arePowersLost && POWERS_LOST_WITH_ELDER.includes(role);
 
   return (
     <View style={StyleSheet.absoluteFill}>
@@ -87,7 +94,9 @@ function CardFront({
             { fontSize: descriptionSize, lineHeight: descriptionSize * 1.45 },
           ]}
         >
-          {getRoleDescription(role)}
+          {isPowerLost
+            ? 'Vous avez perdu votre pouvoir à la mort de l’Ancien. Aidez le village à éliminer les loups-garous.'
+            : getRoleDescription(role)}
         </Text>
         {loverPartnerName && (
           <View style={styles.lover}>
@@ -104,11 +113,13 @@ export function RoleCard({
   role,
   loverPartnerName,
   isCaptain,
+  arePowersLost,
   availableHeight = Number.POSITIVE_INFINITY,
 }: {
   role: Role;
   loverPartnerName: string | null;
   isCaptain: boolean;
+  arePowersLost: boolean;
   /** What the rest of the screen leaves to the card and the hint under it. */
   availableHeight?: number;
 }) {
@@ -243,6 +254,7 @@ export function RoleCard({
               style={[StyleSheet.absoluteFill, styles.face, frontStyle]}
             >
               <CardFront
+                arePowersLost={arePowersLost}
                 loverPartnerName={loverPartnerName}
                 role={role}
                 width={cardWidth}

@@ -2,7 +2,12 @@ import type { DeathInfo, VillageNews } from '@repo/types';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { CARD_COLORS } from '@/components/role-card-art';
 import { describeTie, listNames } from '@/lib/tie-line';
-import { deathsTitle, tallyVotes, type VoteTally } from '@/lib/village-news';
+import {
+  deathsTitle,
+  describePowerLoss,
+  tallyVotes,
+  type VoteTally,
+} from '@/lib/village-news';
 
 /**
  * What the village was told today, the same on every phone, living or dead:
@@ -49,7 +54,7 @@ function Tally({ targetName, voterNames }: VoteTally) {
  * left on the screen, they scroll, with their outcome always in view below.
  */
 export function VillageNewsPanel({ news }: { news: VillageNews }) {
-  const { nightDeaths, dayDeaths, dayVotes } = news;
+  const { nightDeaths, dayDeaths, dayVotes, fallenElderName } = news;
   const tie = describeTie(news);
 
   return (
@@ -76,6 +81,9 @@ export function VillageNewsPanel({ news }: { news: VillageNews }) {
       )}
       {tie && <Text style={styles.tie}>{tie}</Text>}
       {dayDeaths.length > 0 && <Deaths deaths={dayDeaths} when="day" />}
+      {fallenElderName && (
+        <Text style={styles.tie}>{describePowerLoss(fallenElderName)}</Text>
+      )}
     </View>
   );
 }

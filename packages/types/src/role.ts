@@ -5,6 +5,7 @@ export const roles = [
   'hunter',
   'cupid',
   'witch',
+  'elder',
 ] as const;
 
 export type Role = Uppercase<(typeof roles)[number]>;
@@ -21,6 +22,8 @@ export const roleDescriptions: Record<Role, string> = {
     'La première nuit, vous unissez deux joueurs par l’amour. Si l’un meurt, l’autre meurt aussi.',
   WITCH:
     'Vous avez deux potions : une de guérison pour sauver un joueur attaqué par un loup-garou, et une de poison pour éliminer un joueur. Utilisez-les judicieusement.',
+  ELDER:
+    'Vous survivez à la première attaque des loups-garous. Mais si le village, la sorcière ou le chasseur vous tue, tous les villageois perdent leurs pouvoirs.',
 };
 
 /** A role the lobby's creator may add to the game. */
@@ -35,7 +38,19 @@ export type OptionalRole = {
  * the server's check of the settings and the dealing all read this list. Each
  * one that is on is dealt once and takes a villager's place.
  */
-export const OPTIONAL_ROLES: readonly OptionalRole[] = [];
+export const OPTIONAL_ROLES: readonly OptionalRole[] = [
+  {
+    role: 'ELDER',
+    rule: 'Survit une fois aux loups-garous. S’il est tué par les siens, les villageois perdent leurs pouvoirs.',
+  },
+];
+
+/** The roles left without a power once the villagers have lost theirs. */
+export const POWERS_LOST_WITH_ELDER: readonly Role[] = [
+  'SEER',
+  'WITCH',
+  'HUNTER',
+];
 
 /** The `chosen` roles that are optional ones, each once. */
 export function knownOptionalRoles(

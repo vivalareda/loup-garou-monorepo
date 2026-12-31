@@ -181,6 +181,19 @@ describe('applyGameSnapshot', () => {
     expect(useGameStore.getState().isCaptain).toBe(false);
   });
 
+  it('still knows that the powers are lost', () => {
+    applyGameSnapshot(
+      { ...baseSnapshot, arePowersLost: true },
+      router,
+      sessions
+    );
+    expect(useGameStore.getState().arePowersLost).toBe(true);
+
+    // Another game, in a later snapshot
+    applyGameSnapshot(baseSnapshot, router, sessions);
+    expect(useGameStore.getState().arePowersLost).toBe(false);
+  });
+
   it('restores the news and the other lover', () => {
     const news = { nightDeaths: [], dayDeaths: [], dayVoteTie: ['Ann', 'Bob'] };
 

@@ -55,7 +55,8 @@ export function assertCompleted(sim: GameSimulator) {
 /**
  * Death-audio invariants:
  *  - if any dead player was a lover, a lover-grief cue played;
- *  - if any dead player was a hunter, a hunter-pick cue played;
+ *  - if any dead player was a hunter, a hunter-pick cue played, unless the
+ *    villagers lost their powers;
  *  - if `hunter:pick-required` was emitted, a hunter cue played (the emit
  *    is the strongest signal — the game actually asked for a revenge pick).
  */
@@ -68,7 +69,7 @@ export function assertDeathAudioInvariants(sim: GameSimulator) {
 
   const hunterDied = sim.deathLog.some((sid) => sim.roleOf(sid) === 'HUNTER');
 
-  if (hunterDied) {
+  if (hunterDied && !sim.game.arePowersLost()) {
     expect(intersects(sim.audioLog, HUNTER_CUES)).toBe(true);
   }
 

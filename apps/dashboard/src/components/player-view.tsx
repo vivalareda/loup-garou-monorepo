@@ -16,6 +16,7 @@ const ROLE_BADGE_CLASSES: Record<Role, string> = {
   HUNTER: 'bg-orange-100 text-orange-800',
   CUPID: 'bg-pink-100 text-pink-800',
   VILLAGER: 'bg-green-100 text-green-800',
+  ELDER: 'bg-lime-100 text-lime-800',
 };
 
 function getStatusClassName(

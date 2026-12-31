@@ -77,6 +77,8 @@ type GameData = {
   isCaptain: boolean;
   /** The tied players the captain chooses among (from the server). */
   captainTargets: PlayerListItem[];
+  /** The villagers lost their powers for good (the Ancien was killed). */
+  arePowersLost: boolean;
   /** The Seer's latest vision (from seer:vision-result). */
   seerVision: { playerName: string; role: Role } | null;
   countdown: LocalCountdown | null;
@@ -107,6 +109,7 @@ type GameState = GameData & {
   setHunterTargets: (targets: PlayerListItem[]) => void;
   setIsCaptain: (isCaptain: boolean) => void;
   setCaptainTargets: (targets: PlayerListItem[]) => void;
+  setArePowersLost: (arePowersLost: boolean) => void;
   setSeerVision: (vision: { playerName: string; role: Role } | null) => void;
   setCountdown: (countdown: LocalCountdown | null) => void;
   setLobbySettings: (settings: LobbySettings) => void;
@@ -143,6 +146,7 @@ const createInitialGameState = (): GameData => ({
   hunterTargets: [],
   isCaptain: false,
   captainTargets: [],
+  arePowersLost: false,
   seerVision: null,
   countdown: null,
   phaseTimedOut: null,
@@ -181,6 +185,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   setHunterTargets: (targets) => set({ hunterTargets: targets }),
   setIsCaptain: (isCaptain) => set({ isCaptain }),
   setCaptainTargets: (targets) => set({ captainTargets: targets }),
+  setArePowersLost: (arePowersLost) => set({ arePowersLost }),
   setSeerVision: (vision) => set({ seerVision: vision }),
   setCountdown: (countdown) => set({ countdown }),
   setLobbySettings: (lobbySettings) => set({ lobbySettings }),
@@ -313,6 +318,13 @@ export const useGameStore = create<GameState>((set, get) => ({
     socket.on('captain:badge-changed', (isCaptain) => {
       set({ isCaptain });
     });
+
+    socket.on('elder:powers-lost', (fallenElderName) => {
+      set((state) => ({
+        arePowersLost: true,
+        news: { ...(state.news ?? NO_NEWS), fallenElderName },
+      }));
+    });
   },
 
   cleanupSocketListeners: (socket) => {
@@ -331,6 +343,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     socket.off('day:votes-revealed');
     socket.off('day:vote-tie');
     socket.off('captain:badge-changed');
+    socket.off('elder:powers-lost');
   },
 
   getPlayerNameFromSid: (socketId: string) => {

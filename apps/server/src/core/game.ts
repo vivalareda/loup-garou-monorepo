@@ -35,6 +35,16 @@ const noNews = (): VillageNews => ({
   dayVoteTie: [],
 });
 
+/** The deaths of the Ancien that cost the villagers their powers. */
+const COSTS_POWERS: Record<DeathCause, boolean> = {
+  DAY_VOTE: true,
+  WITCH_POISON: true,
+  HUNTER_REVENGE: true,
+  WEREWOLVES: false,
+  PARTNER_SUICIDE: false,
+  LEFT_GAME: false,
+};
+
 export class Game {
   private readonly io: Broadcaster;
   /** Keyed by socket ID, in join order (see `rekeyPlayer`). */
@@ -49,6 +59,11 @@ export class Game {
   private captain: Player | null = null;
   private witchHasHealPotion = true;
   private witchHasPoisonPotion = true;
+  /** The Ancien's one spare life against the werewolves. */
+  private elderHasSpareLife = true;
+  /** The Ancien whose death cost the villagers their powers (see `arePowersLost`). */
+  private fallenElder: Player | null = null;
+  private isPowerLossAnnounced = false;
   /** The reveal payload of the finished game, kept for reconnect snapshots. */
   private lastGameResult: GameEndResult | null = null;
   /** What the village was told since the last dawn; none at night. */
@@ -97,6 +112,9 @@ export class Game {
     this.availableRoles = [];
     this.witchHasHealPotion = true;
     this.witchHasPoisonPotion = true;
+    this.elderHasSpareLife = true;
+    this.fallenElder = null;
+    this.isPowerLossAnnounced = false;
     this.lastGameResult = null;
     this.news = null;
 
@@ -852,6 +870,72 @@ export class Game {
     );
   }
 
+  /**
+   * Whether the villagers have lost their powers, for the rest of the game:
+   * the village, the witch or the hunter killed the Ancien. Every villager's
+   * power must ask this before it is used. The werewolves keep theirs.
+   */
+  arePowersLost() {
+    return this.fallenElder !== null;
+  }
+
+  /**
+   * The night is over: settles what it did to the Ancien, before anything is
+   * told. The werewolves' first attack is forgotten, unless the witch healed
+   * it already. Her poison costs the villagers their powers from now on, so
+   * the hunter doesn't shoot at this dawn either.
+   */
+  settleElderNight() {
+    const elder = this.getSpecialRolePlayer('ELDER');
+    const sid = elder?.getSocketId();
+
+    const cause = this.deathManager
+      .getPendingDeaths()
+      .find((death) => death.playerId === sid)?.cause;
+
+    if (!elder || !sid || !cause) {
+      return;
+    }
+
+    if (cause === 'WEREWOLVES' && this.elderHasSpareLife) {
+      this.elderHasSpareLife = false;
+      this.deathManager.removePendingDeath(sid);
+      // They survive the bite, not the loss of a lover who left tonight
+      this.queueGrief();
+    }
+
+    this.losePowersIfElder(elder, cause);
+  }
+
+  /** `player` dies of `cause`: do the villagers lose their powers of it? */
+  losePowersIfElder(player: Player, cause: DeathCause) {
+    if (player.role === 'ELDER' && COSTS_POWERS[cause]) {
+      this.fallenElder ??= player;
+    }
+  }
+
+  /**
+   * Tells everyone that the villagers lost their powers, and who the Ancien
+   * was. Returns whether there was anything new to tell.
+   */
+  announcePowerLoss() {
+    if (!this.fallenElder || this.isPowerLossAnnounced) {
+      return false;
+    }
+
+    this.isPowerLossAnnounced = true;
+    const fallenElderName = this.fallenElder.getName();
+    this.news = { ...(this.news ?? noNews()), fallenElderName };
+    this.io.emit('elder:powers-lost', fallenElderName);
+
+    return true;
+  }
+
+  /** Whether the players know about it, unlike right after the poisoning. */
+  isPowerLossKnown() {
+    return this.isPowerLossAnnounced;
+  }
+
   /** Someone left for good at night: the next dawn tells the village. */
   recordNightDeparture(player: Player) {
     this.deathManager.recordNightDeparture(
@@ -969,6 +1053,7 @@ export class Game {
     this.deathManager.addHunterRevenge(sid, hunterSid);
 
     // Kill player immediately (not pending death)
+    this.losePowersIfElder(player, 'HUNTER_REVENGE');
     this.handlePlayerDeath(player);
   }
 
@@ -1022,11 +1107,11 @@ export class Game {
   }
 
   canWitchHeal() {
-    return this.witchHasHealPotion;
+    return this.witchHasHealPotion && !this.arePowersLost();
   }
 
   canWitchPoison() {
-    return this.witchHasPoisonPotion;
+    return this.witchHasPoisonPotion && !this.arePowersLost();
   }
 
   calculateDayVoteTallies() {
@@ -1178,7 +1263,7 @@ export class Game {
       livingWerewolfCount: werewolves.length,
       witchCanStillAct:
         livingWitch !== undefined &&
-        (this.witchHasHealPotion || this.witchHasPoisonPotion),
+        (this.canWitchHeal() || this.canWitchPoison()),
       mixedCoupleAlive: this.lovers.isMixedCoupleAlive(),
     });
   }

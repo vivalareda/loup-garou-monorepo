@@ -147,6 +147,7 @@ export class GameActions {
   /** A new day dawns: nothing of the night has been told yet. */
   beginDawn() {
     this.nightRevealed = false;
+    this.game.settleElderNight();
   }
 
   isNightRevealed() {
@@ -156,6 +157,7 @@ export class GameActions {
   /** The whole start of a day at once: the deaths, then the debate. */
   async dayAction() {
     if (this.revealNightDeaths()) {
+      this.game.announcePowerLoss();
       this.openDay();
     }
   }

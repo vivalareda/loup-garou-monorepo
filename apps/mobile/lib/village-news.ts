@@ -25,3 +25,7 @@ export function deathsTitle(deathCount: number, when: 'night' | 'day') {
     ? `Personne n’est mort ${time}`
     : `${deathCount > 1 ? 'Morts' : 'Mort'} ${time}`;
 }
+
+/** Told once the Ancien was killed by their own side. */
+export const describePowerLoss = (elderName: string) =>
+  `${elderName} était l’Ancien. Les villageois perdent leurs pouvoirs.`;

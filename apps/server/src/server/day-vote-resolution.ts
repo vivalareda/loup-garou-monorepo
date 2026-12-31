@@ -339,6 +339,14 @@ export class DayVoteResolution {
     diedOfGrief = false
   ): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
+      if (this.game.announcePowerLoss()) {
+        // As for a tie: without a narrator, leave them time to read it
+        yield* Effect.all(
+          [this.play('elder/powers-are-lost'), pause(resolveVerdictPauseMs())],
+          { concurrency: 'unbounded', discard: true }
+        );
+      }
+
       const partner = this.game.isPlayerLover(dead)
         ? this.game.getPartner(dead)
         : undefined;
@@ -351,7 +359,11 @@ export class DayVoteResolution {
       }
 
       // A hunter who left the game has nobody holding the phone to shoot
-      if (dead.getRole() === 'HUNTER' && !dead.hasLeft) {
+      if (
+        dead.getRole() === 'HUNTER' &&
+        !dead.hasLeft &&
+        !this.game.arePowersLost()
+      ) {
         yield* this.play(
           diedOfGrief
             ? 'day/grieving-lover-is-hunter'
@@ -412,6 +424,7 @@ export class DayVoteResolution {
 
     // Someone who left may have queued this same death for the next dawn
     this.game.removePendingDeath(player.getSocketId());
+    this.game.losePowersIfElder(player, cause);
     this.game.handlePlayerDeath(player);
     this.game.announceDayDeath(player, cause);
 

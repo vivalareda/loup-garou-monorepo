@@ -24,6 +24,7 @@ export default function GameInterface() {
     setActionError,
     loverPartnerName,
     isCaptain,
+    arePowersLost,
     news,
   } = useGameStore();
 
@@ -76,6 +77,7 @@ export default function GameInterface() {
           onLayout={(event) => setCardRoom(event.nativeEvent.layout.height)}
         >
           <RoleCard
+            arePowersLost={arePowersLost}
             availableHeight={cardRoom}
             isCaptain={isCaptain}
             loverPartnerName={loverPartnerName}

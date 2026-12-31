@@ -357,7 +357,10 @@ export class SegmentsManager {
     }
 
     if (segmentType === 'SEER') {
-      return this.game.getSpecialRolePlayer('SEER')?.isAlive ?? false;
+      return (
+        !this.game.arePowersLost() &&
+        (this.game.getSpecialRolePlayer('SEER')?.isAlive ?? false)
+      );
     }
 
     const witchAlive =

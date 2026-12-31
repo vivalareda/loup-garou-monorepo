@@ -16,6 +16,9 @@ const isSocketId = Schema.is(Schema.String);
 /** How often an even number of voters splits between two players. */
 const TIE_CHANCE = 0.3;
 
+/** The same while a scapegoat lives, who would otherwise rarely pay. */
+const SCAPEGOAT_TIE_CHANCE = 0.8;
+
 export type SimWinner = WinningFaction | null;
 
 export type LoversSpec =
@@ -459,7 +462,11 @@ export class GameSimulator {
       return;
     }
 
-    const isSplit = voters.length % 2 === 0 && this.rng() < TIE_CHANCE;
+    const tieChance = this.game.getScapegoat()
+      ? SCAPEGOAT_TIE_CHANCE
+      : TIE_CHANCE;
+
+    const isSplit = voters.length % 2 === 0 && this.rng() < tieChance;
 
     const rival =
       (isSplit &&
@@ -493,9 +500,8 @@ export class GameSimulator {
   /**
    * Let a resolution program (dawn or day-vote) run to completion, feeding in
    * a random pick whenever it parks on the hunter's, the captain's or the
-   * scapegoat's. Handles
-   * the recursive consequences chain (a revenge target that is itself a
-   * hunter / a lover whose partner is a hunter).
+   * scapegoat's. Handles the recursive consequences chain (a revenge target
+   * that is itself a hunter / a lover whose partner is a hunter).
    */
   private async resolveWithPicks(promise: Promise<unknown>) {
     let settled = false;

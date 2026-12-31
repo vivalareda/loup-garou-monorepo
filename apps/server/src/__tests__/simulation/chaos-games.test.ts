@@ -105,10 +105,19 @@ class CarelessPlayer {
   private captainTargets: string[] = [];
   private scapegoatTargets: string[] = [];
 
-  constructor(phone: Phone, role: Role, random: Random) {
+  /** Whether the village only suspects two players, so that votes often tie. */
+  private readonly isVillageSplit: boolean;
+
+  constructor(
+    phone: Phone,
+    role: Role,
+    random: Random,
+    isVillageSplit: boolean
+  ) {
     this.phone = phone;
     this.role = role;
     this.random = random;
+    this.isVillageSplit = isVillageSplit;
     // As the app does when its game screen mounts
     phone.send('lobby:get-players-list');
   }
@@ -260,7 +269,11 @@ class CarelessPlayer {
           .toSorted(() => this.random() - 0.5)
           .slice(0, Math.ceil(this.random() * 3)),
       ],
-      'day:voting-phase-start': [target],
+      'day:voting-phase-start': [
+        this.isVillageSplit
+          ? pickFrom(others.toSorted().slice(0, 2), this.random)
+          : target,
+      ],
     };
 
     if (prompt === 'witch:can-heal' && this.random() < 0.5) {
@@ -474,7 +487,12 @@ describe('games among careless players', () => {
 
       const players = table.phones.map(
         (phone, seat) =>
-          new CarelessPlayer(phone, roles[seat] ?? 'VILLAGER', random)
+          new CarelessPlayer(
+            phone,
+            roles[seat] ?? 'VILLAGER',
+            random,
+            roles.includes('SCAPEGOAT')
+          )
       );
 
       // A dashboard: never plays, never drops, hears what everyone hears

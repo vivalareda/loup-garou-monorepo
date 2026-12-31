@@ -1,6 +1,7 @@
 import { ImpactFeedbackStyle, impactAsync } from 'expo-haptics';
 import { useEffect } from 'react';
-import { remindUntilAnswered } from '@/hooks/prompt-reminders';
+import { callToPrompt } from '@/hooks/prompt-reminders';
+import { isBuzzOnTurn, useGameStore } from '@/hooks/use-game-store';
 import { useModalStore } from '@/hooks/use-modal-store';
 
 const TAPS_PER_BUZZ = 3;
@@ -18,15 +19,24 @@ function buzz() {
 }
 
 /**
- * Vibrates the phone on the reminder schedule (prompt-reminders.ts) while
- * a prompt waits on this player. The store hands out a new modalState for
+ * Vibrates the phone as a prompt opens, unless the room's creator turned that
+ * off, then on the reminder schedule (prompt-reminders.ts) while it waits on this player. The store hands out a new modalState for
  * every prompt, so each one restarts the schedule from the beginning.
  */
 export function usePromptReminders() {
   const modalState = useModalStore((state) => state.modalState);
 
-  useEffect(
-    () => (modalState.open ? remindUntilAnswered(buzz) : undefined),
-    [modalState]
-  );
+  useEffect(() => {
+    // PromptPresenter just closed it: it was not for this player
+    if (useModalStore.getState().modalState !== modalState) {
+      return;
+    }
+
+    // Read here and not watched: other changes to the lobby must not buzz
+    return callToPrompt(
+      modalState,
+      isBuzzOnTurn(useGameStore.getState()),
+      buzz
+    );
+  }, [modalState]);
 }

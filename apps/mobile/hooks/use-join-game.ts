@@ -32,14 +32,14 @@ function parseOptionalNumber(input: string) {
 
 /** The creator's settings, or the message to show about them. */
 export type ParsedSettings =
-  | { ok: true; settings: LobbySettings }
+  | { ok: true; settings: Required<LobbySettings> }
   | { ok: false; error: string };
 
-/** Reads the creator's two optional numbers, as typed. */
+/** The creator's `options`, with their two optional numbers read as typed. */
 export function parseLobbySettings(
   playersInput: string,
   werewolvesInput: string,
-  hasCaptain: boolean
+  options: Required<LobbySettings>
 ): ParsedSettings {
   const expectedPlayers = parseOptionalNumber(playersInput);
   const werewolfCount = parseOptionalNumber(werewolvesInput);
@@ -70,7 +70,7 @@ export function parseLobbySettings(
     }
   }
 
-  return { ok: true, settings: { expectedPlayers, werewolfCount, hasCaptain } };
+  return { ok: true, settings: { ...options, expectedPlayers, werewolfCount } };
 }
 
 /**

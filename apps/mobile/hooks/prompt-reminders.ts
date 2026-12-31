@@ -1,8 +1,11 @@
+import type { ModalState } from '@/hooks/use-modal-store';
+
 /**
  * Turn reminders. Players keep their phone face down on the table; when the
  * game waits on one of them (a prompt is open) and they have not answered,
  * their phone vibrates again and again until they do. There is no deadline,
- * so the reminders never stop on their own.
+ * so the reminders never stop on their own. Unless the room's creator turned
+ * it off, the phone also vibrates as soon as the prompt opens.
  */
 
 /** Reminders that come quickly after the prompt opens, before slowing down. */
@@ -36,4 +39,25 @@ export function remindUntilAnswered(buzz: () => void): () => void {
   scheduleNext();
 
   return () => clearTimeout(timer);
+}
+
+/**
+ * Calls the player to `prompt`, until the returned function is called: at
+ * once with `buzzOnTurn`, then on the reminder schedule. The seer's vision
+ * answers a tap they just made, so it never buzzes at once.
+ */
+export function callToPrompt(
+  prompt: ModalState,
+  buzzOnTurn: boolean,
+  buzz: () => void
+) {
+  if (!prompt.open) {
+    return undefined;
+  }
+
+  if (buzzOnTurn && prompt.type !== 'SEER-RESULT') {
+    buzz();
+  }
+
+  return remindUntilAnswered(buzz);
 }

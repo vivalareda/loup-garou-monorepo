@@ -4,7 +4,7 @@ import { applyGameSnapshot } from '@/hooks/game-snapshot';
 import { createRooms } from '@/hooks/room';
 import { registerSessionRecovery } from '@/hooks/session-recovery';
 import { useConnectionStore } from '@/hooks/use-connection-store';
-import { useGameStore } from '@/hooks/use-game-store';
+import { isBuzzOnTurn, useGameStore } from '@/hooks/use-game-store';
 import { useModalStore } from '@/hooks/use-modal-store';
 import { usePlayerStore } from '@/hooks/use-player-store';
 import { createFakeGameServer } from './fake-game-server';
@@ -192,6 +192,28 @@ describe('applyGameSnapshot', () => {
 
     expect(useGameStore.getState().news).toEqual(news);
     expect(useGameStore.getState().loverPartnerName).toBe('Wolf');
+  });
+
+  it('restores the settings and a debate without a time limit', () => {
+    const settings = {
+      expectedPlayers: null,
+      werewolfCount: null,
+      buzzOnTurn: false,
+    };
+
+    applyGameSnapshot(
+      {
+        ...baseSnapshot,
+        settings,
+        countdown: { phase: 'DAY-DISCUSSION', remainingMs: null },
+      },
+      router,
+      sessions
+    );
+
+    const state = useGameStore.getState();
+    expect(isBuzzOnTurn(state)).toBe(false);
+    expect(state.countdown).toEqual({ phase: 'DAY-DISCUSSION', endsAt: null });
   });
 
   it('routes a dead player to the death screen', () => {

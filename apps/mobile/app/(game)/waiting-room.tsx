@@ -18,6 +18,7 @@ import { formatRoomCode } from '@/hooks/room';
 import { useConnectionStore } from '@/hooks/use-connection-store';
 import { useGameStore } from '@/hooks/use-game-store';
 import { usePlayerStore } from '@/hooks/use-player-store';
+import { formatTimeLimit } from '@/lib/game-labels';
 import { rooms } from '@/utils/rooms';
 import { socket } from '@/utils/sockets';
 
@@ -128,6 +129,16 @@ function StartGame({
   );
 }
 
+/** What is known of the game to come, on one line. */
+function Fact({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.countRow}>
+      <Text style={styles.eyebrow}>{label}</Text>
+      <Text style={styles.count}>{value}</Text>
+    </View>
+  );
+}
+
 /** A joined player's seat. */
 function Seat({
   name,
@@ -167,7 +178,14 @@ export default function WaitingRoom() {
     actionError,
   } = useGameStore();
 
-  const { expectedPlayers, werewolfCount, hasCaptain } = lobbySettings;
+  const {
+    expectedPlayers,
+    werewolfCount,
+    hasCaptain,
+    debateSeconds,
+    werewolfSeconds,
+  } = lobbySettings;
+
   // Not while it is unknown: an older server never says
   const narratorMissing = hasNarrator === false;
 
@@ -232,25 +250,29 @@ export default function WaitingRoom() {
           {actionError && <Banner tone="error">{actionError}</Banner>}
 
           {hasNarrator !== null && <NarratorStatus isConnected={hasNarrator} />}
-          <View style={styles.countRow}>
-            <Text style={styles.eyebrow}>Joueurs</Text>
-            <Text style={styles.count}>
-              {expectedPlayers === null
-                ? joinedCount
-                : `${joinedCount} / ${expectedPlayers}`}
-            </Text>
-          </View>
+          <Fact
+            label="Joueurs"
+            value={
+              expectedPlayers === null
+                ? `${joinedCount}`
+                : `${joinedCount} / ${expectedPlayers}`
+            }
+          />
           {werewolfCount !== null && (
-            <View style={styles.countRow}>
-              <Text style={styles.eyebrow}>Loups-garous</Text>
-              <Text style={styles.count}>{werewolfCount}</Text>
-            </View>
+            <Fact label="Loups-garous" value={`${werewolfCount}`} />
           )}
           {hasCaptain !== undefined && (
-            <View style={styles.countRow}>
-              <Text style={styles.eyebrow}>Capitaine</Text>
-              <Text style={styles.count}>{hasCaptain ? 'Oui' : 'Non'}</Text>
-            </View>
+            <Fact label="Capitaine" value={hasCaptain ? 'Oui' : 'Non'} />
+          )}
+          {/* The usual game has no time limit, and says nothing of it */}
+          {debateSeconds && (
+            <Fact label="Débat" value={formatTimeLimit(debateSeconds)} />
+          )}
+          {werewolfSeconds && (
+            <Fact
+              label="Temps des loups-garous"
+              value={formatTimeLimit(werewolfSeconds)}
+            />
           )}
           <Seat
             isHost={hostSocketId === player.socketId}

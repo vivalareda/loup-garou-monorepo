@@ -51,6 +51,13 @@ describe('useGameStore socket listeners', () => {
     expect(countdown?.phase).toBe('DAY-DISCUSSION');
     expect(countdown?.endsAt).toBeGreaterThanOrEqual(before + 5000);
 
+    // A debate without a limit is still one a player may end
+    server.send('game:countdown', 'DAY-DISCUSSION', null);
+    expect(useGameStore.getState().countdown).toEqual({
+      phase: 'DAY-DISCUSSION',
+      endsAt: null,
+    });
+
     server.send('game:phase-timed-out', 'CUPID');
     expect(useGameStore.getState().phaseTimedOut).toBe('CUPID');
 
@@ -58,7 +65,7 @@ describe('useGameStore socket listeners', () => {
     expect(useGameStore.getState().countdown).toBeNull();
   });
 
-  it('keeps the news of the day until the next dawn', () => {
+  it('keeps the news of the day until nightfall', () => {
     const deaths: DeathInfo[] = [
       {
         playerId: 'player-1',
@@ -68,21 +75,27 @@ describe('useGameStore socket listeners', () => {
       },
     ];
 
+    const votes = [{ voterName: 'Ann', targetName: 'Carl' }];
+
     useGameStore.getState().initializeSocketListeners(server.socket);
     server.send('game:phase-changed', 'DAY');
     server.send('night:deaths-announced', deaths);
+    server.send('day:votes-revealed', votes);
     server.send('day:vote-tie', ['Carl', 'Bob']);
     server.send('day:deaths-announced', deaths);
-    server.send('game:phase-changed', 'WEREWOLF');
 
     // The timestamp crosses the wire as JSON: it arrives as an ISO string
     const received = JSON.parse(JSON.stringify(deaths));
-    expect(useGameStore.getState().currentPhase).toBe('WEREWOLF');
     expect(useGameStore.getState().news).toEqual({
       nightDeaths: received,
       dayDeaths: received,
+      dayVotes: votes,
       dayVoteTie: ['Carl', 'Bob'],
     });
+
+    server.send('game:phase-changed', 'WEREWOLF');
+    expect(useGameStore.getState().currentPhase).toBe('WEREWOLF');
+    expect(useGameStore.getState().news).toBeNull();
 
     server.send('night:deaths-announced', []);
     expect(useGameStore.getState().news).toEqual({

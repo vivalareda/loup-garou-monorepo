@@ -2,18 +2,18 @@ import { isGamePlayer } from '@repo/types';
 import { useEffect } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { RoleCard } from '@/components/role-card';
+import { VillageNewsPanel } from '@/components/village-news';
 import { Backdrop, Banner, Button } from '@/components/ui';
 import { useGameStore } from '@/hooks/use-game-store';
 import { usePlayerStore } from '@/hooks/use-player-store';
 import { palette } from '@/lib/palette';
-import { describeTie } from '@/lib/tie-line';
 import { socket } from '@/utils/sockets';
 
 /**
- * The screen a living player keeps through the game: their role card, and
- * the vote button while the village debates. Everything else (prompts,
- * deaths) reaches them through modals and the narrator, except a tied vote:
- * it is also written, for the games without a narrator.
+ * The screen a living player keeps through the game: their role card, what
+ * the village was told today, and the vote button while it debates. Prompts
+ * open above it. From the end of the vote until nightfall, who voted for whom
+ * takes the card's place.
  */
 export default function GameInterface() {
   const { player, isAlive } = usePlayerStore();
@@ -59,22 +59,28 @@ export default function GameInterface() {
   }
 
   const canStartVote = isAlive && countdown?.phase === 'DAY-DISCUSSION';
-  const tie = news && describeTie(news);
+  const hasVoted = news?.dayVotes !== undefined;
 
   return (
     <Backdrop variant="moonlit">
-      <View className="flex-1 items-center justify-center px-6">
-        <RoleCard
-          isCaptain={isCaptain}
-          loverPartnerName={loverPartnerName}
-          role={player.role}
-        />
-      </View>
+      {news && hasVoted ? (
+        <View className="flex-1 px-6 py-4">
+          <VillageNewsPanel news={news} />
+        </View>
+      ) : (
+        <View className="flex-1 items-center justify-center px-6">
+          <RoleCard
+            isCaptain={isCaptain}
+            loverPartnerName={loverPartnerName}
+            role={player.role}
+          />
+        </View>
+      )}
 
-      {(actionError || canStartVote || tie) && (
+      {(actionError || canStartVote || (news && !hasVoted)) && (
         <View className="gap-3 px-6 pb-4">
           {actionError && <Banner tone="error">{actionError}</Banner>}
-          {tie && <Banner tone="info">{tie}</Banner>}
+          {news && !hasVoted && <VillageNewsPanel news={news} />}
           {canStartVote && (
             <Button
               label="Passer au vote"

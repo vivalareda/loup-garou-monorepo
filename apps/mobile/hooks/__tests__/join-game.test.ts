@@ -1,4 +1,4 @@
-import type { Player } from '@repo/types';
+import { DEFAULT_LOBBY_SETTINGS, type Player } from '@repo/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   parseLobbySettings,
@@ -56,9 +56,22 @@ describe('parseLobbySettings', () => {
   ])(
     'reads %j players and %j werewolves',
     (players, werewolves, expectedPlayers, werewolfCount) => {
-      expect(parseLobbySettings(players, werewolves, true)).toEqual({
+      expect(
+        parseLobbySettings(players, werewolves, {
+          ...DEFAULT_LOBBY_SETTINGS,
+          debateSeconds: 300,
+          buzzOnTurn: false,
+        })
+      ).toEqual({
         ok: true,
-        settings: { expectedPlayers, werewolfCount, hasCaptain: true },
+        settings: {
+          expectedPlayers,
+          werewolfCount,
+          hasCaptain: true,
+          debateSeconds: 300,
+          werewolfSeconds: null,
+          buzzOnTurn: false,
+        },
       });
     }
   );
@@ -73,10 +86,9 @@ describe('parseLobbySettings', () => {
     ['8', '4', 'À 8 joueurs, 3 loups-garous au maximum.'],
     ['4', '2', 'À 4 joueurs, 1 loup-garou au maximum.'],
   ])('refuses %j players and %j werewolves', (players, werewolves, error) => {
-    expect(parseLobbySettings(players, werewolves, true)).toEqual({
-      ok: false,
-      error,
-    });
+    expect(
+      parseLobbySettings(players, werewolves, DEFAULT_LOBBY_SETTINGS)
+    ).toEqual({ ok: false, error });
   });
 });
 

@@ -175,6 +175,46 @@ export function EntrySwitch({
   );
 }
 
+/** One of a few values, each in its own chip. */
+export function EntryChoice<T extends number | null>({
+  choices,
+  value,
+  onChange,
+  accessibilityLabel,
+}: {
+  choices: readonly { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+  accessibilityLabel: string;
+}) {
+  return (
+    <View
+      accessibilityLabel={accessibilityLabel}
+      accessibilityRole="radiogroup"
+      style={styles.choices}
+    >
+      {choices.map((choice) => {
+        const isChosen = choice.value === value;
+
+        return (
+          <Pressable
+            accessibilityLabel={choice.label}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: isChosen }}
+            key={choice.label}
+            onPress={() => onChange(choice.value)}
+            style={[styles.choice, isChosen && styles.chosen]}
+          >
+            <Text style={[styles.choiceLabel, isChosen && styles.chosenLabel]}>
+              {choice.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 /**
  * `cream` is the screen's main action, raised on a darker lip; `outline`
  * the second one; `text` a way back.
@@ -252,6 +292,19 @@ const styles = StyleSheet.create({
   switch: { alignItems: 'center', justifyContent: 'center' },
   switchLabel: { fontSize: 20, fontWeight: '500', color: '#fff4e1' },
   switchOff: { color: '#a59fbe' },
+  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  choice: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#4d4966',
+    backgroundColor: '#23213c',
+  },
+  chosen: { borderColor: CREAM, backgroundColor: CREAM },
+  choiceLabel: { fontSize: 16, fontWeight: '500', color: '#fff4e1' },
+  chosenLabel: { color: '#291e38' },
   button: {
     height: 58,
     borderRadius: 14,

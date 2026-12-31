@@ -1,6 +1,6 @@
 import type { PendingPrompt, PlayerGameSnapshot } from '@repo/types';
 import { isGamePlayer } from '@repo/types';
-import { useGameStore } from '@/hooks/use-game-store';
+import { toLocalCountdown, useGameStore } from '@/hooks/use-game-store';
 import { useModalStore } from '@/hooks/use-modal-store';
 import { usePlayerStore } from '@/hooks/use-player-store';
 import type { SessionTokens } from '@/utils/session';
@@ -102,12 +102,17 @@ export function applyGameSnapshot(
   gameStore.setCurrentPhase(snapshot.phase);
   gameStore.setCountdown(
     snapshot.countdown
-      ? {
-          phase: snapshot.countdown.phase,
-          endsAt: Date.now() + snapshot.countdown.remainingMs,
-        }
+      ? toLocalCountdown(
+          snapshot.countdown.phase,
+          snapshot.countdown.remainingMs
+        )
       : null
   );
+
+  // Before the prompt below: they say whether the phone buzzes for it
+  if (snapshot.settings) {
+    gameStore.setLobbySettings(snapshot.settings);
+  }
 
   gameStore.setNews(snapshot.news ?? null);
   gameStore.setLoverPartnerName(snapshot.loverName ?? null);

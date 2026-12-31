@@ -84,9 +84,14 @@ pnpm --filter dashboard dev # Testing dashboard, and the narrator on Linux
    is in (4 to 32 players), the host taps **Lancer la partie**. If the creator
    entered a number of players, the game starts by itself once they are all
    connected. Either way it waits for a narrator, unless the host taps
-   **Lancer sans narrateur**. The creator may also choose the number of
-   werewolves (one player in three by default).
-4. Short on players? In the dashboard, check **Mock players play by
+   **Lancer sans narrateur**. Under **Options de la partie**, the creator may
+   also choose the number of werewolves, play without a captain, limit the
+   debate and the werewolves' vote, and turn off the buzz at each turn.
+4. To play again, everyone taps **Quitter la partie** and one player creates
+   a new game. The narrator does not follow: on the TV, press Back twice and
+   enter the new code. Or keep the same room: once everyone has quit, join
+   again with the same code, which keeps its options and its narrator.
+5. Short on players? In the dashboard, check **Mock players play by
    themselves** and use **Batch Add Players** to fill the remaining seats.
 
 ### Environment Setup

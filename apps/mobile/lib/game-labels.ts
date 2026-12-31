@@ -10,6 +10,22 @@ export const ROLES: Record<Role, { label: string }> = {
   SEER: { label: 'Voyante' },
 };
 
+/** "Sans limite", "5 min", "1 min 30", "45 s". */
+export function formatTimeLimit(seconds: number | null) {
+  if (seconds === null) {
+    return 'Sans limite';
+  }
+
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+
+  if (minutes === 0) {
+    return `${rest} s`;
+  }
+
+  return rest === 0 ? `${minutes} min` : `${minutes} min ${rest}`;
+}
+
 /** How a dead player is told what killed them. */
 export const DEATH_LINES: Record<DeathCause, string> = {
   WEREWOLVES: 'Dévoré par les loups-garous',

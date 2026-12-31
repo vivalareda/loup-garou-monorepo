@@ -5,7 +5,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { RoleAnimation } from '@/components/role-animation';
 import { CARD_COLORS } from '@/components/role-card-art';
 import { isPromptAllowed, type PromptType } from '@/hooks/prompt-rules';
-import { useGameStore } from '@/hooks/use-game-store';
+import { isBuzzOnTurn, useGameStore } from '@/hooks/use-game-store';
 import { type ModalData, useModalStore } from '@/hooks/use-modal-store';
 import { usePlayerStore } from '@/hooks/use-player-store';
 import {
@@ -260,9 +260,10 @@ export function PromptPresenter() {
 
   const isLoverAlert = modalState.open && modalState.type === 'LOVER';
 
-  // The lovers' alert comes unannounced, so the phone calls its owner
+  // The lovers' alert comes unannounced, so the phone calls its owner even
+  // where turns don't buzz
   useEffect(() => {
-    if (isLoverAlert) {
+    if (isLoverAlert && !isBuzzOnTurn(useGameStore.getState())) {
       impactAsync(ImpactFeedbackStyle.Heavy).catch((error) => {
         console.error('Error triggering haptic feedback', error);
       });

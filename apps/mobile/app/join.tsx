@@ -1,20 +1,15 @@
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
 import {
   EntryButton,
   EntryField,
   EntryHeading,
   EntryScreen,
-  EntrySwitch,
 } from '@/components/entry-screen';
 import { Banner } from '@/components/ui';
 import { useConnectionStore } from '@/hooks/use-connection-store';
-import {
-  parseLobbySettings,
-  registerJoinListeners,
-  submitJoin,
-} from '@/hooks/use-join-game';
+import { registerJoinListeners, submitJoin } from '@/hooks/use-join-game';
+import { useOptionsStore } from '@/hooks/use-options-store';
 import { usePlayerStore } from '@/hooks/use-player-store';
 import { rooms } from '@/utils/rooms';
 import { lastPlayerName, sessionTokens } from '@/utils/session';
@@ -24,18 +19,14 @@ import { socket } from '@/utils/sockets';
  * The name form of the room the app is in (entered on the room screen).
  * The room's code is shown only in the waiting room, once joined: a room's
  * creator cannot share it before being in, so they are always its first
- * player and therefore its host. They may also set how many players to
- * expect, for the game to start by itself, how many werewolves to deal, and
- * whether a captain settles tied votes.
+ * player and therefore its host. They may also change the game's options, on
+ * a screen of their own.
  */
 export default function JoinRoom() {
   const router = useRouter();
   // Set by the room screen for whoever created the room
   const isCreator = useLocalSearchParams().creator !== undefined;
   const [name, setName] = useState('');
-  const [playerCount, setPlayerCount] = useState('');
-  const [werewolfCount, setWerewolfCount] = useState('');
-  const [hasCaptain, setHasCaptain] = useState(true);
   const [joinError, setJoinError] = useState<string | null>(null);
   const [isJoining, setIsJoining] = useState(false);
   const { setPlayer } = usePlayerStore();
@@ -115,17 +106,9 @@ export default function JoinRoom() {
       return;
     }
 
-    const parsed = isCreator
-      ? parseLobbySettings(playerCount, werewolfCount, hasCaptain)
-      : null;
+    const settings = isCreator ? useOptionsStore.getState().settings : null;
 
-    if (parsed?.ok === false) {
-      setJoinError(parsed.error);
-
-      return;
-    }
-
-    if (!submitJoin(socket, name, parsed?.settings)) {
+    if (!submitJoin(socket, name, settings)) {
       setJoinError('Entrez un nom valide.');
 
       return;
@@ -169,54 +152,18 @@ export default function JoinRoom() {
         spellCheck={false}
         value={name}
       />
-      {isCreator && (
-        <View style={styles.settings}>
-          <View style={styles.setting}>
-            <Text style={styles.label}>Joueurs</Text>
-            <EntryField
-              accessibilityLabel="Nombre de joueurs (facultatif)"
-              keyboardType="number-pad"
-              maxLength={2}
-              onChangeText={setPlayerCount}
-              onSubmitEditing={handleJoinGame}
-              placeholder="Libre"
-              value={playerCount}
-            />
-          </View>
-          <View style={styles.setting}>
-            <Text style={styles.label}>Loups-garous</Text>
-            <EntryField
-              accessibilityLabel="Nombre de loups-garous (facultatif)"
-              keyboardType="number-pad"
-              maxLength={2}
-              onChangeText={setWerewolfCount}
-              onSubmitEditing={handleJoinGame}
-              placeholder="Auto"
-              value={werewolfCount}
-            />
-          </View>
-          <View style={styles.setting}>
-            <Text style={styles.label}>Capitaine</Text>
-            <EntrySwitch
-              accessibilityLabel="Jouer avec un capitaine"
-              onChange={setHasCaptain}
-              value={hasCaptain}
-            />
-          </View>
-        </View>
-      )}
-      {isCreator && (
-        <Text style={styles.hint}>
-          Avec un nombre de joueurs, la partie démarre toute seule dès que tout
-          le monde est là. Auto : un loup-garou pour trois joueurs. Le
-          capitaine, tiré au sort, tranche les égalités.
-        </Text>
-      )}
       <EntryButton
         disabled={name.trim() === '' || isJoining}
         label={isJoining ? 'Connexion…' : 'Entrer dans le village'}
         onPress={handleJoinGame}
       />
+      {isCreator && (
+        <EntryButton
+          label="Options de la partie"
+          onPress={() => router.push('/options')}
+          variant="outline"
+        />
+      )}
       <EntryButton
         label="Changer de partie"
         onPress={handleChangeRoom}
@@ -233,16 +180,3 @@ export default function JoinRoom() {
     </EntryScreen>
   );
 }
-
-const styles = StyleSheet.create({
-  settings: { flexDirection: 'row', gap: 12 },
-  setting: { flex: 1, gap: 6 },
-  label: {
-    fontFamily: 'BebasNeue_400Regular',
-    fontSize: 16,
-    letterSpacing: 1.5,
-    color: '#c7c0da',
-    textAlign: 'center',
-  },
-  hint: { fontSize: 13, lineHeight: 18, color: '#a59fbe', textAlign: 'center' },
-});

@@ -64,7 +64,7 @@ describe('Audio segment order', () => {
   });
 
   describe('Death audio sequences', () => {
-    it('should play: wake-up → death announcement → debate when there are deaths', async () => {
+    it('should play: wake-up → death announcement → reveal → vote when there are deaths', async () => {
       game.addPlayer('Player1', 'socket-1');
       game.addPlayer('Player2', 'socket-2');
       game.addPlayer('Player3', 'socket-3');
@@ -109,7 +109,8 @@ describe('Audio segment order', () => {
       expect(calls).toEqual([
         'dawn/village-wakes-up',
         'dawn/someone-died',
-        'day/debate-begins',
+        expect.stringMatching(/^reveal\//),
+        'day/vote-begins',
       ]);
     });
 

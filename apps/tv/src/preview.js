@@ -12,6 +12,7 @@ addEventListener('unhandledrejection', (event) =>
 
 const query = new URLSearchParams(location.search);
 const clip = query.get('clip');
+const roles = query.get('roles')?.split(',').filter(Boolean);
 const fps = Number(query.get('fps'));
 const stills = query.get('stills').split(',').filter(Boolean).map(Number);
 
@@ -58,7 +59,7 @@ for (let frame = 0; frame <= last * fps; frame++) {
   if (t >= clips[0]?.start) {
     const { speech, acting } = clips[0];
     ({ start } = clips[0]);
-    narrator.speak(speech, acting);
+    narrator.speak(speech, acting, roles?.length ? roles : undefined);
     clips[0].start = Infinity;
   }
 

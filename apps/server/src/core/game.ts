@@ -587,6 +587,37 @@ export class Game {
     );
   }
 
+  /**
+   * Everyone this night takes: the queued deaths, whoever left for good, and
+   * those about to die of grief for one of them.
+   */
+  getNightDead(): Player[] {
+    const dead = new Set<Player>();
+
+    for (const { playerId } of [
+      ...this.deathManager.getNightDepartures(),
+      ...this.deathManager.getPendingDeaths(),
+    ]) {
+      const player = this.players.get(playerId);
+
+      if (player) {
+        dead.add(player);
+      }
+    }
+
+    for (const player of dead) {
+      const partner = this.lovers.isLover(player)
+        ? this.lovers.getPartner(player)
+        : undefined;
+
+      if (partner?.isAlive) {
+        dead.add(partner);
+      }
+    }
+
+    return [...dead];
+  }
+
   hasPartner(playerSid: string) {
     return this.lovers.hasPartner(playerSid);
   }

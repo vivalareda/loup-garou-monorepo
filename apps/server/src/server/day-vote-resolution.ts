@@ -7,10 +7,11 @@ import type { Clip } from '@/segments/clips';
 import { pause } from '@/segments/pause';
 import type { SegmentsManager } from '@/segments/segments-manager';
 import type { Broadcaster } from '@/server/broadcaster';
+import { tellDeaths } from '@/server/death-story';
 
 /**
- * Silence after each death of the day: a recording can't say the name, so the
- * table reads it on the phones. The night then clears it.
+ * Silence after each death of the day, before the story goes on: a
+ * recording can't say the name, so the table does.
  */
 const resolveVerdictPauseMs = () => resolveMs('VERDICT_PAUSE_MS', 4000);
 
@@ -28,6 +29,9 @@ type ScapegoatChoice = {
   /** Nobody when they leave the game before choosing. */
   pick: Deferred.Deferred<readonly Player[]>;
 };
+
+/** Who fell since the vote, and whom the hunter shot. */
+type Fallen = { cast: Player[]; target: Player | null };
 
 /**
  * Resolves everything that follows a day-vote elimination as one linear
@@ -346,7 +350,7 @@ export class DayVoteResolution {
       if (scapegoat.isAlive) {
         this.killPlayer(scapegoat, 'SCAPEGOAT');
         yield* pause(resolveVerdictPauseMs());
-        yield* this.resolveConsequences(scapegoat);
+        yield* this.resolveConsequences(scapegoat, [scapegoat]);
       }
     });
   }
@@ -494,28 +498,49 @@ export class DayVoteResolution {
       this.killPlayer(player, 'DAY_VOTE');
       yield* this.play('day/someone-is-condemned');
       yield* pause(resolveVerdictPauseMs());
-      yield* this.resolveConsequences(player);
+      yield* this.resolveConsequences(player, [player]);
     });
   }
 
   /**
-   * A player just died during the day: their lover dies of grief, and if
-   * any of the dead was the hunter he takes a revenge shot — recursively,
-   * since the revenge target can itself be a lover.
+   * `dead` died during the day: whoever loved them or gets shot follows. Only
+   * then do the cards turn over: those of `cast`, who fell already, and theirs.
    */
   private resolveConsequences(
     dead: Player,
-    diedOfGrief = false
+    cast: readonly Player[] = []
   ): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
-      if (this.game.announcePowerLoss()) {
+      const fallen: Fallen = { cast: [...cast], target: null };
+      yield* this.followUp(dead, fallen);
+      const story = tellDeaths(this.game, fallen.cast, fallen.target);
+
+      if (story) {
+        yield* this.segmentsManager.audioManager.playReveal(story);
+      }
+
+      // Once the elder's card is up; a finished game has no powers to lose
+      if (this.game.checkIfWinner() === null && this.game.announcePowerLoss()) {
         // As for a tie: without a narrator, leave them time to read it
         yield* Effect.all(
           [this.play('elder/powers-are-lost'), pause(resolveVerdictPauseMs())],
           { concurrency: 'unbounded', discard: true }
         );
       }
+    });
+  }
 
+  /**
+   * The lover of `dead` dies of grief, and if any of the dead was the hunter
+   * he takes a revenge shot — recursively, since the revenge target can itself
+   * be a lover. Adds them to `fallen`.
+   */
+  private followUp(
+    dead: Player,
+    fallen: Fallen,
+    diedOfGrief = false
+  ): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
       const partner = this.game.isPlayerLover(dead)
         ? this.game.getPartner(dead)
         : undefined;
@@ -523,8 +548,9 @@ export class DayVoteResolution {
       if (partner?.isAlive) {
         yield* this.play('day/victim-had-a-lover');
         this.killPlayer(partner, 'PARTNER_SUICIDE');
+        fallen.cast.push(partner);
         yield* pause(resolveVerdictPauseMs());
-        yield* this.resolveConsequences(partner, true);
+        yield* this.followUp(partner, fallen, true);
       }
 
       // A hunter who left the game has nobody holding the phone to shoot
@@ -549,8 +575,11 @@ export class DayVoteResolution {
 
         if (target?.isAlive) {
           this.killPlayer(target, 'HUNTER_REVENGE');
+          fallen.cast.push(target);
+          fallen.target = target;
+          yield* this.segmentsManager.audioManager.playShotAudio();
           yield* pause(resolveVerdictPauseMs());
-          yield* this.resolveConsequences(target);
+          yield* this.followUp(target, fallen);
         }
       }
     });

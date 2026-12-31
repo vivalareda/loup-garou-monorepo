@@ -301,10 +301,11 @@ describe('the villagers lose their powers', () => {
     const clipsBefore = table.clips.length;
     await untilNextNight(table);
     expectLossTold(table);
-    // Once the table said who died, and before the night
+    // Once their card is up, and before the night
     expect(table.clips.slice(clipsBefore - 1)).toEqual([
       'day/village-has-voted',
       'day/someone-is-condemned',
+      'reveal/elder',
       LOSS,
       'night/village-falls-asleep-short',
     ]);
@@ -314,8 +315,9 @@ describe('the villagers lose their powers', () => {
     // No last shot either
     expect(nightDeaths(table)).toEqual(['p3']);
     expect(table.phone(HUNTER).count('hunter:pick-required')).toBe(0);
-    expect(table.clips.slice(-2)).toEqual([
+    expect(table.clips.slice(-3)).toEqual([
       'dawn/someone-died',
+      'reveal/hunter',
       'day/debate-begins-short',
     ]);
 
@@ -356,9 +358,10 @@ describe('the villagers lose their powers', () => {
     expect(nightDeaths(table)).toEqual(['p1', 'p5']);
     await vi.advanceTimersByTimeAsync(2 * CLIP_MS);
     expectLossTold(table);
-    expect(table.clips.slice(-4)).toEqual([
+    expect(table.clips.slice(-5)).toEqual([
       'dawn/village-wakes-up',
       'dawn/two-died',
+      'reveal/several',
       LOSS,
       'day/debate-begins',
     ]);
@@ -429,10 +432,13 @@ describe('the villagers lose their powers', () => {
     await table.untilPrompted(table.phone(ANN), 'day:voting-phase-start');
     expect(nightDeaths(table)).toEqual(['p3', 'p5']);
     expectLossTold(table);
-    expect(table.clips.slice(-3)).toEqual([
+    expect(table.clips.slice(-6)).toEqual([
       'dawn/hunter-takes-last-shot',
+      'hunter/fires',
+      'reveal/hunter-and-target',
       LOSS,
       'day/debate-begins-after-hunter',
+      'day/vote-begins',
     ]);
   });
 });
@@ -483,12 +489,12 @@ describe('the Ancien and the hunter in love', () => {
     ]);
     expect(table.phone(HUNTER).count('hunter:pick-required')).toBe(0);
     expectLossTold(table);
-    expect(table.clips).toEqual(
-      expect.arrayContaining([LOSS, 'day/victim-had-a-lover'])
-    );
-    expect(table.clips.indexOf(LOSS)).toBeLessThan(
-      table.clips.indexOf('day/victim-had-a-lover')
-    );
+    expect(table.clips.slice(-4)).toEqual([
+      'day/victim-had-a-lover',
+      'reveal/lovers',
+      LOSS,
+      'night/village-falls-asleep-short',
+    ]);
   });
 
   it('takes the shot away when the witch poisons the Ancien', async () => {
@@ -496,10 +502,11 @@ describe('the Ancien and the hunter in love', () => {
     await playNight(table, { victim: CUPID, poisoned: ELDER, lovers });
     expect(nightDeaths(table)).toEqual(['p1', 'p3', 'p5']);
     await vi.advanceTimersByTimeAsync(2 * CLIP_MS);
-    expect(table.clips.slice(-5)).toEqual([
+    expect(table.clips.slice(-6)).toEqual([
       'dawn/village-wakes-up',
       'dawn/victim-had-a-lover',
       'dawn/someone-else-died',
+      'reveal/several',
       LOSS,
       'day/debate-begins',
     ]);

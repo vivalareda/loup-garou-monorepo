@@ -29,7 +29,7 @@ const FRAME = 'M22 3H330L349 22V506L330 525H22L3 506V22Z';
 const FIR =
   'M0 0 -17 56 -8 51 -31 100 -16 92 -43 147 -22 135 -53 201 -7 180 -7 240H7V180L53 201 22 135 43 147 16 92 31 100 8 51 17 56Z';
 
-const SPARK = 'M0 -12 3 -3 10 0 3 3 0 12 -3 3 -10 0 -3 -3Z';
+export const SPARK = 'M0 -12 3 -3 10 0 3 3 0 12 -3 3 -10 0 -3 -3Z';
 
 const CORNERS =
   'M1 63V21L21 1H64L26 8 8 26ZM351 63V21L331 1H288L326 8 344 26ZM1 465V507L21 527H64L26 520 8 502ZM351 465V507L331 527H288L326 520 344 502Z';
@@ -202,5 +202,14 @@ export function CardFrontArt() {
       <Ornament id={id} y={50} />
       <Ornament id={id} y={483} />
     </Frame>
+  );
+}
+
+/** The card's outline alone, for the wave of light its reveal sends out. */
+export function CardOutline() {
+  return (
+    <Svg height="100%" viewBox="0 0 352 528" width="100%">
+      <Path d={FRAME} fill="none" stroke={CARD_COLORS.cream} strokeWidth={4} />
+    </Svg>
   );
 }

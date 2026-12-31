@@ -29,24 +29,25 @@ const IDIOT = 7;
 /** Villagers without a power; the first two are in love. */
 const [ANN, BOB, CARL, DAN] = [8, 9, 10, 11];
 
-/** The vote opens when a player asks for it. */
-const OPEN_DEBATE: LobbySettings = {
+/** The vote opens as soon as the deaths are told. */
+const NO_DEBATE: LobbySettings = {
   expectedPlayers: null,
   werewolfCount: null,
   debateSeconds: null,
 };
 
 const seat = (captains: number[] = []) =>
-  seatTable(ROLES, CLIP_MS, { captains, settings: OPEN_DEBATE });
+  seatTable(ROLES, CLIP_MS, { captains, settings: NO_DEBATE });
 
-/** Plays a night, everyone answering at once, until the village debates. */
-async function sleepUntilDebate(
+/** Plays a night, everyone answering at once, until the village votes. */
+async function sleepUntilVote(
   table: Table,
   { victim, ward = GUARD }: { victim: number; ward?: number }
 ) {
   const sid = (index: number) => table.phone(index).sid;
   const read = new Map(table.phones.map((p) => [p, p.received.length]));
   const actions = table.runtime.segmentsManager.getGameActions();
+  const dawns = table.phone(WOLF).count('night:deaths-announced');
 
   const answers = new Map<string, (phone: Phone) => void>(
     Object.entries({
@@ -68,7 +69,10 @@ async function sleepUntilDebate(
   for (let waited = 0; waited < 10 * 60_000; waited += 500) {
     await vi.advanceTimersByTimeAsync(500);
 
-    if (actions.isDiscussionActive()) {
+    if (
+      table.phone(WOLF).count('night:deaths-announced') > dawns &&
+      actions.isDayVotingOpen()
+    ) {
       return;
     }
 
@@ -82,7 +86,7 @@ async function sleepUntilDebate(
     }
   }
 
-  throw new Error('The village never debated');
+  throw new Error('The village never voted');
 }
 
 /** `voters` share their votes equally between `accused`. */
@@ -90,9 +94,6 @@ async function vote(table: Table, accused: number[], voters?: number[]) {
   const living = table.phones.filter((phone) =>
     table.livingNames().includes(phone.name)
   );
-
-  living[0]?.send('day:start-vote');
-  await vi.advanceTimersByTimeAsync(0);
 
   const voting = voters?.map((index) => table.phone(index)) ?? living;
 
@@ -123,17 +124,17 @@ const but = (...absent: number[]) =>
 
 /** The village votes the Ancien out, then sleeps: p10 dies in the night. */
 async function losePowers(table: Table) {
-  await sleepUntilDebate(table, { victim: CUPID });
+  await sleepUntilVote(table, { victim: CUPID });
   await vote(table, [ELDER]);
-  await sleepUntilDebate(table, { victim: CARL });
+  await sleepUntilVote(table, { victim: CARL });
   expect(table.runtime.game.arePowersLost()).toBe(true);
 }
 
 /** The village pardons its idiot, then sleeps: p10 dies in the night. */
 async function pardonIdiot(table: Table) {
-  await sleepUntilDebate(table, { victim: CUPID });
+  await sleepUntilVote(table, { victim: CUPID });
   await vote(table, [IDIOT]);
-  await sleepUntilDebate(table, { victim: CARL, ward: DAN });
+  await sleepUntilVote(table, { victim: CARL, ward: DAN });
   expect(table.runtime.game.getPardonedIdiot()?.getName()).toBe('p7');
 }
 
@@ -152,16 +153,16 @@ describe('the Salvateur and the Ancien', () => {
   it('keeps the Ancien’s spare life when the attack was blocked', async () => {
     const table = seat();
 
-    await sleepUntilDebate(table, { victim: ELDER, ward: ELDER });
+    await sleepUntilVote(table, { victim: ELDER, ward: ELDER });
     expect(nightDeaths(table)).toEqual([]);
     await vote(table, [IDIOT]);
 
     // Unprotected: this is the attack they survive
-    await sleepUntilDebate(table, { victim: ELDER });
+    await sleepUntilVote(table, { victim: ELDER });
     expect(nightDeaths(table)).toEqual([]);
     await vote(table, [CARL], but(IDIOT));
 
-    await sleepUntilDebate(table, { victim: ELDER, ward: DAN });
+    await sleepUntilVote(table, { victim: ELDER, ward: DAN });
     expect(nightDeaths(table)).toEqual(['p4']);
     expect(table.runtime.game.arePowersLost()).toBe(false);
   });
@@ -220,7 +221,7 @@ describe('the Idiot and the powers', () => {
     const table = seat();
     await pardonIdiot(table);
     await vote(table, [ELDER], but(IDIOT, CUPID, CARL));
-    await sleepUntilDebate(table, { victim: DAN });
+    await sleepUntilVote(table, { victim: DAN });
 
     expect(table.runtime.game.arePowersLost()).toBe(true);
     expect(table.livingNames()).toContain('p7');
@@ -240,10 +241,9 @@ describe('the Idiot and the Bouc émissaire', () => {
   it('does not take a pardoned idiot for a choice of voters', async () => {
     const table = seat();
     await pardonIdiot(table);
-    const asked = table.phone(SEER).count('day:voting-phase-start');
-    await vote(table, [ELDER], []);
 
-    expect(table.phone(SEER).count('day:voting-phase-start')).toBe(asked + 1);
+    // Everyone else is asked on both days
+    expect(table.phone(SEER).count('day:voting-phase-start')).toBe(2);
     expect(table.clips).not.toContain('day/only-the-chosen-vote');
     expect(table.runtime.game.isVoteLimited()).toBe(false);
   });
@@ -268,7 +268,7 @@ describe('the Idiot and the Bouc émissaire', () => {
 
     // The vote of the one they choose is enough
     scapegoat.send('scapegoat:picked-voters', [table.phone(DAN).sid]);
-    await sleepUntilDebate(table, { victim: ELDER });
+    await sleepUntilVote(table, { victim: ELDER });
     expect(table.clips).toContain('day/only-the-chosen-vote');
     await vote(table, [SEER], [DAN]);
     await vi.advanceTimersByTimeAsync(2 * CLIP_MS);

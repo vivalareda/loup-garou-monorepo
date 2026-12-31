@@ -1,0 +1,93 @@
+{
+  "sky": [
+    {
+      "at": 0.2,
+      "sun": 0.2,
+      "over": 1.5
+    },
+    {
+      "at": 4.55,
+      "sun": 0.6,
+      "over": 1.5
+    }
+  ],
+  "sounds": [
+    {
+      "name": "card-turn",
+      "at": 3.35,
+      "volume": 0.8
+    }
+  ],
+  "effects": [
+    {
+      "name": "reveal",
+      "cues": {
+        "roles": ["HUNTER", "VILLAGER"],
+        "show": 0.9,
+        "stage": 1.5,
+        "turn": [3.95, 4.45],
+        "burn": 7.1
+      }
+    }
+  ],
+  "beats": [
+    {
+      "from": 0.9,
+      "to": 2.5,
+      "in": 0.4,
+      "out": 0.6,
+      "palm": 1
+    },
+    {
+      "from": 1.0,
+      "to": 1.7,
+      "gaze": [-31, -4],
+      "head": [3, -4, -15],
+      "browOuterUp": 0.4
+    },
+    {
+      "from": 2.0,
+      "to": 3.85,
+      "in": 0.4,
+      "gaze": [0, -4],
+      "head": [4, 0, 0],
+      "lean": 0.9,
+      "browDown": 0.4,
+      "eyeSquint": 0.2
+    },
+    {
+      "from": 3.85,
+      "to": 4.35,
+      "in": 0.12,
+      "gaze": [-24.0, -3],
+      "head": [-3, 0, -10.0],
+      "eyeWide": 0.5,
+      "browOuterUp": 0.5
+    },
+    {
+      "from": 4.35,
+      "to": 5.25,
+      "in": 0.12,
+      "gaze": [24.0, -3],
+      "head": [-3, 0, 10.0],
+      "eyeWide": 0.5,
+      "browOuterUp": 0.5
+    },
+    {
+      "from": 5.4,
+      "to": 7.0,
+      "in": 0.5,
+      "gaze": [0, -10],
+      "head": [6, 0, 0],
+      "browInnerUp": 0.6,
+      "mouthFrown": 0.35
+    },
+    {
+      "from": 7.2,
+      "to": 8.4,
+      "gaze": [0, 4],
+      "head": [-2, 0, 0],
+      "browInnerUp": 0.4
+    }
+  ]
+}

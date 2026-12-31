@@ -1,0 +1,83 @@
+{
+  "sky": [
+    {
+      "at": 0.2,
+      "sun": 0.2,
+      "over": 1.5
+    },
+    {
+      "at": 3.8,
+      "sun": 0.6,
+      "over": 1.5
+    }
+  ],
+  "sounds": [
+    {
+      "name": "card-turn",
+      "at": 2.6,
+      "volume": 0.8
+    }
+  ],
+  "effects": [
+    {
+      "name": "reveal",
+      "cues": {
+        "show": 0.4,
+        "stage": 1.2,
+        "turn": 3.7,
+        "burn": 7.4
+      }
+    }
+  ],
+  "beats": [
+    {
+      "from": 0.4,
+      "to": 8.25,
+      "in": 0.4,
+      "out": 0.6,
+      "palm": 1
+    },
+    {
+      "from": 0.5,
+      "to": 1.4,
+      "gaze": [-31, -4],
+      "head": [3, -4, -15],
+      "browOuterUp": 0.4
+    },
+    {
+      "from": 1.7,
+      "to": 3.6,
+      "in": 0.4,
+      "gaze": [0, -4],
+      "head": [4, 0, 0],
+      "lean": 0.9,
+      "browDown": 0.4,
+      "eyeSquint": 0.2
+    },
+    {
+      "from": 3.6,
+      "to": 4.8,
+      "in": 0.12,
+      "gaze": [0, 0],
+      "head": [-4, 0, 0],
+      "eyeWide": 0.6,
+      "browOuterUp": 0.6
+    },
+    {
+      "from": 5,
+      "to": 7.2,
+      "gaze": [0, -10],
+      "head": [7, 0, 0],
+      "lids": 0.3,
+      "browInnerUp": 0.6,
+      "mouthFrown": 0.4
+    },
+    {
+      "from": 7.5,
+      "to": 8.6,
+      "gaze": [0, 4],
+      "head": [-2, 0, 0],
+      "browInnerUp": 0.4
+    }
+  ]
+}

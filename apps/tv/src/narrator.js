@@ -18,6 +18,7 @@ import { Crystal } from './effects/crystal.js';
 import { Gun } from './effects/gun.js';
 import { Lovers } from './effects/lovers.js';
 import { Potion } from './effects/potion.js';
+import { Reveal } from './effects/reveal.js';
 import { Scales } from './effects/scales.js';
 import { Shield } from './effects/shield.js';
 import { Fireworks, HeartOfStars, Rooster } from './effects/skylights.js';
@@ -37,6 +38,7 @@ const EFFECTS = {
   heartOfStars: HeartOfStars,
   lovers: Lovers,
   potion: Potion,
+  reveal: Reveal,
   rooster: Rooster,
   scales: Scales,
   shield: Shield,
@@ -279,19 +281,23 @@ export class Narrator {
     }
   }
 
-  /** Starts acting a clip. `update` is then given the time of its sound. */
-  speak(speech, acting) {
+  /**
+   * Starts acting a clip. `update` is then given the time of its sound.
+   * `roles` are those the game sent with it, for what he conjures.
+   */
+  speak(speech, acting, roles) {
     this.speech = speech;
     this.beats =
       acting?.beats ?? improvise(speech, Math.round(speech.duration * 1000));
     this.sky.follow(acting?.sky);
-    this.conjure(acting?.effects ?? []);
+    this.conjure(acting?.effects ?? [], roles);
   }
 
-  conjure(wanted) {
+  conjure(wanted, roles) {
     const before = this.live;
 
-    this.live = wanted.map(({ name, cues, lingers }) => {
+    this.live = wanted.map(({ name, cues: timing, lingers }) => {
+      const cues = roles ? { ...timing, roles } : timing;
       const Effect = EFFECTS[name];
 
       // What a clip left there for the next one: the wolves, a potion...

@@ -1,8 +1,10 @@
 import { Deferred, Effect } from 'effect';
 import type { Game } from '@/core/game';
+import type { Player } from '@/core/player';
 import type { Clip } from '@/segments/clips';
 import type { SegmentsManager } from '@/segments/segments-manager';
 import type { Broadcaster } from '@/server/broadcaster';
+import { tellDeaths } from '@/server/death-story';
 
 /**
  * Resolves the night/dawn death flow as one linear Effect program:
@@ -20,6 +22,10 @@ export class NightDawnResolution {
   private pendingHunterPick: Deferred.Deferred<string | null> | null = null;
   /** The hunter was asked for a target this dawn (he shoots only once). */
   private hunterHadHisShot = false;
+  /** Whom he shot. */
+  private hunterTarget: Player | null = null;
+  /** Whose cards the narrator has turned over this dawn. */
+  private readonly revealed = new Set<Player>();
 
   constructor(
     private readonly game: Game,
@@ -34,6 +40,8 @@ export class NightDawnResolution {
    */
   run(): Promise<void> {
     this.hunterHadHisShot = false;
+    this.hunterTarget = null;
+    this.revealed.clear();
 
     return this.segmentsManager.runResolution(this.resolveDawn());
   }
@@ -93,9 +101,15 @@ export class NightDawnResolution {
           }
 
           yield* specialScenarios.hunterIsLover();
-        } else if (!partner && this.game.isOneOfLoversInDeathQueue()) {
-          yield* audioManager.playHunterAndLoverAudio();
         } else {
+          // The dead may be a couple he is not part of too
+          if (!partner && this.game.isOneOfLoversInDeathQueue()) {
+            yield* audioManager.playLoverAudio();
+            yield* specialScenarios.tellOtherDeaths();
+          } else {
+            yield* audioManager.playSegmentAudio('DAY', true);
+          }
+
           yield* audioManager.playHunterAudio();
         }
 
@@ -133,20 +147,43 @@ export class NightDawnResolution {
     return !this.game.arePowersLost() && this.game.hunterIsInDeathQueue();
   }
 
+  private findUnrevealed() {
+    return this.game
+      .getNightDead()
+      .filter((player) => !this.revealed.has(player));
+  }
+
   /**
-   * Carries out the night's deaths, which may end the game, then opens the
-   * debate with `debateClip`. A player who left for good while the dawn was
-   * narrated may have doomed the hunter meanwhile: he still gets his shot.
+   * Turns over the cards of the night's dead and carries out their deaths,
+   * which may end the game, then opens the vote, or first the debate with
+   * `debateClip` if it has a limit. A player who left for good while the dawn
+   * was narrated may have doomed the hunter meanwhile: he still gets his shot.
    */
   private startDay(debateClip: Clip): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
       const gameActions = this.segmentsManager.getGameActions();
 
-      if (!this.hunterHadHisShot && this.isHunterToShoot()) {
-        yield* this.segmentsManager.audioManager.playSecondLoverIsHunterAudio();
-        yield* this.hunterPickAndContinue();
+      // Someone may leave for good while the narrator talks
+      while (true) {
+        if (!this.hunterHadHisShot && this.isHunterToShoot()) {
+          yield* this.segmentsManager.audioManager.playSecondLoverIsHunterAudio();
+          yield* this.hunterPickAndContinue();
 
-        return;
+          return;
+        }
+
+        const dead = this.findUnrevealed();
+        const story = tellDeaths(this.game, dead, this.hunterTarget);
+
+        if (!story) {
+          break;
+        }
+
+        for (const player of dead) {
+          this.revealed.add(player);
+        }
+
+        yield* this.segmentsManager.audioManager.playReveal(story);
       }
 
       if (!gameActions.revealNightDeaths()) {
@@ -159,15 +196,26 @@ export class NightDawnResolution {
         );
       }
 
-      yield* this.segmentsManager.audioManager.playAudio(debateClip);
+      yield* this.announceDay(debateClip);
+      gameActions.openDay();
+    });
+  }
 
-      if (this.game.isVoteLimited() && !this.game.isVotePointless()) {
-        yield* this.segmentsManager.audioManager.playAudio(
-          'day/only-the-chosen-vote'
-        );
+  /** What comes next, and who alone may vote if the scapegoat chose. */
+  private announceDay(debateClip: Clip): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      const audioManager = this.segmentsManager.audioManager;
+      const isVotePointless = this.game.isVotePointless();
+
+      if (this.segmentsManager.getGameActions().hasDebate()) {
+        yield* audioManager.playAudio(debateClip);
+      } else if (!isVotePointless) {
+        yield* audioManager.playAudio('day/vote-begins');
       }
 
-      gameActions.openDay();
+      if (this.game.isVoteLimited() && !isVotePointless) {
+        yield* audioManager.playAudio('day/only-the-chosen-vote');
+      }
     });
   }
 
@@ -197,6 +245,7 @@ export class NightDawnResolution {
 
       // Post-pick consequences
       this.game.killHunterRevenge(targetSid);
+      this.hunterTarget = target;
 
       const partner = this.game.getPartner(target);
 
@@ -206,6 +255,8 @@ export class NightDawnResolution {
       ) {
         this.game.addPartnerSuicide(targetSid, partner.getSocketId());
         yield* this.segmentsManager.audioManager.playHunterKilledLover();
+      } else {
+        yield* this.segmentsManager.audioManager.playShotAudio();
       }
 
       yield* this.startDay('day/debate-begins-after-hunter');

@@ -143,6 +143,7 @@ describe('the village idiot, voted out', () => {
     expect(table.livingNames()).toContain('p6');
     expect(dayClips(table)).toEqual([
       'day/debate-begins',
+      'day/vote-begins',
       'day/village-has-voted',
       'day/idiot-is-pardoned',
     ]);
@@ -333,20 +334,6 @@ describe('the days after the pardon', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(hunter.last('alert:action-error')).toEqual(['Invalid vote target']);
     expect(hunter.count('day:voting-phase-start')).toBe(asked + 1);
-  });
-
-  it('still let them take part in the debate, and end it', async () => {
-    const table = seatTable(ROLES);
-    const idiot = table.phone(IDIOT);
-    await playUntilVote(table);
-    await pardon(table);
-    await table.untilPhase('SEER');
-    await playNightTurns(table, { victim: table.phone(1) });
-    await table.untilPrompted(idiot, 'game:countdown');
-    const asked = table.phone(0).count('day:voting-phase-start');
-    idiot.send('day:start-vote');
-    await vi.advanceTimersByTimeAsync(0);
-    expect(table.phone(0).count('day:voting-phase-start')).toBe(asked + 1);
   });
 
   it('close once a voter is back, when whoever had not voted is gone', async () => {

@@ -80,6 +80,8 @@ beats, some things only exist on the TV and `perform.py` ignores them:
   `lingers` stays after its clip. The next clip carries on with it by naming it,
   or clears it by leaving it out: the wolves watch until
   `werewolves/fall-asleep`
+- the `reveal` effect turns over the cards of the dead. The game sends whose they
+  are; the `roles` of the acting file only serve to film it (`ROLES=SEER,WITCH`)
 - `"sky": [{ "at", "over", "sun", "stars" }]` moves the sky, from night
   (`"sun": 0`) to day. It stays there for the next clips
 - `"sounds": [{ "name", "at", "volume" }]` plays things from `sounds/` over his
@@ -103,4 +105,5 @@ pnpm --filter tv run preview werewolves/wake-up+werewolves/fall-asleep /tmp/turn
 Head and hands start from the MakeHuman base mesh, and the skin, eye, teeth and
 tongue textures from its system assets, both CC0. The face shapes are the CC0
 MakeHuman packs `faceunits01` and `visemes02`, by Mika Suominen. The sound
-effects in `sounds/` were made with ElevenLabs.
+effects in `sounds/` were made with ElevenLabs, but for `card-turn` and
+`heart-breaks`, which are synthesized.

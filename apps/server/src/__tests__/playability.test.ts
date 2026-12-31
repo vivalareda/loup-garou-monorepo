@@ -294,7 +294,7 @@ describe('a table that plays through its phones locking', () => {
     await vi.advanceTimersByTimeAsync(88_000);
     // Their grace runs out during the clip that announces p6's fate
     voteOut(table, table.phone(6));
-    await vi.advanceTimersByTimeAsync(3 * CLIP_MS);
+    await vi.advanceTimersByTimeAsync(4 * CLIP_MS);
 
     // p4 loved p2, and must not play the Seer's next turn
     expect(table.livingNames()).toEqual(['p0', 'p1', 'p3']);
@@ -563,9 +563,10 @@ describe('a table that plays through its phones locking', () => {
       'night/village-falls-asleep',
       'cupid/wakes-up',
     ]);
-    expect(table.clips.slice(-4)).toEqual([
+    expect(table.clips.slice(-5)).toEqual([
       'day/village-has-voted',
       'day/someone-is-condemned',
+      'reveal/villager',
       'night/village-falls-asleep-short',
       'seer/wakes-up-short',
     ]);
@@ -602,7 +603,7 @@ describe('the narration', () => {
     await table.untilPrompted(wolf, 'day:voting-phase-start');
 
     expect(table.clips).toContain('witch/has-a-potion-left');
-    expect(table.clips.at(-1)).toBe('day/debate-begins');
+    expect(table.clips.at(-1)).toBe('day/vote-begins');
 
     voteOut(table, bystander);
     await table.untilPrompted(seer, 'seer:pick-required');
@@ -625,7 +626,9 @@ describe('the narration', () => {
       'witch/falls-asleep',
       'dawn/village-wakes-up',
       'dawn/someone-died',
+      'reveal/villager',
       'day/debate-begins-short',
+      'day/vote-begins',
     ]);
 
     table.runtime.reset();
@@ -689,9 +692,10 @@ describe('the narration', () => {
     witch.send('witch:poisoned-player', wolf.sid);
     await table.untilPhase('FINISHED');
 
-    expect(table.clips.slice(-3)).toEqual([
+    expect(table.clips.slice(-4)).toEqual([
       'dawn/village-wakes-up',
       'dawn/two-died',
+      'reveal/several',
       'end/villagers-won',
     ]);
   });

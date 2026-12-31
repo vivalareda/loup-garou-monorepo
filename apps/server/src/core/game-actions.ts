@@ -3,8 +3,8 @@ import type { Broadcaster } from '@/server/broadcaster';
 import type { Game } from './game';
 
 /**
- * How long the debate lasts, null for as long as the village likes: what the
- * room chose, unless an env var shortens it for a test. 0 skips it.
+ * How long the debate lasts before the vote opens: what the room chose, unless
+ * an env var shortens it for a test. Null or 0 opens the vote right away.
  */
 function resolveDebateMs(chosenMs: number | null) {
   const raw = process.env.DAY_DISCUSSION_MS ?? process.env.DAY_VOTE_DELAY_MS;
@@ -28,7 +28,7 @@ export class GameActions {
   private nightRevealed = false;
   private discussionOpen = false;
   private discussionTimer: NodeJS.Timeout | null = null;
-  /** Null while there is no debate, or none with a time limit. */
+  /** Null while there is no debate. */
   private discussionEndsAt: number | null = null;
   /** Called once the vote is open: nobody may be left to vote. */
   onVoteOpened: () => void = () => undefined;
@@ -170,7 +170,7 @@ export class GameActions {
     return this.nightRevealed;
   }
 
-  /** The whole start of a day at once: the deaths, then the debate. */
+  /** The whole start of a day at once: the deaths, then the debate or vote. */
   async dayAction() {
     if (this.revealNightDeaths()) {
       this.game.announcePowerLoss();
@@ -200,35 +200,43 @@ export class GameActions {
     return true;
   }
 
-  /**
-   * Opens the debate. The vote opens when a player asks for it, or once the
-   * debate's time is up if the room limits it.
-   */
-  openDay() {
-    const discussionMs = resolveDebateMs(
+  private getDebateMs() {
+    const debateMs = resolveDebateMs(
       this.segmentsManager.getTimeLimits().debateMs
     );
 
-    const isSkipped =
-      discussionMs !== null &&
-      !(Number.isFinite(discussionMs) && discussionMs > 0);
+    return debateMs !== null && Number.isFinite(debateMs) && debateMs > 0
+      ? debateMs
+      : null;
+  }
 
-    if (isSkipped) {
+  /** Whether the village debates for a set time before it votes. */
+  hasDebate() {
+    return this.getDebateMs() !== null;
+  }
+
+  /**
+   * Opens the vote for everyone at once, or the debate if the room gives it a
+   * time: the narrator then calls for the vote when it is up.
+   */
+  openDay() {
+    const debateMs = this.getDebateMs();
+
+    if (debateMs === null) {
       this.startDayVote();
 
       return;
     }
 
     this.discussionOpen = true;
-    // Sent without a limit too: it is what tells phones the debate is open
-    this.io.emit('game:countdown', 'DAY-DISCUSSION', discussionMs);
-
-    if (discussionMs === null) {
-      return;
-    }
-
-    this.discussionEndsAt = Date.now() + discussionMs;
-    this.discussionTimer = setTimeout(() => this.startDayVote(), discussionMs);
+    this.io.emit('game:countdown', 'DAY-DISCUSSION', debateMs);
+    this.discussionEndsAt = Date.now() + debateMs;
+    this.discussionTimer = setTimeout(() => {
+      this.segmentsManager.callVote().catch((error) => {
+        console.error('calling the vote failed:', error);
+        this.startDayVote();
+      });
+    }, debateMs);
     this.discussionTimer.unref?.();
   }
 
@@ -270,7 +278,7 @@ export class GameActions {
     return this.discussionOpen;
   }
 
-  /** Null when the debate has no limit, or there is none. */
+  /** Null when there is no debate. */
   getDiscussionRemainingMs() {
     return this.discussionEndsAt === null
       ? null

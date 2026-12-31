@@ -1,6 +1,7 @@
-import type { SegmentType, WinningFaction } from '@repo/types';
+import type { Role, SegmentType, WinningFaction } from '@repo/types';
 import { Effect, Semaphore } from 'effect';
 import type { DeathManager } from '@/core/death-manager';
+import type { DeathStory } from '@/server/death-story';
 import { type Clip, SHORT_CLIPS } from './clips';
 import { type Narrator, silentNarrator } from './narrator';
 
@@ -137,28 +138,25 @@ export class AudioManager {
     });
   }
 
-  playHunterAudio() {
-    return Effect.gen({ self: this }, function* () {
-      yield* this.playAudio('dawn/village-wakes-up');
-      yield* this.playAudio(this.getDeathAnnouncementAudio());
-      yield* this.playAudio('dawn/hunter-takes-last-shot');
-    });
+  /** Turns over the cards of `cast` while `clip` tells who they were. */
+  playReveal({ clip, cast }: DeathStory) {
+    return this.playAudio(
+      clip,
+      cast.map((player) => player.getRole())
+    );
   }
 
-  /** The hunter died, and a couple he is not part of was struck too. */
-  playHunterAndLoverAudio() {
-    return Effect.gen({ self: this }, function* () {
-      yield* this.playAudio('dawn/village-wakes-up');
-      yield* this.playAudio('dawn/victim-had-a-lover');
-      yield* this.playAudio('dawn/someone-else-died');
-      yield* this.playAudio('dawn/hunter-takes-last-shot');
-    });
+  /** The hunter shoots. */
+  playShotAudio() {
+    return this.playAudio('hunter/fires');
+  }
+
+  playHunterAudio() {
+    return this.playAudio('dawn/hunter-takes-last-shot');
   }
 
   playSecondLoverIsHunterAudio() {
-    return Effect.gen({ self: this }, function* () {
-      yield* this.playAudio('dawn/grieving-lover-is-hunter');
-    });
+    return this.playAudio('dawn/grieving-lover-is-hunter');
   }
 
   nightHasEndedAudio() {
@@ -171,11 +169,14 @@ export class AudioManager {
 
   /** The shot took a couple along: three deaths, unless the night had more. */
   playHunterKilledLover() {
-    return this.playAudio(
-      this.deathManager.getDeathsToTell().size > 3
-        ? 'day/victim-had-a-lover'
-        : 'dawn/hunter-shot-a-lover'
-    );
+    return Effect.gen({ self: this }, function* () {
+      if (this.deathManager.getDeathsToTell().size > 3) {
+        yield* this.playShotAudio();
+        yield* this.playAudio('day/victim-had-a-lover');
+      } else {
+        yield* this.playAudio('dawn/hunter-shot-a-lover');
+      }
+    });
   }
 
   /** Someone else than the couple the narrator just told of. */
@@ -210,13 +211,14 @@ export class AudioManager {
    * interrupted before its turn is never heard. A clip that fails to play
    * is skipped: the game goes on without it.
    */
-  playAudio(file: Clip) {
+  playAudio(file: Clip, roles?: readonly Role[]) {
     return Effect.uninterruptibleMask((restore) =>
       Effect.gen({ self: this }, function* () {
         yield* restore(Semaphore.take(this.speaker, 1));
 
         const heard = this.speak(
-          this.isBrief ? (SHORT_CLIPS[file] ?? file) : file
+          this.isBrief ? (SHORT_CLIPS[file] ?? file) : file,
+          roles
         );
 
         yield* restore(Effect.promise(() => heard));
@@ -224,9 +226,11 @@ export class AudioManager {
     );
   }
 
-  private async speak(file: Clip) {
+  private async speak(file: Clip, roles?: readonly Role[]) {
     try {
-      await this.narrator.play(file);
+      await (roles
+        ? this.narrator.play(file, roles)
+        : this.narrator.play(file));
     } catch (error) {
       console.error(`Could not play ${file}:`, error);
     } finally {

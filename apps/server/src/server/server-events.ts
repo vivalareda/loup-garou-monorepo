@@ -928,24 +928,6 @@ export class GameEvents {
         console.error('day vote failed:', error);
       });
     });
-
-    socket.on('day:start-vote', () => {
-      const gameActions = this.segmentsManager.getGameActions();
-      const player = this.game.getPlayerBySocketId(socket.id);
-
-      if (
-        !player?.isAlive ||
-        !this.segmentsManager.isCurrentSegment('DAY') ||
-        !gameActions.isDiscussionActive()
-      ) {
-        socket.emit('alert:action-error', 'Cannot start the vote now');
-
-        return;
-      }
-
-      console.log(`☀ ${player.getName()} ended the discussion early`);
-      gameActions.startDayVote();
-    });
   }
 
   private async handleDayVote(socket: Connection, targetSid: string) {

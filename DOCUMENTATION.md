@@ -173,6 +173,7 @@ What every phone is told, living or dead, until the next night. It only shows wh
 
 #### Ancien Events
 - **`elder:powers-lost`** `(elderName: string)` - The villagers lost their powers for good, `elderName` being the Ancien their own side killed
+
 #### Scapegoat Events
 - **`day:scapegoat-pays`** `(tiedPlayerNames: string[], scapegoatName: string)` - The day vote ended in a tie, and the living scapegoat dies for it
 - **`scapegoat:pick-required`** `(targets: PlayerListItem[])` - Prompts the scapegoat to choose who may vote the next day
@@ -315,9 +316,13 @@ A title on top of the secret role, on unless the lobby's creator turns it off
    and the scapegoat no longer pays for a tie: the captain settles it. A pardon
    or a choice of voters made before stands. The second attack, grief and
    leaving the game cost nothing
-3. Everyone is told right after the death, but not how they died, nor on the
-   phones who the Ancien was: they tell the table. Poison takes effect in the night, so a hunter who dies that same
-   night doesn't shoot
+3. The narrator tells everyone (`elder/powers-are-lost`) right after the cards of
+   the dead turned over, and the phones show it until the night, but never how
+   the Ancien died. Poison takes effect in the night, so a hunter who dies that
+   same night doesn't shoot
+4. When they die alone, the narrator turns their card over with its own line
+   (`reveal/elder`), true whatever killed them. The card is
+   `apps/tv/web/card-face-elder.jpg`
 
 #### Scapegoat
 An optional role.

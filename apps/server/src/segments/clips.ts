@@ -57,7 +57,8 @@ export const CLIPS = [
   'reveal/hunter',
   'reveal/cupid',
   'reveal/witch',
-  // Only with the optional role
+  // Only with the optional roles
+  'reveal/elder',
   'reveal/guard',
   'reveal/lovers',
   'reveal/hunter-and-target',
@@ -96,8 +97,8 @@ export const CLIPS = [
   'day/hunter-takes-last-shot',
   'day/grieving-lover-is-hunter',
 
-  // By day or at dawn, once the table read who died: the village, the witch or
-  // the hunter killed the Ancien
+  // By day or at dawn, right after the cards of the dead: the village, the
+  // witch or the hunter killed the Ancien
   'elder/powers-are-lost',
 
   'end/villagers-won',

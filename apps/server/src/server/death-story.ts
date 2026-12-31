@@ -10,6 +10,7 @@ const ALONE = {
   HUNTER: 'reveal/hunter',
   CUPID: 'reveal/cupid',
   WITCH: 'reveal/witch',
+  ELDER: 'reveal/elder',
   GUARD: 'reveal/guard',
 } satisfies Record<Role, Clip>;
 

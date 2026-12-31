@@ -33,6 +33,7 @@ const FACES = {
   HUNTER: '#e99442',
   CUPID: '#f6bc53',
   VILLAGER: '#83be93',
+  ELDER: { tint: '#adba49', file: './card-face-elder.jpg' },
   GUARD: { tint: '#487aff', file: './card-face-guard.jpg' },
 };
 

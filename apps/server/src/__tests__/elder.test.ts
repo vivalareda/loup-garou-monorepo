@@ -33,6 +33,7 @@ const fewWith = (role: Role): Role[] => [
 
 const AFTER_GRACE_MS = 301_000;
 const LOSS = 'elder/powers-are-lost';
+const CARD = 'reveal/elder';
 
 type Night = {
   /** Whom the werewolf devours. */
@@ -210,6 +211,7 @@ describe('the werewolves attack the Ancien', () => {
     expect(table.phone(ELDER).last('night:deaths-announced')[0]).toMatchObject([
       { playerName: 'p5', cause: 'WEREWOLVES' },
     ]);
+    expect(table.clips).toContain(CARD);
 
     await vote(table, ANN);
     const from = table.phone(WOLF).received.length;
@@ -301,11 +303,11 @@ describe('the villagers lose their powers', () => {
     const clipsBefore = table.clips.length;
     await untilNextNight(table);
     expectLossTold(table);
-    // Once their card is up, and before the night
+    // Once their card turned over, and before the night
     expect(table.clips.slice(clipsBefore - 1)).toEqual([
       'day/village-has-voted',
       'day/someone-is-condemned',
-      'reveal/elder',
+      CARD,
       LOSS,
       'night/village-falls-asleep-short',
     ]);
@@ -432,8 +434,7 @@ describe('the villagers lose their powers', () => {
     await table.untilPrompted(table.phone(ANN), 'day:voting-phase-start');
     expect(nightDeaths(table)).toEqual(['p3', 'p5']);
     expectLossTold(table);
-    expect(table.clips.slice(-6)).toEqual([
-      'dawn/hunter-takes-last-shot',
+    expect(table.clips.slice(-5)).toEqual([
       'hunter/fires',
       'reveal/hunter-and-target',
       LOSS,
@@ -489,11 +490,13 @@ describe('the Ancien and the hunter in love', () => {
     ]);
     expect(table.phone(HUNTER).count('hunter:pick-required')).toBe(0);
     expectLossTold(table);
-    expect(table.clips.slice(-4)).toEqual([
+    // Everyone has fallen before a card turns, and the loss tells why the
+    // hunter kept his bullet
+    expect(table.clips.slice(-5, -1)).toEqual([
+      'day/someone-is-condemned',
       'day/victim-had-a-lover',
       'reveal/lovers',
       LOSS,
-      'night/village-falls-asleep-short',
     ]);
   });
 

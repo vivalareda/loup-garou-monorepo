@@ -1,5 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { formatTimeLimit } from '@/lib/game-labels';
+import { formatTimeLimit, GUIDE_ROLES } from '@/lib/game-labels';
+
+describe('GUIDE_ROLES', () => {
+  it('shows every role once, the optional ones apart', () => {
+    expect(GUIDE_ROLES.usual).toEqual([
+      'WEREWOLF',
+      'VILLAGER',
+      'WITCH',
+      'CUPID',
+      'HUNTER',
+      'SEER',
+    ]);
+    expect(GUIDE_ROLES.optional).toEqual([
+      'ELDER',
+      'GUARD',
+      'SCAPEGOAT',
+      'VILLAGE_IDIOT',
+    ]);
+  });
+});
 
 describe('formatTimeLimit', () => {
   it.each([

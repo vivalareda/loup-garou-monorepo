@@ -1,4 +1,4 @@
-import type { DeathCause, Role } from '@repo/types';
+import { type DeathCause, OPTIONAL_ROLES, type Role } from '@repo/types';
 
 /** How each role is shown to players: its French name. */
 export const ROLES: Record<Role, { label: string }> = {
@@ -12,6 +12,18 @@ export const ROLES: Record<Role, { label: string }> = {
   GUARD: { label: 'Salvateur' },
   SCAPEGOAT: { label: 'Bouc émissaire' },
   VILLAGE_IDIOT: { label: 'Idiot du village' },
+};
+
+const isOptional = (role: Role) =>
+  OPTIONAL_ROLES.some((optional) => optional.role === role);
+
+// SAFETY: ROLES is a Record<Role, …> literal, so its keys are the roles
+const everyRole = Object.keys(ROLES) as Role[];
+
+/** Every role, for the guide: the usual ones, then those a game may add. */
+export const GUIDE_ROLES = {
+  usual: everyRole.filter((role) => !isOptional(role)),
+  optional: everyRole.filter(isOptional),
 };
 
 /** "Sans limite", "5 min", "1 min 30", "45 s". */

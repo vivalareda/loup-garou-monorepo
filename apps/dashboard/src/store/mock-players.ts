@@ -222,6 +222,11 @@ function createPlayerSocket(
 
   socket.on('day:night-waits-for', askIfReady);
 
+  // The night fell, or the game ended: the next wait asks them anew
+  socket.on('game:phase-changed', () => askIfReady([]));
+  socket.on('alert:player-won', () => askIfReady([]));
+  socket.on('alert:player-lost', () => askIfReady([]));
+
   socket.on('connect', () => {
     console.log(`Player ${name} connected`);
     getState().updatePlayerData(id, {
@@ -320,6 +325,8 @@ function createPlayerSocket(
     getState().updatePlayerData(id, {
       isConnected: false,
       status: 'disconnected',
+      // The snapshot they come back to says so again
+      isNightWaiting: false,
     });
   });
 

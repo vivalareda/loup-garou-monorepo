@@ -233,7 +233,8 @@ export type ServerToClientEvents = EventMap<{
   // (the vote's victim, then a lover, then the hunter's target)
   'day:deaths-announced': (deaths: DeathInfo[]) => void;
   // The day is told in full. Night falls once each of these players, all living,
-  // says `day:ready-for-night`. Sent again each time they change
+  // says `day:ready-for-night`. Sent again each time they change, and empty while
+  // someone who left takes their lover along: nobody can answer until it is told
   'day:night-waits-for': (playerNames: string[]) => void;
 
   // Who the hunter may take along: the living who are not already doomed

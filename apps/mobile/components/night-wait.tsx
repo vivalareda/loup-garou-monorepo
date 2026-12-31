@@ -19,11 +19,11 @@ export function NightWait({
   onReady: () => void;
 }) {
   if (!waitsFor.includes(ownName)) {
-    return waitsFor.length > 0 ? (
+    return (
       <VillageNotice
         lines={[`La nuit attend encore ${listNames(waitsFor)}.`]}
       />
-    ) : null;
+    );
   }
 
   return (

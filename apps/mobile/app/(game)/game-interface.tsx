@@ -73,6 +73,8 @@ export default function GameInterface() {
     isAlive ? { name: player.name, isPardonedIdiot } : undefined
   );
 
+  const isNightWaiting = nightWaitsFor !== null && nightWaitsFor.length > 0;
+
   return (
     <Backdrop variant="moonlit">
       <View
@@ -91,11 +93,11 @@ export default function GameInterface() {
         />
       </View>
 
-      {(actionError || notices.length > 0 || nightWaitsFor) && (
+      {(actionError || notices.length > 0 || isNightWaiting) && (
         <View className="gap-3 px-6 pb-4">
           {actionError && <Banner tone="error">{actionError}</Banner>}
           {notices.length > 0 && <VillageNotice lines={notices} />}
-          {nightWaitsFor && (
+          {isNightWaiting && (
             <NightWait
               onReady={() => socket.emit('day:ready-for-night')}
               ownName={player.name}

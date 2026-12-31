@@ -325,8 +325,21 @@ export class DayVoteResolution {
             })
           )
         );
+
+        // Nobody can answer while the story of a lover left behind is told
+        if (this.departed.some((player) => this.livingPartnerOf(player))) {
+          this.io.emit('day:night-waits-for', []);
+        }
       } while (this.departed.length > 0);
     });
+  }
+
+  private livingPartnerOf(player: Player) {
+    const partner = this.game.isPlayerLover(player)
+      ? this.game.getPartner(player)
+      : undefined;
+
+    return partner?.isAlive ? partner : undefined;
   }
 
   /**
@@ -648,11 +661,9 @@ export class DayVoteResolution {
     diedOfGrief = false
   ): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
-      const partner = this.game.isPlayerLover(dead)
-        ? this.game.getPartner(dead)
-        : undefined;
+      const partner = this.livingPartnerOf(dead);
 
-      if (partner?.isAlive) {
+      if (partner) {
         yield* this.play('day/victim-had-a-lover');
         this.killPlayer(partner, 'PARTNER_SUICIDE');
         fallen.cast.push(partner);

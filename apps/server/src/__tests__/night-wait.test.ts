@@ -13,6 +13,7 @@ const ROLES: Role[] = [
   'VILLAGER',
 ];
 
+const HUNTER = 3;
 const LOVERS = [2, 4];
 
 /** Devoured on the first night. */
@@ -27,16 +28,19 @@ const NO_DEBATE: LobbySettings = {
 };
 
 /** Everyone answers the first night, until the village votes. */
-async function untilVote(table: Table) {
+async function untilVote(table: Table, lovers: readonly number[]) {
   const { phone } = table;
   const sidOf = (seat: number) => phone(seat).sid;
 
   await table.untilPrompted(phone(1), 'cupid:pick-required');
-  phone(1).send('cupid:lovers-pick', LOVERS.map(sidOf));
+  phone(1).send('cupid:lovers-pick', lovers.map(sidOf));
   await table.untilPhase('LOVERS');
-  await table.untilPrompted(phone(2), 'alert:lovers-can-close-alert');
+  await table.untilPrompted(
+    phone(lovers[0] ?? 0),
+    'alert:lovers-can-close-alert'
+  );
 
-  for (const seat of LOVERS) {
+  for (const seat of lovers) {
     phone(seat).send('alert:lover-closed-alert');
   }
 
@@ -80,14 +84,17 @@ const ready = async (...seats: number[]) => {
 };
 
 /** A new table, where nobody goes to sleep by themself, about to vote. */
-async function sitDown(settings: LobbySettings = NO_DEBATE) {
+async function sitDown(
+  settings: LobbySettings = NO_DEBATE,
+  lovers: readonly number[] = LOVERS
+) {
   table = seatTable(ROLES, CLIP_MS, { settings });
 
   for (const phone of table.phones) {
     phone.sleepsAtOnce = false;
   }
 
-  await untilVote(table);
+  await untilVote(table, lovers);
 }
 
 beforeEach(async () => {
@@ -148,6 +155,36 @@ describe('after the vote', () => {
     await vote(table, 0);
     expect(table.phase()).toBe('FINISHED');
     expect(table.phone(1).count('day:night-waits-for')).toBe(0);
+  });
+
+  it('only waits once the hunter shot, for those he left alive', async () => {
+    await vote(table, HUNTER);
+    await vi.advanceTimersByTimeAsync(HOUR_MS);
+    expect(table.phone(0).count('day:night-waits-for')).toBe(0);
+
+    table.phone(HUNTER).send('hunter:killed-player', table.phone(5).sid);
+    await vi.advanceTimersByTimeAsync(10 * CLIP_MS);
+    expect(waitedFor(table.phone(0))).toEqual(['p0', 'p1', 'p2', 'p4', 'p6']);
+  });
+
+  it('asks everyone again the next day', async () => {
+    await vote(table, 5);
+    await ready(0, 1, 2, 3, 4, 6);
+    const before = table.phone(0).count('day:night-waits-for');
+
+    table.phone(4).send('seer:picked-player', table.phone(0).sid);
+    await table.untilPrompted(table.phone(0), 'werewolf:pick-required');
+    table.phone(0).send('werewolf:player-voted', table.phone(6).sid);
+    await table.untilPrompted(table.phone(2), 'witch:can-heal');
+    table.phone(2).send('witch:skipped-heal');
+    await table.untilPrompted(table.phone(2), 'witch:pick-poison-player');
+    table.phone(2).send('witch:skipped-poison');
+    await table.untilPrompted(table.phone(1), 'day:voting-phase-start');
+    expect(table.phone(0).count('day:night-waits-for')).toBe(before);
+
+    await vote(table, 1);
+    expect(waitedFor(table.phone(0))).toEqual(['p0', 'p2', 'p3', 'p4']);
+    expect(table.phase()).toBe('DAY');
   });
 
   it('waits for nobody in a room that turned it off', async () => {
@@ -233,6 +270,45 @@ describe('phones that go away meanwhile', () => {
 
     await ready(3, 6);
     expect(table.phase()).toBe('WEREWOLF');
+  });
+
+  it('begins the night after the grief of the last one awaited', async () => {
+    await ready(0, 1, 3, 6);
+    table.phone(2).drop();
+    await vi.advanceTimersByTimeAsync(AFTER_GRACE_MS + 10 * CLIP_MS);
+
+    expect(table.livingNames()).toEqual(['p0', 'p1', 'p3', 'p6']);
+    expect(table.phase()).toBe('WEREWOLF');
+  });
+
+  it('asks nobody while a hunter in grief takes his shot', async () => {
+    await sitDown(NO_DEBATE, [2, HUNTER]);
+    await vote(table, 5);
+    await ready(0);
+    table.phone(2).drop();
+    await table.untilPrompted(table.phone(HUNTER), 'hunter:pick-required');
+    // The buttons are gone, as nobody could answer them now
+    expect(waitedFor(table.phone(0))).toEqual([]);
+
+    table.phone(HUNTER).send('hunter:killed-player', table.phone(6).sid);
+    await vi.advanceTimersByTimeAsync(10 * CLIP_MS);
+    expect(waitedFor(table.phone(0))).toEqual(['p1', 'p4']);
+  });
+
+  it('keeps asking the others when someone without a lover leaves', async () => {
+    const { phone } = table;
+    phone(6).drop();
+    const before = phone(0).received.length;
+    await vi.advanceTimersByTimeAsync(AFTER_GRACE_MS);
+
+    expect(table.livingNames()).not.toContain('p6');
+    // Never told that nobody is awaited: their phones would buzz again
+    expect(
+      phone(0)
+        .received.slice(before)
+        .filter(({ event }) => event === 'day:night-waits-for')
+        .map(({ args }) => args)
+    ).toEqual([[['p0', 'p1', 'p2', 'p3', 'p4']]]);
   });
 
   it('ends the game when the last werewolf leaves', async () => {

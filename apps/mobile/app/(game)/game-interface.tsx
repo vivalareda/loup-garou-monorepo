@@ -87,7 +87,12 @@ export default function GameInterface() {
       {(actionError || canStartVote || (news && !hasVoted)) && (
         <View className="gap-3 px-6 pb-4">
           {actionError && <Banner tone="error">{actionError}</Banner>}
-          {news && !hasVoted && <VillageNewsPanel news={news} />}
+          {news && !hasVoted && (
+            <VillageNewsPanel
+              news={news}
+              readerName={isAlive ? player.name : undefined}
+            />
+          )}
           {canStartVote && (
             <Button
               label="Passer au vote"

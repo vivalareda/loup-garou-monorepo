@@ -10,18 +10,30 @@ export function listNames(names: readonly string[]) {
 /**
  * What a phone says of the day's tied vote, as a game may have no narrator to
  * say it; null when there was no tie. The captain is only named until the tie
- * is settled.
+ * is settled. The scapegoat, who pays for the tie instead, stays named.
  */
 export function describeTie({
   dayVoteTie,
   dayDeaths,
   tieCaptainName,
+  tieScapegoatName,
 }: VillageNews) {
   if (dayVoteTie.length === 0) {
     return null;
   }
 
   const tie = `Égalité entre ${listNames(dayVoteTie)}`;
+
+  if (tieScapegoatName !== undefined) {
+    const hasPaid = dayDeaths.some(
+      (death) => death.playerName === tieScapegoatName
+    );
+
+    return hasPaid
+      ? `${tie}. ${tieScapegoatName}, le bouc émissaire, a payé pour tout le monde.`
+      : `${tie}. ${tieScapegoatName}, le bouc émissaire, paie pour tout le monde et choisit qui votera demain.`;
+  }
+
   const victim = dayDeaths.find((death) => death.cause === 'DAY_VOTE');
 
   if (victim) {

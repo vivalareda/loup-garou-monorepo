@@ -148,6 +148,13 @@ export class NightDawnResolution {
       }
 
       yield* this.segmentsManager.audioManager.playAudio(debateClip);
+
+      if (this.game.isVoteLimited() && !this.game.isNobodyLeftToVote()) {
+        yield* this.segmentsManager.audioManager.playAudio(
+          'day/only-the-chosen-vote'
+        );
+      }
+
       gameActions.openDay();
     });
   }

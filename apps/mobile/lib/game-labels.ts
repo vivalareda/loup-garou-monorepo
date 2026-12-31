@@ -8,6 +8,7 @@ export const ROLES: Record<Role, { label: string }> = {
   CUPID: { label: 'Cupidon' },
   HUNTER: { label: 'Chasseur' },
   SEER: { label: 'Voyante' },
+  SCAPEGOAT: { label: 'Bouc émissaire' },
 };
 
 /** "Sans limite", "5 min", "1 min 30", "45 s". */
@@ -31,6 +32,7 @@ export const DEATH_LINES: Record<DeathCause, string> = {
   WEREWOLVES: 'Dévoré par les loups-garous',
   WITCH_POISON: 'Empoisonné par la sorcière',
   DAY_VOTE: 'Éliminé par le village',
+  SCAPEGOAT: 'Sacrifié à cause d’une égalité',
   HUNTER_REVENGE: 'Abattu par le chasseur',
   PARTNER_SUICIDE: 'Mort de chagrin',
   LEFT_GAME: 'Parti du village',

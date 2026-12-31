@@ -7,6 +7,7 @@ import type {
   PlayerListItem,
   Role,
   VillageNews,
+  VoteLimit,
   WerewolvesVoteState,
   WinningFaction,
 } from '@repo/types';
@@ -47,6 +48,9 @@ export class Game {
   /** Whether this game is played with a captain (see `nameCaptain`). */
   private isCaptainWanted = false;
   private captain: Player | null = null;
+  /** Who alone may vote on `day`, as the scapegoat chose. */
+  private chosenVoters: { day: VoteLimit['day']; voters: Player[] } | null =
+    null;
   private witchHasHealPotion = true;
   private witchHasPoisonPotion = true;
   /** The reveal payload of the finished game, kept for reconnect snapshots. */
@@ -94,6 +98,7 @@ export class Game {
     this.dayVotes.clear();
     this.isCaptainWanted = false;
     this.captain = null;
+    this.chosenVoters = null;
     this.availableRoles = [];
     this.witchHasHealPotion = true;
     this.witchHasPoisonPotion = true;
@@ -330,6 +335,71 @@ export class Game {
     return this.captain?.isAlive && this.captain.canBeCaptain
       ? this.captain
       : null;
+  }
+
+  /** The living scapegoat, who pays for a tied vote. */
+  getScapegoat() {
+    const scapegoat = this.getSpecialRolePlayer('SCAPEGOAT');
+
+    return scapegoat?.isAlive ? scapegoat : null;
+  }
+
+  /** The dying scapegoat chose who may vote tomorrow: everyone is told. */
+  limitTomorrowsVote(voters: readonly Player[]) {
+    this.chosenVoters = { day: 'tomorrow', voters: [...voters] };
+    this.announceVoteLimit();
+  }
+
+  /** A new day: yesterday's choice of voters counts now, and no longer than
+   * that. */
+  beginDay() {
+    this.chosenVoters =
+      this.chosenVoters?.day === 'tomorrow'
+        ? { ...this.chosenVoters, day: 'today' }
+        : null;
+  }
+
+  /** Whether `player` may take part in today's vote. */
+  mayVote(player: Player) {
+    return (
+      player.isAlive &&
+      (this.chosenVoters?.day !== 'today' ||
+        this.chosenVoters.voters.includes(player))
+    );
+  }
+
+  /** Those who may vote today, connected or not. */
+  getVoters() {
+    return this.getAlivePlayers().filter((player) => this.mayVote(player));
+  }
+
+  /** Whether some of the living may not vote today. */
+  isVoteLimited() {
+    return this.getVoters().length < this.getAlivePlayers().length;
+  }
+
+  /** Whether everyone who may vote today is dead or gone. */
+  isNobodyLeftToVote() {
+    return this.isVoteLimited() && this.getVoters().length === 0;
+  }
+
+  /** Tells everyone who alone may vote today or tomorrow, if anyone chose. */
+  private announceVoteLimit() {
+    if (!this.chosenVoters) {
+      return;
+    }
+
+    const { day, voters } = this.chosenVoters;
+
+    const voteLimit = {
+      day,
+      voterNames: voters
+        .filter((voter) => voter.isAlive)
+        .map((voter) => voter.getName()),
+    };
+
+    this.news = { ...(this.news ?? noNews()), voteLimit };
+    this.io.emit('day:vote-limited', voteLimit);
   }
 
   getDeathQueue() {
@@ -787,6 +857,8 @@ export class Game {
           .emit('night:deaths-announced', this.nightDeathsFor(player));
       }
     }
+
+    this.announceVoteLimit();
   }
 
   private nightDeathsFor(player: Player) {
@@ -824,6 +896,8 @@ export class Game {
     const isDeciding = tieCaptainName !== undefined && cause !== 'DAY_VOTE';
     this.news = isDeciding ? { ...news, tieCaptainName } : news;
     this.io.emit('day:deaths-announced', news.dayDeaths);
+    // They may be one of the few who may vote
+    this.announceVoteLimit();
   }
 
   /**
@@ -843,6 +917,17 @@ export class Game {
 
     this.news = { ...news, dayVoteTie, tieCaptainName: captain.getName() };
     this.io.emit('day:vote-tie', dayVoteTie, captain.getName());
+  }
+
+  /**
+   * The vote ended in a tie, which the scapegoat pays for: everyone is told
+   * who they are.
+   */
+  announceScapegoat(tiedPlayers: readonly Player[], scapegoat: Player) {
+    const dayVoteTie = tiedPlayers.map((player) => player.getName());
+    const tieScapegoatName = scapegoat.getName();
+    this.news = { ...(this.news ?? noNews()), dayVoteTie, tieScapegoatName };
+    this.io.emit('day:scapegoat-pays', dayVoteTie, tieScapegoatName);
   }
 
   /** The day's news as `player` may read it. */
@@ -1036,8 +1121,8 @@ export class Game {
   hasAllPlayersVoted() {
     // A player in their disconnect grace period is not waited on; when they
     // reconnect they become required again (and get re-prompted).
-    const expectedVoters = Array.from(this.players.values()).filter(
-      (player) => player.isAlive && player.isConnected
+    const expectedVoters = this.getVoters().filter(
+      (player) => player.isConnected
     );
 
     return (

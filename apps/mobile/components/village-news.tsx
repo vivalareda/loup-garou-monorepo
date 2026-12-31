@@ -2,6 +2,7 @@ import type { DeathInfo, VillageNews } from '@repo/types';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { CARD_COLORS } from '@/components/role-card-art';
 import { describeTie, listNames } from '@/lib/tie-line';
+import { cannotVote, describeVoteLimit } from '@/lib/vote-limit';
 import { deathsTitle, tallyVotes, type VoteTally } from '@/lib/village-news';
 
 /**
@@ -47,10 +48,18 @@ function Tally({ targetName, voterNames }: VoteTally) {
 /**
  * As high as its lines. When a big village's votes don't fit in the height
  * left on the screen, they scroll, with their outcome always in view below.
+ * `readerName` is the living player reading them, told if they may not vote.
  */
-export function VillageNewsPanel({ news }: { news: VillageNews }) {
+export function VillageNewsPanel({
+  news,
+  readerName,
+}: {
+  news: VillageNews;
+  readerName?: string;
+}) {
   const { nightDeaths, dayDeaths, dayVotes } = news;
   const tie = describeTie(news);
+  const voteLimit = describeVoteLimit(news);
 
   return (
     <View
@@ -76,6 +85,10 @@ export function VillageNewsPanel({ news }: { news: VillageNews }) {
       )}
       {tie && <Text style={styles.tie}>{tie}</Text>}
       {dayDeaths.length > 0 && <Deaths deaths={dayDeaths} when="day" />}
+      {voteLimit && <Text style={styles.tie}>{voteLimit}</Text>}
+      {readerName !== undefined && cannotVote(news, readerName) && (
+        <Text style={styles.title}>Vous ne votez pas aujourd’hui</Text>
+      )}
     </View>
   );
 }

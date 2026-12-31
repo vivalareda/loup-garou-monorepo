@@ -13,6 +13,11 @@ export class EventsActions {
     this.game = game;
     this.segmentsManager = segmentsManager;
     this.dayVoteResolution = new DayVoteResolution(game, segmentsManager, io);
+    segmentsManager.getGameActions().onVoteOpened = () => {
+      this.tryCompleteDayVote().catch((error) => {
+        console.error('opening the vote failed:', error);
+      });
+    };
   }
 
   /**
@@ -53,6 +58,22 @@ export class EventsActions {
 
   refreshCaptainDecision() {
     this.dayVoteResolution.refreshCaptainDecision();
+  }
+
+  isScapegoatChoosing() {
+    return this.dayVoteResolution.isScapegoatChoosing();
+  }
+
+  getScapegoatTargets(player: Player) {
+    return this.dayVoteResolution.getScapegoatTargets(player);
+  }
+
+  submitScapegoatPick(voterSids: readonly string[]) {
+    return this.dayVoteResolution.submitScapegoatPick(voterSids);
+  }
+
+  refreshScapegoatChoice() {
+    this.dayVoteResolution.refreshScapegoatChoice();
   }
 
   /**
@@ -103,14 +124,15 @@ export class EventsActions {
 
   /**
    * Records a vote and resolves the day once it was the last one. Returns
-   * false when the vote was refused (either player is dead or unknown).
+   * false when the vote was refused (either player is dead or unknown, or the
+   * scapegoat did not choose the voter).
    */
   async handleDayVote(voterSid: string, targetPlayer: string) {
     const voter = this.game.getPlayerBySocketId(voterSid);
 
-    if (!voter || !voter.isAlive) {
+    if (!voter || !this.game.mayVote(voter)) {
       console.warn(
-        `day:player-voted rejected from ${voterSid} (voter not alive)`
+        `day:player-voted rejected from ${voterSid} (voter not alive or not allowed)`
       );
 
       return false;
@@ -134,13 +156,21 @@ export class EventsActions {
 
   /**
    * Resolve the day vote when every required (living, connected) player
-   * has voted. Also called when a player disconnects, since that can be
+   * has voted, or nobody who may vote is left. Also called when a player disconnects, since that can be
    * the event that completes the vote. The vote closes right then: the
    * resolution narrates for a while, and nothing in the meantime may
    * resolve the same votes again.
    */
   async tryCompleteDayVote() {
     const gameActions = this.segmentsManager.getGameActions();
+
+    if (gameActions.isDayVotingOpen() && this.game.isNobodyLeftToVote()) {
+      gameActions.closeDayVote();
+      this.game.revealDayVotes();
+      await this.dayVoteResolution.runWithoutVoters();
+
+      return;
+    }
 
     if (
       !(

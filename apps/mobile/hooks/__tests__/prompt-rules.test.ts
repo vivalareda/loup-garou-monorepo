@@ -14,6 +14,12 @@ describe('isPromptAllowed', () => {
     expect(isPromptAllowed('CAPTAIN', 'VILLAGER', false)).toBe(false);
   });
 
+  it('asks the scapegoat, still alive, who may vote tomorrow', () => {
+    expect(isPromptAllowed('SCAPEGOAT', 'SCAPEGOAT', true)).toBe(true);
+    expect(isPromptAllowed('SCAPEGOAT', 'VILLAGER', true)).toBe(false);
+    expect(isPromptAllowed('SCAPEGOAT', 'SCAPEGOAT', false)).toBe(false);
+  });
+
   it('shows the dead only the hunter his last shot', () => {
     expect(isPromptAllowed('HUNTER', 'HUNTER', false)).toBe(true);
     expect(isPromptAllowed('HUNTER', 'VILLAGER', false)).toBe(false);

@@ -42,6 +42,9 @@ export type MockPlayer = {
   isCaptain: boolean;
   /** The tied players this captain must choose among; empty when not asked. */
   captainTargets: PlayerListItem[];
+
+  /** Who this scapegoat may let vote tomorrow; empty when not asked. */
+  scapegoatTargets: PlayerListItem[];
   // Seer state
   canPickSeerTarget: boolean;
   seerVision: { playerName: string; role: Role } | null;
@@ -93,6 +96,9 @@ export type MockPlayerStore = MockPlayerState & {
   closeHunterModal: (playerId: string) => void;
   // Captain action
   settleTieAsCaptain: (playerId: string, targetPlayerId: string) => void;
+
+  // Scapegoat action
+  chooseTomorrowsVoters: (playerId: string, voterIds: string[]) => void;
   // Seer and werewolf actions
   pickSeerTarget: (playerId: string, targetPlayerId: string) => void;
   voteWerewolf: (playerId: string, targetPlayerId: string) => void;
@@ -119,6 +125,7 @@ const createGameState = () => ({
   hunterTargets: [],
   isCaptain: false,
   captainTargets: [],
+  scapegoatTargets: [],
   canPickSeerTarget: false,
   seerVision: null,
   werewolfVotes: {},
@@ -175,6 +182,11 @@ function restorePrompt(prompt: PendingPrompt): RestoredPrompt {
       };
     case 'CAPTAIN':
       return { kind: 'CAPTAIN', updates: { captainTargets: prompt.targets } };
+    case 'SCAPEGOAT':
+      return {
+        kind: 'SCAPEGOAT',
+        updates: { scapegoatTargets: prompt.targets },
+      };
     default:
       throw new Error(`Unknown prompt: ${prompt satisfies never}`);
   }
@@ -204,6 +216,7 @@ function createPlayerSocket(
       status: isGamePlayer(snapshot.self) ? 'in-game' : 'waiting',
       isCaptain: snapshot.isCaptain ?? false,
       captainTargets: [],
+      scapegoatTargets: [],
       debate: null,
     });
 
@@ -483,6 +496,11 @@ function createPlayerSocket(
   socket.on('captain:pick-required', (captainTargets) => {
     getState().updatePlayerData(id, { captainTargets });
     getState().askPlayer(id, 'CAPTAIN');
+  });
+
+  socket.on('scapegoat:pick-required', (scapegoatTargets) => {
+    getState().updatePlayerData(id, { scapegoatTargets });
+    getState().askPlayer(id, 'SCAPEGOAT');
   });
 
   // Nobody settles the tie (any more)
@@ -950,6 +968,13 @@ export const useMockPlayerStore = create<MockPlayerStore>((set, get) => ({
       .players.get(playerId)
       ?.socket.emit('captain:picked-player', targetPlayerId);
     get().updatePlayerData(playerId, { captainTargets: [] });
+  },
+
+  chooseTomorrowsVoters: (playerId: string, voterIds: string[]) => {
+    get()
+      .players.get(playerId)
+      ?.socket.emit('scapegoat:picked-voters', voterIds);
+    get().updatePlayerData(playerId, { scapegoatTargets: [] });
   },
 
   pickSeerTarget: (playerId: string, targetPlayerId: string) => {

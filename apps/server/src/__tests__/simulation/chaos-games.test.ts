@@ -19,8 +19,7 @@ const SEEDS = Array.from({ length: 60 }, (_, index) => index + 1);
 
 const NO_OPTIONAL_ROLES: Role[] = [];
 
-/** Sixty small games, a few with every seat taken, and some with a scapegoat,
- * who takes at least 7 players. */
+/** Sixty small games, a few with every seat taken, and some with a scapegoat. */
 const GAMES = [
   ...SEEDS.map((seed) => ({
     seed,
@@ -32,9 +31,9 @@ const GAMES = [
     playerCount: MAX_PLAYER_COUNT,
     optionalRoles: NO_OPTIONAL_ROLES,
   })),
-  ...SEEDS.slice(0, 40).map((seed) => ({
+  ...SEEDS.map((seed) => ({
     seed: 100 + seed,
-    playerCount: 7 + (seed % 6),
+    playerCount: 9 + (seed % 6),
     optionalRoles: ['SCAPEGOAT'] satisfies Role[],
   })),
 ];
@@ -472,9 +471,14 @@ describe('games among careless players', () => {
     async ({ seed, playerCount, optionalRoles }) => {
       const random = seededRandom(seed);
 
-      const roles = buildRolesList(playerCount, null, optionalRoles).toSorted(
-        () => random() - 0.5
-      );
+      const isVillageSplit = optionalRoles.includes('SCAPEGOAT');
+
+      // A single werewolf then, for the village to live long enough to tie
+      const roles = buildRolesList(
+        playerCount,
+        isVillageSplit ? 1 : null,
+        optionalRoles
+      ).toSorted(() => random() - 0.5);
 
       const table = seatTable(roles, 13_000, {
         // One in four has an app from before the captain
@@ -491,7 +495,7 @@ describe('games among careless players', () => {
             phone,
             roles[seat] ?? 'VILLAGER',
             random,
-            roles.includes('SCAPEGOAT')
+            isVillageSplit
           )
       );
 

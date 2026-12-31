@@ -1,4 +1,5 @@
 import type {
+  DayVote,
   DeathCause,
   DeathInfo,
   GameEndResult,
@@ -19,7 +20,14 @@ import type { Broadcaster } from '@/server/broadcaster';
 
 export type DayVoteResult =
   | { kind: 'elimination'; player: Player }
-  | { kind: 'tie'; tiedPlayerNames: string[] };
+  | { kind: 'tie'; tiedPlayers: Player[] };
+
+/** A night's death as told to the others: how they died stays secret. */
+const withoutCause = ({
+  playerId,
+  playerName,
+  timestamp,
+}: DeathInfo): DeathInfo => ({ playerId, playerName, timestamp });
 
 const noNews = (): VillageNews => ({
   nightDeaths: [],
@@ -36,11 +44,14 @@ export class Game {
   private readonly lovers: Lovers = new Lovers();
   private readonly werewolfVotes: VotePool = new VotePool();
   private readonly dayVotes: VotePool = new VotePool();
+  /** Whether this game is played with a captain (see `nameCaptain`). */
+  private isCaptainWanted = false;
+  private captain: Player | null = null;
   private witchHasHealPotion = true;
   private witchHasPoisonPotion = true;
   /** The reveal payload of the finished game, kept for reconnect snapshots. */
   private lastGameResult: GameEndResult | null = null;
-  /** What the village was told since the last dawn, for snapshots. */
+  /** What the village was told since the last dawn; none at night. */
   private news: VillageNews | null = null;
   /** Injectable for tests that need deterministic role assignment. */
   private readonly shuffleRoles: (roles: Role[]) => Role[];
@@ -81,6 +92,8 @@ export class Game {
     this.lovers.clear();
     this.werewolfVotes.clear();
     this.dayVotes.clear();
+    this.isCaptainWanted = false;
+    this.captain = null;
     this.availableRoles = [];
     this.witchHasHealPotion = true;
     this.witchHasPoisonPotion = true;
@@ -219,8 +232,15 @@ export class Game {
     return player;
   }
 
-  initRolesList(chosenWerewolves: number | null = null) {
-    this.availableRoles = buildRolesList(this.players.size, chosenWerewolves);
+  initRolesList(
+    chosenWerewolves: number | null = null,
+    optionalRoles: readonly Role[] = []
+  ) {
+    this.availableRoles = buildRolesList(
+      this.players.size,
+      chosenWerewolves,
+      optionalRoles
+    );
   }
 
   getPlayerList() {
@@ -261,13 +281,67 @@ export class Game {
     return shuffled;
   }
 
+  pickRandom<T>(items: readonly T[]): T | undefined {
+    return items[Math.floor(Math.random() * items.length)];
+  }
+
+  /**
+   * Plays this game with a captain, on top of the roles: a player drawn at
+   * random settles the day votes that end in a tie.
+   */
+  startCaptaincy() {
+    this.isCaptainWanted = true;
+    this.renewCaptain();
+  }
+
+  /**
+   * Draws a captain among the living when the game wants one and has none, at
+   * its start or once the last one's death is settled. Only their own phone is
+   * told.
+   */
+  renewCaptain() {
+    if (!this.isCaptainWanted || this.getCaptain()) {
+      return;
+    }
+
+    const former = this.captain;
+
+    if (former) {
+      this.io.to(former.getSocketId()).emit('captain:badge-changed', false);
+    }
+
+    const candidates = this.getAlivePlayers().filter(
+      (player) =>
+        player.canBeCaptain &&
+        !this.deathManager.isInDeathQueue(player.getSocketId())
+    );
+
+    this.captain = this.pickRandom(candidates) ?? null;
+
+    if (this.captain) {
+      this.io
+        .to(this.captain.getSocketId())
+        .emit('captain:badge-changed', true);
+    }
+  }
+
+  /** The living captain, if their phone can still ask them to settle a tie. */
+  getCaptain() {
+    return this.captain?.isAlive && this.captain.canBeCaptain
+      ? this.captain
+      : null;
+  }
+
   getDeathQueue() {
     return this.deathManager.getPendingDeaths();
   }
 
   /** Deals the roles; `chosenWerewolves` null leaves their number to the default. */
-  assignRoles(chosenWerewolves: number | null = null) {
-    this.initRolesList(chosenWerewolves);
+  assignRoles(
+    chosenWerewolves: number | null = null,
+    optionalRoles: readonly Role[] = []
+  ) {
+    this.initRolesList(chosenWerewolves, optionalRoles);
     const shuffledRoles = this.shuffleRoles(this.availableRoles);
     console.log(`Shuffled roles: ${shuffledRoles}`);
 
@@ -696,27 +770,86 @@ export class Game {
     };
   }
 
-  /** A new dawn: starts the news over with the night's deaths. */
+  /**
+   * A new dawn: starts the news over with the night's deaths. Only the dead
+   * learn how, each about themself.
+   */
   announceDawn(nightDeaths: DeathInfo[]) {
     this.news = { ...noNews(), nightDeaths };
-    this.io.emit('night:deaths-announced', nightDeaths);
+    this.io.emit('night:deaths-announced', nightDeaths.map(withoutCause));
+
+    for (const { playerId } of nightDeaths) {
+      const player = this.players.get(playerId);
+
+      if (player) {
+        this.io
+          .to(playerId)
+          .emit('night:deaths-announced', this.nightDeathsFor(player));
+      }
+    }
+  }
+
+  private nightDeathsFor(player: Player) {
+    return (this.news ?? noNews()).nightDeaths.map((death) =>
+      // By name: the ID may be the one they had before reconnecting
+      death.playerName === player.getName() ? death : withoutCause(death)
+    );
+  }
+
+  /** A new night: the day's news is over. */
+  clearNews() {
+    this.news = null;
+  }
+
+  /** The vote is over: tells everyone who voted for whom. */
+  revealDayVotes() {
+    const nameOf = (sid: string) => this.players.get(sid)?.getName() ?? '?';
+
+    const dayVotes = this.dayVotes
+      .entries()
+      .map(([voterSid, targetSid]): DayVote => ({
+        voterName: nameOf(voterSid),
+        targetName: nameOf(targetSid),
+      }));
+
+    this.news = { ...(this.news ?? noNews()), dayVotes };
+    this.io.emit('day:votes-revealed', dayVotes);
   }
 
   /** Someone died during the day: tells everyone, and who else has today. */
   announceDayDeath(player: Player, cause: DeathCause) {
-    const news = this.news ?? noNews();
+    const { tieCaptainName, ...news } = this.news ?? noNews();
     news.dayDeaths = [...news.dayDeaths, this.describeDeath(player, cause)];
-    this.news = news;
+    // The vote has its victim: the captain has settled the tie, if any
+    const isDeciding = tieCaptainName !== undefined && cause !== 'DAY_VOTE';
+    this.news = isDeciding ? { ...news, tieCaptainName } : news;
     this.io.emit('day:deaths-announced', news.dayDeaths);
   }
 
-  announceDayVoteTie(tiedPlayerNames: string[]) {
-    this.news = { ...(this.news ?? noNews()), dayVoteTie: tiedPlayerNames };
-    this.io.emit('day:vote-tie', tiedPlayerNames);
+  /**
+   * The vote ended in a tie, which the captain settles; everyone is told who
+   * they are. Without one, nobody dies of it.
+   */
+  announceDayVoteTie(tiedPlayers: readonly Player[], captain: Player | null) {
+    const { tieCaptainName: _, ...news } = this.news ?? noNews();
+    const dayVoteTie = tiedPlayers.map((player) => player.getName());
+
+    if (!captain) {
+      this.news = { ...news, dayVoteTie };
+      this.io.emit('day:vote-tie', dayVoteTie);
+
+      return;
+    }
+
+    this.news = { ...news, dayVoteTie, tieCaptainName: captain.getName() };
+    this.io.emit('day:vote-tie', dayVoteTie, captain.getName());
   }
 
-  getNews() {
-    return this.news;
+  /** The day's news as `player` may read it. */
+  getNewsFor(player: Player): VillageNews | null {
+    return (
+      this.news && { ...this.news, nightDeaths: this.nightDeathsFor(player) }
+    );
   }
 
   /** Someone left for good at night: the next dawn tells the village. */
@@ -942,11 +1075,11 @@ export class Game {
     }
 
     if (leadingSids.length > 1) {
-      const tiedPlayerNames = leadingSids.map(
-        (sid) => this.players.get(sid)?.getName() ?? sid
+      const tiedPlayers = leadingSids.flatMap(
+        (sid) => this.players.get(sid) ?? []
       );
 
-      return { kind: 'tie', tiedPlayerNames };
+      return { kind: 'tie', tiedPlayers };
     }
 
     const player = this.players.get(leadingSids[0]);

@@ -1,9 +1,11 @@
 import { RoomApiError } from '@repo/realtime';
+import { DEFAULT_LOBBY_SETTINGS } from '@repo/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRooms } from '@/hooks/room';
 import { useConnectionStore } from '@/hooks/use-connection-store';
 import { useGameStore } from '@/hooks/use-game-store';
 import { useModalStore } from '@/hooks/use-modal-store';
+import { useOptionsStore } from '@/hooks/use-options-store';
 import { usePlayerStore } from '@/hooks/use-player-store';
 import { createFakeGameServer } from './fake-game-server';
 import { createFakeRoomServer } from './fake-room-server';
@@ -144,6 +146,58 @@ describe('changing rooms', () => {
     expect(roomServer.connect).toHaveBeenCalledWith('ROOMB234');
     expectNoGameLeft();
   });
+});
+
+const finishInRoomA = () => {
+  playInRoomA();
+  usePlayerStore.getState().playerIsDead();
+  useOptionsStore.getState().save({
+    ...DEFAULT_LOBBY_SETTINGS,
+    expectedPlayers: 8,
+    debateSeconds: 120,
+  });
+  useGameStore.setState({
+    currentPhase: 'FINISHED',
+    news: { nightDeaths: [], dayDeaths: [], dayVoteTie: [], dayVotes: [] },
+    gameResult: { winningFaction: 'villagers', players: [] },
+    isCaptain: true,
+  });
+};
+
+describe('playing again', () => {
+  it.each(['create', 'join'] as const)(
+    'whoever quits a finished game can %s another room straight away',
+    async (kind) => {
+      useConnectionStore.setState({ roomCode: 'ROOMA234' });
+      server.connect();
+      finishInRoomA();
+      const rooms = buildRooms();
+      roomServer.create.mockResolvedValue('ROOMB234');
+      roomServer.exists.mockResolvedValue(true);
+
+      // The end screen's button, then the room screen's
+      rooms.leave();
+
+      const entry = await (kind === 'create'
+        ? rooms.createAndEnter()
+        : rooms.joinByCode('roomb-234'));
+
+      expect(entry).toEqual({ ok: true, code: 'ROOMB234' });
+      expect(roomServer.connect).toHaveBeenCalledExactlyOnceWith('ROOMB234');
+      expect(sessions.stored()).toBeNull();
+      expectNoGameLeft();
+      expect(usePlayerStore.getState().isAlive).toBe(true);
+      expect(useGameStore.getState()).toMatchObject({
+        currentPhase: 'LOBBY',
+        news: null,
+        gameResult: null,
+        isCaptain: false,
+      });
+      expect(useOptionsStore.getState().settings).toEqual(
+        DEFAULT_LOBBY_SETTINGS
+      );
+    }
+  );
 });
 
 describe('room entries', () => {

@@ -1,10 +1,26 @@
-import type { DeathCause } from '@repo/types';
+import type { DeathCause, PlayerListItem } from '@repo/types';
 import { Deferred, Effect } from 'effect';
 import type { Game } from '@/core/game';
 import type { Player } from '@/core/player';
+import { resolveMs } from '@/resolve-ms';
 import type { Clip } from '@/segments/clips';
+import { pause } from '@/segments/pause';
 import type { SegmentsManager } from '@/segments/segments-manager';
 import type { Broadcaster } from '@/server/broadcaster';
+
+/**
+ * Silence after each death of the day: a recording can't say the name, so the
+ * table reads it on the phones. The night then clears it.
+ */
+const resolveVerdictPauseMs = () => resolveMs('VERDICT_PAUSE_MS', 4000);
+
+/** A tie the captain is asked to settle. */
+type CaptainDecision = {
+  captain: Player;
+  /** Who they choose among: the tied players, themself left out. */
+  accused: readonly Player[];
+  pick: Deferred.Deferred<Player | null>;
+};
 
 /**
  * Resolves everything that follows a day-vote elimination as one linear
@@ -18,6 +34,7 @@ import type { Broadcaster } from '@/server/broadcaster';
  */
 export class DayVoteResolution {
   private pendingHunterPick: Deferred.Deferred<string | null> | null = null;
+  private captainDecision: CaptainDecision | null = null;
   /** Players gone for good today whose death is still to be followed up. */
   private departed: Player[] = [];
 
@@ -56,6 +73,84 @@ export class DayVoteResolution {
     return this.pendingHunterPick !== null;
   }
 
+  isCaptainDeciding() {
+    return this.captainDecision !== null;
+  }
+
+  /** Who `player` may eliminate now, if they are the captain deciding a tie. */
+  getCaptainTargets(player: Player): PlayerListItem[] | null {
+    const decision = this.captainDecision;
+
+    return decision?.captain === player
+      ? this.livingAccused(decision).map((accused) =>
+          accused.getPlayerForClient()
+        )
+      : null;
+  }
+
+  /** The captain chose. False when the target is not theirs to eliminate. */
+  submitCaptainPick(targetSid: string) {
+    const decision = this.captainDecision;
+
+    const target =
+      decision &&
+      this.livingAccused(decision).find(
+        (accused) => accused.getSocketId() === targetSid
+      );
+
+    if (!target) {
+      return false;
+    }
+
+    this.endCaptainDecision(target);
+
+    return true;
+  }
+
+  /**
+   * Someone left for good or came back on another socket, which may change
+   * whom the captain chooses among: asks them again, or gives up when there is
+   * nobody left to choose, or no captain.
+   */
+  refreshCaptainDecision() {
+    const decision = this.captainDecision;
+
+    if (!decision) {
+      return;
+    }
+
+    if (
+      this.game.getCaptain() !== decision.captain ||
+      this.livingAccused(decision).length === 0
+    ) {
+      this.endCaptainDecision(null);
+
+      return;
+    }
+
+    this.askCaptain(decision);
+  }
+
+  private endCaptainDecision(target: Player | null) {
+    if (this.captainDecision) {
+      Deferred.doneUnsafe(this.captainDecision.pick, Effect.succeed(target));
+      this.captainDecision = null;
+    }
+  }
+
+  private livingAccused({ accused }: CaptainDecision) {
+    return accused.filter((player) => player.isAlive);
+  }
+
+  private askCaptain(decision: CaptainDecision) {
+    this.io.to(decision.captain.getSocketId()).emit(
+      'captain:pick-required',
+      this.livingAccused(decision).map((accused) =>
+        accused.getPlayerForClient()
+      )
+    );
+  }
+
   /**
    * The village voted `votedPlayer` out — run the full death chain. It
    * runs as part of the current segment: a reset or the game ending
@@ -80,7 +175,10 @@ export class DayVoteResolution {
       await this.segmentsManager.runResolution(
         Effect.gen({ self: this }, function* () {
           yield* this.resolveDepartures();
-          this.segmentsManager.isGameOver();
+
+          if (!this.segmentsManager.isGameOver()) {
+            this.game.renewCaptain();
+          }
         })
       );
     } finally {
@@ -89,15 +187,87 @@ export class DayVoteResolution {
     }
   }
 
-  /** The vote ended in a tie: nobody dies of it, and the night begins. */
-  runTie(tiedPlayerNames: string[]) {
+  /**
+   * The vote ended in a tie, which the captain settles. Without a captain, or
+   * if they leave before choosing, nobody dies of it. Then the night begins.
+   */
+  runTie(tiedPlayers: readonly Player[]) {
     return this.segmentsManager.runResolution(
       Effect.gen({ self: this }, function* () {
         this.game.clearDayVotes();
-        this.game.announceDayVoteTie(tiedPlayerNames);
+        const captain = this.game.getCaptain();
+
+        const condemned = captain
+          ? yield* this.settleTie(tiedPlayers, captain)
+          : null;
+
+        if (condemned?.isAlive) {
+          yield* this.condemn(condemned);
+        } else {
+          this.game.announceDayVoteTie(tiedPlayers, null);
+          yield* this.play('day/nobody-is-executed');
+        }
+
         yield* this.endDay();
       })
     );
+  }
+
+  /**
+   * The captain chooses whom of the tied players to eliminate. When tied too
+   * they are spared, which already condemns the other one if there is only one.
+   */
+  private settleTie(
+    tiedPlayers: readonly Player[],
+    captain: Player
+  ): Effect.Effect<Player | null> {
+    return Effect.gen({ self: this }, function* () {
+      const accused = tiedPlayers.filter((player) => player !== captain);
+      const isCaptainTied = accused.length < tiedPlayers.length;
+
+      this.game.announceDayVoteTie(tiedPlayers, captain);
+      // Without a narrator there is only the phones' text, gone once someone
+      // is eliminated: leave them time to read it
+      yield* Effect.all(
+        [
+          this.play(
+            isCaptainTied
+              ? 'day/captain-is-spared'
+              : 'day/captain-breaks-the-tie'
+          ),
+          pause(resolveVerdictPauseMs()),
+        ],
+        { concurrency: 'unbounded', discard: true }
+      );
+
+      return isCaptainTied && accused.length === 1
+        ? accused[0]
+        : yield* this.awaitCaptainPick(captain, accused);
+    });
+  }
+
+  private awaitCaptainPick(
+    captain: Player,
+    accused: readonly Player[]
+  ): Effect.Effect<Player | null> {
+    return Effect.gen({ self: this }, function* () {
+      const pick = yield* Deferred.make<Player | null>();
+      const decision = { captain, accused, pick };
+      this.captainDecision = decision;
+      // Some of them may have left while the narrator talked
+      this.refreshCaptainDecision();
+
+      // The captain takes all the time they need
+      return yield* Deferred.await(pick).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (this.captainDecision === decision) {
+              this.captainDecision = null;
+            }
+          })
+        )
+      );
+    });
   }
 
   /**
@@ -122,6 +292,8 @@ export class DayVoteResolution {
       yield* this.resolveDepartures();
 
       if (!this.segmentsManager.isGameOver()) {
+        this.game.renewCaptain();
+
         // The resolution already told the story of this day — skip the
         // generic day end audio. Ending DAY interrupts this resolution.
         yield* Effect.promise(() =>
@@ -140,11 +312,20 @@ export class DayVoteResolution {
 
       // They may have left for good, or died of grief, since the vote
       if (votedPlayer.isAlive) {
-        this.killPlayer(votedPlayer, 'DAY_VOTE');
-        yield* this.resolveConsequences(votedPlayer);
+        yield* this.condemn(votedPlayer);
       }
 
       yield* this.endDay();
+    });
+  }
+
+  /** Eliminates `player`, whose name the table says, and whoever follows. */
+  private condemn(player: Player): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      this.killPlayer(player, 'DAY_VOTE');
+      yield* this.play('day/someone-is-condemned');
+      yield* pause(resolveVerdictPauseMs());
+      yield* this.resolveConsequences(player);
     });
   }
 
@@ -165,6 +346,7 @@ export class DayVoteResolution {
       if (partner?.isAlive) {
         yield* this.play('day/victim-had-a-lover');
         this.killPlayer(partner, 'PARTNER_SUICIDE');
+        yield* pause(resolveVerdictPauseMs());
         yield* this.resolveConsequences(partner, true);
       }
 
@@ -186,6 +368,7 @@ export class DayVoteResolution {
 
         if (target?.isAlive) {
           this.killPlayer(target, 'HUNTER_REVENGE');
+          yield* pause(resolveVerdictPauseMs());
           yield* this.resolveConsequences(target);
         }
       }

@@ -32,13 +32,14 @@ function parseOptionalNumber(input: string) {
 
 /** The creator's settings, or the message to show about them. */
 export type ParsedSettings =
-  | { ok: true; settings: LobbySettings }
+  | { ok: true; settings: Required<LobbySettings> }
   | { ok: false; error: string };
 
-/** Reads the creator's two optional numbers, as typed. */
+/** The creator's `options`, with their two optional numbers read as typed. */
 export function parseLobbySettings(
   playersInput: string,
-  werewolvesInput: string
+  werewolvesInput: string,
+  options: Required<LobbySettings>
 ): ParsedSettings {
   const expectedPlayers = parseOptionalNumber(playersInput);
   const werewolfCount = parseOptionalNumber(werewolvesInput);
@@ -69,7 +70,7 @@ export function parseLobbySettings(
     }
   }
 
-  return { ok: true, settings: { expectedPlayers, werewolfCount } };
+  return { ok: true, settings: { ...options, expectedPlayers, werewolfCount } };
 }
 
 /**
@@ -88,7 +89,7 @@ export function submitJoin(
     return false;
   }
 
-  socket.emit('player:join', trimmedName, settings);
+  socket.emit('player:join', trimmedName, settings, { canBeCaptain: true });
 
   return true;
 }

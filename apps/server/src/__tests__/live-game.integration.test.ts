@@ -314,8 +314,12 @@ describe('live-socket happy path', () => {
       expect(deaths[0]).toMatchObject({
         playerId: villager1.sid,
         playerName: villager1.name,
-        cause: 'WEREWOLVES',
       });
+      // Only the victim is told how they died
+      expect(deaths[0].cause).toBeUndefined();
+      await villager1.events.take('night:deaths-announced');
+      const [ownDeaths] = await villager1.events.take('night:deaths-announced');
+      expect(ownDeaths[0].cause).toBe('WEREWOLVES');
 
       // --- Day vote: the village eliminates a werewolf ----------------------
       const aliveVoters = players.filter((player) => player !== villager1);

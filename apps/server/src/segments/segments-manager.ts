@@ -5,8 +5,20 @@ import { GameActions } from '@/core/game-actions';
 import type { SpecialScenarios } from '@/core/special-scenarios';
 import { resolveMs } from '@/resolve-ms';
 import type { AudioManager } from '@/segments/audio-manager';
+import { pause } from '@/segments/pause';
 import type { Broadcaster } from '@/server/broadcaster';
 import { NightDawnResolution } from '@/server/night-dawn-resolution';
+
+/**
+ * How long the room lets the village debate and the werewolves disagree.
+ * Null: as long as they like.
+ */
+export type TimeLimits = {
+  debateMs: number | null;
+  werewolfMs: number | null;
+};
+
+const NO_TIME_LIMITS: TimeLimits = { debateMs: null, werewolfMs: null };
 
 /**
  * Per-segment deadline defaults. Each is overridable by its own env var;
@@ -17,20 +29,26 @@ const SEGMENT_TIMEOUTS = {
   CUPID: { defaultMs: 120_000, envVar: 'CUPID_TIMEOUT_MS' },
   LOVERS: { defaultMs: 60_000, envVar: 'LOVERS_TIMEOUT_MS' },
   SEER: { defaultMs: 60_000, envVar: 'SEER_TIMEOUT_MS' },
-  WEREWOLF: { defaultMs: 120_000, envVar: 'WEREWOLF_TIMEOUT_MS' },
+  // None unless the room sets one (see TimeLimits)
+  WEREWOLF: { defaultMs: 0, envVar: 'WEREWOLF_TIMEOUT_MS' },
   'WITCH-HEAL': { defaultMs: 60_000, envVar: 'WITCH_HEAL_TIMEOUT_MS' },
   'WITCH-POISON': { defaultMs: 60_000, envVar: 'WITCH_POISON_TIMEOUT_MS' },
-  // A family argues for a while before voting — leave them room
-  DAY: { defaultMs: 600_000, envVar: 'DAY_VOTE_TIMEOUT_MS' },
+  // None: a family argues for as long as it likes, before voting and with the
+  // vote open
+  DAY: { defaultMs: 0, envVar: 'DAY_VOTE_TIMEOUT_MS' },
 } satisfies Record<CycleSegment, { defaultMs: number; envVar: string }>;
 
-export function resolveSegmentTimeoutMs(segmentType: CycleSegment): number {
+/** `chosenMs`: the limit the room set for this segment, if any. */
+export function resolveSegmentTimeoutMs(
+  segmentType: CycleSegment,
+  chosenMs: number | null = null
+): number {
   const config = SEGMENT_TIMEOUTS[segmentType];
 
   const rawValue = process.env[config.envVar] ?? process.env.SEGMENT_TIMEOUT_MS;
 
   if (rawValue === undefined || rawValue === '') {
-    return config.defaultMs;
+    return chosenMs ?? config.defaultMs;
   }
 
   return Number(rawValue);
@@ -47,10 +65,6 @@ const resolveNightfallPauseMs = () => resolveMs('NIGHTFALL_PAUSE_MS', 4000);
  * village) wakes.
  */
 const resolveSleepPauseMs = () => resolveMs('SLEEP_PAUSE_MS', 3000);
-
-/** Stays silent for `ms`; not at all when it is 0, negative or no number. */
-const pause = (ms: number) =>
-  Number.isFinite(ms) && ms > 0 ? Effect.sleep(ms) : Effect.void;
 
 /**
  * The order segments play in, one night-and-day cycle after another.
@@ -79,6 +93,7 @@ export class SegmentsManager {
   /** Index into SEGMENT_ORDER. */
   currentSegment: number;
   specialScenarios: SpecialScenarios;
+  private timeLimits = NO_TIME_LIMITS;
   private gameStarted = false;
   private gameFinished = false;
   /** Cleared once the cycle wraps: Cupid and Lovers only run on night one. */
@@ -147,14 +162,19 @@ export class SegmentsManager {
     return this.gameActions;
   }
 
-  startGame() {
+  startGame(timeLimits = NO_TIME_LIMITS) {
     if (this.gameStarted) {
       return;
     }
 
+    this.timeLimits = timeLimits;
     this.gameStarted = true;
     this.gameFinished = false;
     void this.playSegment();
+  }
+
+  getTimeLimits() {
+    return this.timeLimits;
   }
 
   getCurrentSegmentType(): GamePhase {
@@ -259,6 +279,8 @@ export class SegmentsManager {
     }
 
     console.log(`[SEGMENT] Playing segment: ${segmentType}`);
+    // Yesterday's is over, and today's only comes with the dawn
+    this.game.clearNews();
     this.io.emit('game:phase-changed', this.getCurrentSegmentType());
 
     if (segmentType === 'DAY') {
@@ -318,8 +340,9 @@ export class SegmentsManager {
     }
 
     this.gameActions.dayAction().catch((error) => {
-      // The DAY deadline moves the game on
       console.error('day action failed:', error);
+      // Nothing else would move the game on
+      this.gameActions.openDay();
     });
   }
 
@@ -360,7 +383,10 @@ export class SegmentsManager {
    * among the segment's fibers, so ending the segment cancels it.
    */
   private startDeadline(segmentType: CycleSegment) {
-    const timeoutMs = resolveSegmentTimeoutMs(segmentType);
+    const timeoutMs = resolveSegmentTimeoutMs(
+      segmentType,
+      segmentType === 'WEREWOLF' ? this.timeLimits.werewolfMs : null
+    );
 
     if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
       return;
@@ -455,8 +481,7 @@ export class SegmentsManager {
 
   /**
    * Ends the game and stops its clocks: a pending deadline or day
-   * discussion would otherwise outlive it (the DAY one by up to 10 min)
-   * and keep a Durable Object awake for nothing.
+   * discussion would otherwise outlive it and keep a Durable Object awake for nothing.
    */
   private markFinished() {
     this.gameFinished = true;

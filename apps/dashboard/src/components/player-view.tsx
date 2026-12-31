@@ -58,7 +58,9 @@ export function PlayerView() {
     closePoisonModal,
     // Day vote actions from store
     simulateAllDayVotes,
+    startDayVote,
     pickSeerTarget,
+    settleTieAsCaptain,
   } = useMockPlayerStore();
 
   const activePlayer = activePlayerId ? players.get(activePlayerId) : null;
@@ -104,6 +106,11 @@ export function PlayerView() {
                     💕 Lover
                   </span>
                 )}
+                {activePlayer.isCaptain && (
+                  <span className="rounded bg-amber-100 px-2 py-1 text-xs font-medium text-amber-800">
+                    ⭐ Captain
+                  </span>
+                )}
                 {activePlayer.isCupid && (
                   <span className="rounded bg-pink-100 px-2 py-1 text-xs font-medium text-pink-800">
                     💘 Cupid
@@ -119,6 +126,11 @@ export function PlayerView() {
               </div>
             </div>
             <div className="flex gap-2">
+              {activePlayer.isConnected && activePlayer.debate && (
+                <Button onClick={() => startDayVote(activePlayer.id)}>
+                  Start the vote
+                </Button>
+              )}
               {activePlayer.isConnected ? (
                 <Button
                   onClick={() => disconnectPlayer(activePlayer.id)}
@@ -323,6 +335,27 @@ export function PlayerView() {
                           🔮 {player.name}
                         </Button>
                       ))}
+                  </div>
+                </div>
+              )}
+              {activePlayer.captainTargets.length > 0 && (
+                <div>
+                  <div className="mb-2 text-xs font-medium text-gray-500">
+                    Captain - Settle the tie
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {activePlayer.captainTargets.map((target) => (
+                      <Button
+                        key={target.socketId}
+                        onClick={() =>
+                          settleTieAsCaptain(activePlayer.id, target.socketId)
+                        }
+                        size="sm"
+                        variant="outline"
+                      >
+                        ⭐ {target.name}
+                      </Button>
+                    ))}
                   </div>
                 </div>
               )}

@@ -8,7 +8,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { EbonyButton, GhostButton } from '@/components/ebony-button';
+import { EbonyButton } from '@/components/ebony-button';
 import { BLOOD, FateHeading } from '@/components/fate-heading';
 import { RoleAnimation } from '@/components/role-animation';
 import { CARD_COLORS } from '@/components/role-card-art';
@@ -23,7 +23,6 @@ import { useGameStore } from '@/hooks/use-game-store';
 import { usePlayerStore } from '@/hooks/use-player-store';
 import { ROLES } from '@/lib/game-labels';
 import { rooms } from '@/utils/rooms';
-import { socket } from '@/utils/sockets';
 
 const FACTION_LINES: Record<WinningFaction, string> = {
   villagers: 'Le village l’emporte',
@@ -89,8 +88,8 @@ function RoleReveal({
 
 /**
  * The winner and loser screens: the winning side's animation and title,
- * then a sheet with every player's role and the play-again control (any
- * player may trigger the server reset).
+ * then a sheet with every player's role and the way out, to create or join
+ * the next game.
  */
 export function EndGameScreen({ won }: { won: boolean }) {
   const { player } = usePlayerStore();
@@ -125,13 +124,7 @@ export function EndGameScreen({ won }: { won: boolean }) {
         {gameResult && (
           <RoleReveal ownSocketId={player?.socketId} result={gameResult} />
         )}
-        <View style={styles.actions}>
-          <EbonyButton
-            label="Rejouer"
-            onPress={() => socket.emit('game:restart')}
-          />
-          <GhostButton label="Quitter la partie" onPress={leaveRoom} />
-        </View>
+        <EbonyButton label="Quitter la partie" onPress={leaveRoom} />
       </SheetFrame>
     </Backdrop>
   );
@@ -152,5 +145,4 @@ const styles = StyleSheet.create({
   ownName: { textDecorationLine: 'underline' },
   role: { fontSize: 14, color: CARD_COLORS.lilac },
   dead: { opacity: 0.55 },
-  actions: { gap: 4 },
 });

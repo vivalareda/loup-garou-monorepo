@@ -5,7 +5,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { RoleAnimation } from '@/components/role-animation';
 import { CARD_COLORS } from '@/components/role-card-art';
 import { isPromptAllowed, type PromptType } from '@/hooks/prompt-rules';
-import { useGameStore } from '@/hooks/use-game-store';
+import { isBuzzOnTurn, useGameStore } from '@/hooks/use-game-store';
 import { type ModalData, useModalStore } from '@/hooks/use-modal-store';
 import { usePlayerStore } from '@/hooks/use-player-store';
 import {
@@ -76,6 +76,7 @@ type PromptContext = {
   others: PlayerListItem[];
   villagers: PlayerListItem[];
   hunterTargets: PlayerListItem[];
+  captainTargets: PlayerListItem[];
   werewolvesVictim: string | null;
   seerVision: { playerName: string; role: Role } | null;
   loverPartnerName: string | null;
@@ -172,6 +173,16 @@ function buildPrompt(type: PromptType, context: PromptContext): ModalData {
         confirmLabel: 'Tirer',
         onConfirm: (pick: string) => socket.emit('hunter:killed-player', pick),
       };
+    case 'CAPTAIN':
+      return {
+        type: 'selection',
+        title: 'Égalité ! Capitaine, qui éliminez-vous ?',
+        icon: 'CAPTAIN',
+        data: socketIds(context.captainTargets),
+        selectionCount: 1,
+        confirmLabel: 'Trancher',
+        onConfirm: (pick: string) => socket.emit('captain:picked-player', pick),
+      };
     case 'DAY-VOTE':
       return {
         type: 'selection',
@@ -201,6 +212,7 @@ export function PromptPresenter() {
     playersList,
     villagersList,
     hunterTargets,
+    captainTargets,
     werewolvesVictim,
     seerVision,
     loverPartnerName,
@@ -224,6 +236,7 @@ export function PromptPresenter() {
         others: playersList,
         villagers: villagersList,
         hunterTargets,
+        captainTargets,
         werewolvesVictim,
         seerVision,
         loverPartnerName,
@@ -237,6 +250,7 @@ export function PromptPresenter() {
     playersList,
     villagersList,
     hunterTargets,
+    captainTargets,
     werewolvesVictim,
     seerVision,
     loverPartnerName,
@@ -246,9 +260,10 @@ export function PromptPresenter() {
 
   const isLoverAlert = modalState.open && modalState.type === 'LOVER';
 
-  // The lovers' alert comes unannounced, so the phone calls its owner
+  // The lovers' alert comes unannounced, so the phone calls its owner even
+  // where turns don't buzz
   useEffect(() => {
-    if (isLoverAlert) {
+    if (isLoverAlert && !isBuzzOnTurn(useGameStore.getState())) {
       impactAsync(ImpactFeedbackStyle.Heavy).catch((error) => {
         console.error('Error triggering haptic feedback', error);
       });

@@ -4,6 +4,7 @@ import {
   type ServerToClientEvents,
 } from '@repo/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Game } from '@/core/game';
 import { buildRolesList } from '@/core/role-assignment';
 import { type Phone, seatTable, type Table } from '../helpers/table';
 
@@ -52,6 +53,7 @@ const PROMPTS = {
   'witch:can-heal': 'witch:healed-player',
   'witch:pick-poison-player': 'witch:poisoned-player',
   'hunter:pick-required': 'hunter:killed-player',
+  'captain:pick-required': 'captain:picked-player',
   'day:voting-phase-start': 'day:player-voted',
 } satisfies Partial<Record<keyof ServerToClientEvents, string>>;
 
@@ -67,6 +69,7 @@ const PROMPT_OF_KIND = {
   'WITCH-HEAL': 'witch:can-heal',
   'WITCH-POISON': 'witch:pick-poison-player',
   HUNTER: 'hunter:pick-required',
+  CAPTAIN: 'captain:pick-required',
   'DAY-VOTE': 'day:voting-phase-start',
 } as const;
 
@@ -81,6 +84,7 @@ class CarelessPlayer {
   private backInSteps = 0;
   private roster = new Map<string, string>();
   private hunterTargets: string[] = [];
+  private captainTargets: string[] = [];
 
   constructor(phone: Phone, role: Role, random: Random) {
     this.phone = phone;
@@ -140,6 +144,11 @@ class CarelessPlayer {
       this.hunterTargets = targets.map((target) => target.socketId);
     }
 
+    if (event === 'captain:pick-required') {
+      const [targets] = this.phone.last('captain:pick-required');
+      this.captainTargets = targets.map((target) => target.socketId);
+    }
+
     if (event === 'lobby:player-died') {
       this.roster.delete(String(args[0]));
     }
@@ -169,6 +178,10 @@ class CarelessPlayer {
       if (pendingPrompt?.kind === 'HUNTER') {
         this.hunterTargets = pendingPrompt.targets.map((t) => t.socketId);
       }
+
+      if (pendingPrompt?.kind === 'CAPTAIN') {
+        this.captainTargets = pendingPrompt.targets.map((t) => t.socketId);
+      }
     }
   }
 
@@ -177,10 +190,13 @@ class CarelessPlayer {
     const neverAnswers = this.random() < 0.1;
     const answerInSteps = Math.ceil(this.random() * 15);
 
-    // One in ten never answers: the deadline has to. The hunter has none,
-    // so he only takes very long
+    // One in ten never answers: the deadline has to. The hunter and the
+    // captain have none, so they only take very long
+    const hasNoDeadline =
+      prompt === 'hunter:pick-required' || prompt === 'captain:pick-required';
+
     this.answerInSteps =
-      neverAnswers && prompt === 'hunter:pick-required'
+      neverAnswers && hasNoDeadline
         ? answerInSteps * 20
         : neverAnswers
           ? Infinity
@@ -208,6 +224,7 @@ class CarelessPlayer {
       'witch:can-heal': [],
       'witch:pick-poison-player': [target],
       'hunter:pick-required': [pickFrom(this.hunterTargets, this.random)],
+      'captain:pick-required': [pickFrom(this.captainTargets, this.random)],
       'day:voting-phase-start': [target],
     };
 
@@ -409,7 +426,14 @@ describe('games among careless players', () => {
 
       const roles = buildRolesList(playerCount).toSorted(() => random() - 0.5);
 
-      const table = seatTable(roles, 13_000);
+      const table = seatTable(roles, 13_000, {
+        // One in four has an app from before the captain
+        captains: roles.map((_, seat) => seat).filter(() => random() < 0.75),
+      });
+
+      vi.spyOn(Game.prototype, 'pickRandom').mockImplementation((items) =>
+        pickFrom(items, random)
+      );
 
       const players = table.phones.map(
         (phone, seat) =>

@@ -23,7 +23,9 @@
   // Game config, read through process.env like on Node (same defaults).
   // The per-segment timeouts (WEREWOLF_TIMEOUT_MS, ...) are left to their
   // code defaults: setting them here would shadow SEGMENT_TIMEOUT_MS, the
-  // one override for short test games (--var or .dev.vars)
+  // one override for short test games (--var or .dev.vars). Nor is
+  // DAY_DISCUSSION_MS set: it would override the debate length each room
+  // chooses
   // ENABLE_ADMIN_EVENTS: "true" turns on the dashboard's admin:* testing
   // tools, which let any client drive the game (local testing only).
   // MAX_CONNECTIONS_PER_ROOM: further upgrades get a 503.
@@ -31,7 +33,6 @@
   // require ?token= on /room/* and /rooms; unset, they are open
   "vars": {
     "DISCONNECT_GRACE_MS": "90000",
-    "DAY_DISCUSSION_MS": "120000",
     "ENABLE_ADMIN_EVENTS": "false",
     "MAX_CONNECTIONS_PER_ROOM": "80",
   },

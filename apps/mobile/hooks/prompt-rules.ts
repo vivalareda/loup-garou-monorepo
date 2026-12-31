@@ -27,6 +27,7 @@ export function isPromptAllowed(
   switch (type) {
     case 'LOVER':
     case 'DAY-VOTE':
+    case 'CAPTAIN':
       return true;
     case 'CUPID':
       return role === 'CUPID';

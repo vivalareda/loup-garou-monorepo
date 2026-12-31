@@ -17,6 +17,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
+import { CaptainBadge } from '@/components/captain-badge';
 import { EbonyButton, GhostButton } from '@/components/ebony-button';
 import { CARD_COLORS } from '@/components/role-card-art';
 import { RoleIcon } from '@/components/role-icons';
@@ -27,6 +28,7 @@ import {
   type ModalState,
   useModalStore,
 } from '@/hooks/use-modal-store';
+import { togglePick } from '@/lib/picks';
 import { socket } from '@/utils/sockets';
 
 /**
@@ -164,17 +166,12 @@ function PromptSheet({
     }
 
     // From the latest picks, so two taps in one frame both count
-    setPicked((current) => {
-      if (current.includes(item)) {
-        return current.filter((other) => other !== item);
-      }
-
-      const isAtLimit =
-        data.selectionCount !== undefined &&
-        current.length >= data.selectionCount;
-
-      return isAtLimit ? current : [...current, item];
-    });
+    setPicked((current) =>
+      togglePick(current, item, {
+        choices: choices ?? [],
+        limit: data.selectionCount,
+      })
+    );
   };
 
   const isConfirmDisabled = () => {
@@ -286,7 +283,11 @@ function PromptSheet({
         >
           {data.icon && (
             <View style={styles.badge}>
-              <RoleIcon name={data.icon} size={BADGE} />
+              {data.icon === 'CAPTAIN' ? (
+                <CaptainBadge size={BADGE} />
+              ) : (
+                <RoleIcon name={data.icon} size={BADGE} />
+              )}
             </View>
           )}
           {data.title && <Text style={styles.title}>{data.title}</Text>}

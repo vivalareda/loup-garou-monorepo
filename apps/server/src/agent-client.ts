@@ -26,7 +26,9 @@ const emitState = () => {
   });
 };
 
-socket.on('connect', () => socket.emit('player:join', name));
+socket.on('connect', () =>
+  socket.emit('player:join', name, null, { canBeCaptain: true })
+);
 
 socket.on('lobby:player-data', () => emitState());
 

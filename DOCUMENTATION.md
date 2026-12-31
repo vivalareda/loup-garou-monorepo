@@ -143,6 +143,13 @@ The game follows a structured sequence of segments that repeat each night/day cy
 
 #### Game Events  
 - **`player:role-assigned`** `(role: Role)` - Assigns role to player at game start
+- **`game:countdown`** `(phase: CountdownPhase, remainingMs: number | null)` - The day's debate or a segment starts waiting; `null` when it has no time limit
+
+#### Village News
+What every phone shows, living or dead, until the next night. A reconnecting player gets it back in `game:snapshot` (`news`).
+- **`night:deaths-announced`** `(deaths: DeathInfo[])` - Who died in the night (empty: nobody), once the narrator has said it. Without the cause, which only the dead player's own phone gets
+- **`day:votes-revealed`** `(votes: DayVote[])` - Who voted for whom, once the vote is closed. Nothing about the votes is sent before
+- **`day:deaths-announced`** `(deaths: DeathInfo[])` - Who died during the day so far: the vote, then the deaths that follow from it
 
 #### Cupid Events
 - **`cupid:pick-required`** `()` - Prompts Cupid to select lovers
@@ -155,11 +162,16 @@ The game follows a structured sequence of segments that repeat each night/day cy
 - **`alert:player-is-lover`** `(loverName: string)` - Notifies player they are a lover
 - **`alert:lovers-can-close-alert`** `()` - Allows lover to close the alert notification
 
+#### Captain Events
+- **`day:vote-tie`** `(tiedPlayerNames: string[], captainName?: string)` - The day vote ended in a tie, which the captain settles; without a captain, nobody dies
+- **`captain:badge-changed`** `(isCaptain: boolean)` - Tells one player that they are the captain, or no longer
+- **`captain:pick-required`** `(targets: PlayerListItem[])` - Prompts the captain to eliminate one of the tied players
+
 ### Client to Server Events
 
 #### Lobby Events
 - **`lobby:get-players-list`** `()` - Requests current players list
-- **`player:join`** `(playerName: string, settings?: LobbySettings | null)` - Player joins the waiting room; the first one in may set how many players start the game and how many werewolves are dealt
+- **`player:join`** `(playerName: string, settings?: LobbySettings | null, abilities?: ClientAbilities)` - Player joins the waiting room; the first one in may set the game's options (see [Lobby Settings](#lobby-settings))
 - **`lobby:start-game`** `(options?: { withoutNarrator?: boolean })` - The host starts the game; refused with no narrator connected unless `withoutNarrator` is set
 - **`lobby:leave`** `()` - Gives up the lobby seat (a mere disconnect keeps it for `LOBBY_GRACE_MS`)
 
@@ -172,6 +184,9 @@ The game follows a structured sequence of segments that repeat each night/day cy
 
 #### Alert Events  
 - **`alert:lover-closed-alert`** `()` - Lover confirms they've seen the alert
+
+#### Captain Events
+- **`captain:picked-player`** `(targetSid: string)` - The captain eliminates one of the tied players
 
 ## Roles & Game Mechanics
 
@@ -194,7 +209,26 @@ Based on player count (`apps/server/src/core/role-assignment.ts`), from 4 to
 - **Werewolves**: the number the lobby's creator chose (capped by `maxWerewolfCount`), else 1 per 3 players, rounded down
 - **Always**: 1 Cupid, 1 Witch, 1 Hunter
 - **5+ players**: 1 Seer
+- **Optional roles** the creator turned on: one of each, as long as seats are left (`optionalRoleSeats`); chance picks which when there are too few
 - The remaining players are Villagers
+
+### Optional Roles
+Roles the creator may turn on, listed in `OPTIONAL_ROLES` (`packages/types/src/role.ts`), which is empty for now. An entry there, with the role in `roles`, its description and its label (`apps/mobile/lib/game-labels.ts`), is enough for its switch to appear in the options, for the waiting room to name it, and for it to be dealt. What the role does is up to the server's segments. The type checker lists the other places that need it: its icon, its animation and the dashboard's badge.
+
+### Lobby Settings
+The creator's options (`LobbySettings`), all optional. The server checks them, and a missing one has its default:
+
+| Setting | Default | |
+|---------|---------|---|
+| `expectedPlayers` | none | The game starts by itself once this many are connected |
+| `werewolfCount` | 1 per 3 players | Capped by `maxWerewolfCount` |
+| `hasCaptain` | `true` | A captain settles tied votes |
+| `debateSeconds` | none | The vote opens by itself after this long; "Passer au vote" still opens it earlier |
+| `werewolfSeconds` | none | Without an agreement by then, the most voted victim dies (nobody on a tie) |
+| `buzzOnTurn` | `true` | Phones buzz as soon as their player has something to answer |
+| `optionalRoles` | none | Those of `OPTIONAL_ROLES` to deal |
+
+The two time limits are kept between 30 seconds and an hour. The day vote has no time limit: it closes once every connected living player has voted.
 
 ### Special Mechanics
 
@@ -202,6 +236,24 @@ Based on player count (`apps/server/src/core/role-assignment.ts`), from 4 to
 1. Cupid selects two players on the first night
 2. If one lover dies, the other dies immediately  
 3. A werewolf and a villager in love win together, against everyone else
+
+#### Captain
+A title on top of the secret role, on unless the lobby's creator turns it off
+(`LobbySettings.hasCaptain`).
+
+1. The server draws the captain among the living players whose app supports it
+   (`canBeCaptain`, sent with `player:join`). Nobody is told but the captain,
+   by a star on their role card
+2. Their vote counts once, like the others'. When the day vote ends in a tie,
+   everyone is told who the captain is, and the captain chooses which of the
+   tied players is eliminated. There is no time limit
+3. A tied captain is spared: the only other tied player is eliminated at once,
+   or the captain chooses among the others
+4. When the captain leaves the game before choosing, nobody dies
+5. When the captain dies, another is drawn once every death that follows from it
+   is settled
+6. Without a captain (setting off, or no app that supports it), nobody dies of a
+   tie
 
 #### Team Victory Conditions
 - **Villagers**: Eliminate all werewolves

@@ -8,6 +8,10 @@ import type { SessionTokens } from '@/utils/session';
 
 /** Server rejection reasons (alert:action-error), translated for the banner. */
 const ACTION_ERROR_MESSAGES = new Map([
+  [
+    'Captain pick is not allowed now',
+    'Le capitaine ne peut pas décider maintenant.',
+  ],
   ['Cannot start the vote now', 'Impossible de lancer le vote maintenant.'],
   ['Cupid action is not allowed now', 'Cupidon ne peut pas agir maintenant.'],
   ['Day vote is not allowed now', 'Le vote du village est fermé.'],
@@ -22,6 +26,7 @@ const ACTION_ERROR_MESSAGES = new Map([
     'Hunter pick is not allowed now',
     'Le chasseur ne peut pas tirer maintenant.',
   ],
+  ['Invalid Captain target', 'Choisissez un des joueurs à égalité.'],
   ['Invalid Cupid selection', 'Sélection de Cupidon invalide.'],
   ['Invalid Hunter target', 'Cible du chasseur invalide.'],
   ['Invalid Seer target', 'Cible de la voyante invalide.'],
@@ -143,6 +148,17 @@ export function registerGameEventListeners(
     });
   });
 
+  socket.on('captain:pick-required', (targets) => {
+    useGameStore.getState().setCaptainTargets(targets);
+    const { modalState } = useModalStore.getState();
+
+    // Sent again when a tied player leaves or reconnects: the open prompt
+    // follows the new targets
+    if (!(modalState.open && modalState.type === 'CAPTAIN')) {
+      setModalState({ type: 'CAPTAIN', open: true });
+    }
+  });
+
   socket.on('day:voting-phase-start', () => {
     // Announced to the whole room, even to those on the join screen; the
     // dead only watch
@@ -212,6 +228,7 @@ export function registerGameEventListeners(
     socket.off('witch:can-heal');
     socket.off('witch:pick-poison-player');
     socket.off('hunter:pick-required');
+    socket.off('captain:pick-required');
     socket.off('day:voting-phase-start');
     socket.off('alert:player-is-dead');
     socket.off('alert:player-won');

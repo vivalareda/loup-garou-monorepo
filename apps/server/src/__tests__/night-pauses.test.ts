@@ -4,6 +4,7 @@ import { CLIP_MS, type Phone, seatTable, type Table } from './helpers/table';
 
 const NIGHTFALL_MS = 4000;
 const SLEEP_MS = 3000;
+const VERDICT_MS = 4000;
 
 const ROLES: Role[] = [
   'WEREWOLF',
@@ -20,6 +21,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.stubEnv('NIGHTFALL_PAUSE_MS', '');
   vi.stubEnv('SLEEP_PAUSE_MS', '');
+  vi.stubEnv('VERDICT_PAUSE_MS', '');
   vi.stubEnv('DAY_DISCUSSION_MS', '0');
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -158,6 +160,49 @@ describe('the silences of the night', () => {
     expect(isNightfall()).toBe(true);
     await wait(2);
     expect(table.clips.at(-1)).toBe('seer/wakes-up-short');
+  });
+
+  async function playUntilCondemned(victim: Phone) {
+    await playUntilWitch();
+    witch.send('witch:skipped-heal');
+    await table.untilPrompted(witch, 'witch:pick-poison-player');
+    witch.send('witch:skipped-poison');
+    await table.untilPrompted(wolf, 'day:voting-phase-start');
+    const living = table.livingNames();
+
+    for (const phone of table.phones.filter((p) => living.includes(p.name))) {
+      phone.send('day:player-voted', phone === victim ? wolf.sid : victim.sid);
+    }
+
+    const isCondemned = () => table.clips.at(-1) === 'day/someone-is-condemned';
+
+    for (let waited = 0; waited < 60_000 && !isCondemned(); waited += 1) {
+      await wait(1);
+    }
+  }
+
+  it('lets the village name who it voted out before the story goes on', async () => {
+    await playUntilCondemned(seer);
+    // The phones already show who died
+    expect(table.livingNames()).not.toContain(seer.name);
+    await expectPause(
+      table,
+      'day/someone-is-condemned',
+      VERDICT_MS,
+      'day/victim-had-a-lover'
+    );
+  });
+
+  it('is cut short by a reset while the village names the dead', async () => {
+    await playUntilCondemned(seer);
+    await wait(CLIP_MS + 1000);
+    const heard = table.clips.length;
+
+    table.runtime.reset();
+    await wait(60_000);
+    expect(table.phase()).toBe('LOBBY');
+    expect(table.clips).toHaveLength(heard);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('is cut short by a reset, and leaves nothing running', async () => {

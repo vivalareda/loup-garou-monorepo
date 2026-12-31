@@ -13,6 +13,9 @@ import { RecordingIO } from '@/simulation/recording-io';
 /** `lobby:player-died` carries the dead player's socket id. */
 const isSocketId = Schema.is(Schema.String);
 
+/** How often an even number of voters splits between two players. */
+const TIE_CHANCE = 0.3;
+
 export type SimWinner = WinningFaction | null;
 
 export type LoversSpec =
@@ -220,6 +223,7 @@ export class GameSimulator {
       const name = this.opts.playerNames[i] ?? `Player${i + 1}`;
       const sid = `sim-${i + 1}`;
       const player = this.game.addPlayer(name, sid);
+      player.canBeCaptain = true;
       this.players.push(player);
     }
 
@@ -231,6 +235,7 @@ export class GameSimulator {
     // splices it, so exactly one hunter is dealt — the forced one.
     this.game.assignRoles();
     this.game.alertPlayersOfRoles();
+    this.game.startCaptaincy();
 
     this.chooseLovers();
   }
@@ -427,16 +432,14 @@ export class GameSimulator {
       return; // segment never reached DAY
     }
 
-    await this.resolveWithHunterPick(dawn);
+    await this.resolveWithPicks(dawn);
 
     if (this.game.checkIfWinner() !== null) {
       return;
     }
 
-    // Day vote: every alive player votes a single target so the village
-    // reaches a clean elimination (the tie path is out of scope — covered by
-    // day-vote-scenarios.test.ts / plan 027). The target is a werewolf when
-    // the village is at risk of being overrun, else a random alive player.
+    // Day vote: every alive player votes a single random target, or now and
+    // then half of them another one, for the captain to settle the tie.
     const alive = this.game.getAlivePlayers();
     const target = this.pickDayVoteTarget(alive);
 
@@ -444,33 +447,44 @@ export class GameSimulator {
       return;
     }
 
+    const isSplit = alive.length % 2 === 0 && this.rng() < TIE_CHANCE;
+
+    const rival =
+      (isSplit &&
+        this.pickDayVoteTarget(
+          alive.filter((player) => player.getSocketId() !== target)
+        )) ||
+      target;
+
     let lastVote: Promise<unknown> = Promise.resolve();
 
     // The last vote makes hasAllPlayersVoted() true and triggers the day-vote
     // resolution (an async program); that's the promise to feed picks into.
-    for (const voter of alive) {
-      lastVote = this.eventsActions.handleDayVote(voter.getSocketId(), target);
+    for (const [index, voter] of alive.entries()) {
+      lastVote = this.eventsActions.handleDayVote(
+        voter.getSocketId(),
+        index % 2 === 0 ? target : rival
+      );
     }
 
-    await this.resolveWithHunterPick(lastVote);
+    await this.resolveWithPicks(lastVote);
   }
 
   private pickDayVoteTarget(alive: Player[]): string | undefined {
-    // Fully random unanimous vote — the village doesn't meta-game toward
-    // werewolves. The production `checkIfWinner` (which now declares a
-    // werewolf win at 0 villagers) keeps every game terminating, so no
-    // self-correcting heuristic is needed. The tie path is out of scope
-    // (covered by day-vote-scenarios.test.ts / plan 027).
+    // Fully random vote — the village doesn't meta-game toward werewolves.
+    // The production `checkIfWinner` (which now declares a werewolf win at 0
+    // villagers) keeps every game terminating, so no self-correcting
+    // heuristic is needed.
     return this.pickRandom(alive)?.getSocketId();
   }
 
   /**
    * Let a resolution program (dawn or day-vote) run to completion, feeding in
-   * a random hunter pick whenever it parks on a `hunter:pick-required`
-   * Deferred. Handles the recursive consequences chain (a revenge target
-   * that is itself a hunter / a lover whose partner is a hunter).
+   * a random pick whenever it parks on the hunter's or the captain's. Handles
+   * the recursive consequences chain (a revenge target that is itself a
+   * hunter / a lover whose partner is a hunter).
    */
-  private async resolveWithHunterPick(promise: Promise<unknown>) {
+  private async resolveWithPicks(promise: Promise<unknown>) {
     let settled = false;
     void promise.then(
       () => {
@@ -488,6 +502,7 @@ export class GameSimulator {
     while (!settled && iterations++ < maxIterations) {
       await this.flush();
       const pending = this.io.eventsOfSince('hunter:pick-required', scanned);
+      this.answerCaptainPrompt();
 
       for (const record of pending) {
         scanned = this.io.emits.indexOf(record) + 1;
@@ -509,6 +524,16 @@ export class GameSimulator {
       if (isSocketId(sid) && !this.deathLog.includes(sid)) {
         this.deathLog.push(sid);
       }
+    }
+  }
+
+  private answerCaptainPrompt() {
+    const captain = this.game.getCaptain();
+    const targets = captain && this.eventsActions.getCaptainTargets(captain);
+
+    if (targets) {
+      const target = this.pickRandom(targets);
+      this.eventsActions.submitCaptainPick(target?.socketId ?? '');
     }
   }
 

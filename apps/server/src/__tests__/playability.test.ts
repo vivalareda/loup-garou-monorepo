@@ -213,7 +213,10 @@ describe('a table that plays through its phones locking', () => {
 
     await vi.advanceTimersByTimeAsync(0);
     expect(table.phone(1).count('day:vote-tie')).toBe(1);
-    await table.untilPhase('SEER');
+    await table.untilPrompted(table.phone(4), 'seer:pick-required');
+    table.phone(4).send('seer:picked-player', table.phone(1).sid);
+    await table.untilPrompted(table.phone(0), 'werewolf:pick-required');
+    table.phone(0).send('werewolf:player-voted', table.phone(1).sid);
     await table.untilPhase('DAY');
 
     expect(
@@ -378,8 +381,9 @@ describe('a table that plays through its phones locking', () => {
       voteOut(table, lover);
       await table.untilPrompted(hunter, 'hunter:pick-required');
 
-      expect(table.clips.slice(-3)).toEqual([
+      expect(table.clips.slice(-4)).toEqual([
         'day/village-has-voted',
+        'day/someone-is-condemned',
         'day/victim-had-a-lover',
         'day/grieving-lover-is-hunter',
       ]);
@@ -414,19 +418,20 @@ describe('a table that plays through its phones locking', () => {
       table
         .phone(0)
         .last('night:deaths-announced')[0]
-        .map((death) => [death.playerName, death.cause])
-    ).toEqual([
-      ['p6', 'LEFT_GAME'],
-      ['p5', 'WEREWOLVES'],
-    ]);
+        .map((death) => death.playerName)
+    ).toEqual(['p6', 'p5']);
   });
 
   it('announces who died during the day and why, and repeats it on rejoin', async () => {
     await firstNight();
     await playUntilDayVote(table);
     voteOut(table, table.phone(2));
-    // The Seer died with p2, so the night starts with the werewolves
-    await table.untilPhase('WEREWOLF');
+    // p2, voted out
+    await table.untilPrompted(table.phone(1), 'day:deaths-announced');
+    // p4, who loved them: their name stays a while before the night
+    vi.stubEnv('VERDICT_PAUSE_MS', '4000');
+    await table.untilPrompted(table.phone(1), 'day:deaths-announced');
+    vi.unstubAllEnvs();
 
     const expected = [
       expect.objectContaining({ playerName: 'p2', cause: 'DAY_VOTE' }),
@@ -451,7 +456,7 @@ describe('a table that plays through its phones locking', () => {
     await table.untilPrompted(table.phone(0), 'day:voting-phase-start');
 
     expect(table.phone(0).last('night:deaths-announced')[0]).toMatchObject([
-      { playerName: 'p6', cause: 'LEFT_GAME' },
+      { playerName: 'p6' },
     ]);
     expect(table.clips).toContain('dawn/someone-died');
     expect(table.clips).not.toContain('dawn/nobody-died');
@@ -479,7 +484,11 @@ describe('a table that plays through its phones locking', () => {
 
       expect(table.livingNames()).not.toContain('p6');
       expect(wolf.last('night:deaths-announced')[0]).toMatchObject([
-        { playerName: 'p4', cause: 'LEFT_GAME' },
+        { playerName: 'p4' },
+        { playerName: 'p6' },
+      ]);
+      expect(victim.last('night:deaths-announced')[0]).toMatchObject([
+        { playerName: 'p4' },
         { playerName: 'p6', cause: 'PARTNER_SUICIDE' },
       ]);
     }
@@ -551,8 +560,9 @@ describe('a table that plays through its phones locking', () => {
       'night/village-falls-asleep',
       'cupid/wakes-up',
     ]);
-    expect(table.clips.slice(-3)).toEqual([
+    expect(table.clips.slice(-4)).toEqual([
       'day/village-has-voted',
+      'day/someone-is-condemned',
       'night/village-falls-asleep-short',
       'seer/wakes-up-short',
     ]);

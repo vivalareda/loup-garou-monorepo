@@ -21,6 +21,7 @@ import {
   CardBackArt,
   CardFrontArt,
 } from '@/components/role-card-art';
+import { CaptainBadge } from '@/components/captain-badge';
 import { RoleIcon } from '@/components/role-icons';
 import { ROLES } from '@/lib/game-labels';
 import { palette } from '@/lib/palette';
@@ -28,12 +29,22 @@ import { palette } from '@/lib/palette';
 /**
  * The player's secret role card: a moonlit forest on its back, the role's
  * icon and rules on its face. A tap flips it for a few seconds, then it
- * turns back by itself so the role never stays on screen.
+ * turns back by itself so the role never stays on screen. The captain's has a
+ * star on its top edge, whichever face is up.
  */
 
 const SHOW_FOR_MS = 3000;
 const FLIP_SPRING = { damping: 20, stiffness: 170, mass: 1 };
 const PRESS_TIMING = { duration: 180, easing: Easing.bezier(0.23, 1, 0.32, 1) };
+
+/** The card's height, and the star's size, for a width of 1. */
+const CARD_RATIO = 1.5;
+const BADGE_SCALE = 0.27;
+
+/** The part of the star above the card's edge. */
+const BADGE_REACH = 0.6;
+const BELOW_GAP = 28;
+const BELOW_HEIGHT = 24;
 const TITLE_FONT = 'BebasNeue_400Regular';
 
 function CardFront({
@@ -92,9 +103,14 @@ function CardFront({
 export function RoleCard({
   role,
   loverPartnerName,
+  isCaptain,
+  availableHeight = Number.POSITIVE_INFINITY,
 }: {
   role: Role;
   loverPartnerName: string | null;
+  isCaptain: boolean;
+  /** What the rest of the screen leaves to the card and the hint under it. */
+  availableHeight?: number;
 }) {
   const { width, height } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
@@ -105,9 +121,20 @@ export function RoleCard({
   const [isShown, setIsShown] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Leaves room for the vote button under the card on a short phone
-  const cardWidth = Math.min(width * 0.81, height * 0.42, 352);
-  const cardHeight = cardWidth * 1.5;
+  // As big as the screen allows. The captain's star reaches above the card,
+  // which is centered: it takes its height below as well
+  const starReach = isCaptain ? 2 * BADGE_SCALE * BADGE_REACH : 0;
+
+  const cardWidth = Math.min(
+    width * 0.81,
+    height * 0.42,
+    352,
+    Math.max(0, availableHeight - BELOW_GAP - BELOW_HEIGHT) /
+      (CARD_RATIO + starReach)
+  );
+
+  const cardHeight = cardWidth * CARD_RATIO;
+  const badgeSize = cardWidth * BADGE_SCALE;
 
   useEffect(
     () => () => {
@@ -174,7 +201,11 @@ export function RoleCard({
     <View style={styles.root}>
       <Pressable
         accessibilityHint="Montre votre rôle quelques secondes"
-        accessibilityLabel="Votre carte de rôle"
+        accessibilityLabel={
+          isCaptain
+            ? 'Votre carte de rôle. Vous êtes le capitaine'
+            : 'Votre carte de rôle'
+        }
         accessibilityRole="button"
         onPress={reveal}
         onPressIn={() => {
@@ -190,26 +221,43 @@ export function RoleCard({
         <Animated.View
           style={[{ width: cardWidth, height: cardHeight }, pressStyle]}
         >
-          {/* A screen reader only reaches the face that is showing, so it
+          {/* The faces turn in a box of their own: iOS would otherwise swing
+              half of the card in front of the captain's star */}
+          <View collapsable={false} style={StyleSheet.absoluteFill}>
+            {/* A screen reader only reaches the face that is showing, so it
               can't read the role out while the card is face down */}
-          <Animated.View
-            accessibilityElementsHidden={isShown}
-            importantForAccessibility={isShown ? 'no-hide-descendants' : 'auto'}
-            style={[StyleSheet.absoluteFill, styles.face, backStyle]}
-          >
-            <CardBackArt />
-          </Animated.View>
-          <Animated.View
-            accessibilityElementsHidden={!isShown}
-            importantForAccessibility={isShown ? 'auto' : 'no-hide-descendants'}
-            style={[StyleSheet.absoluteFill, styles.face, frontStyle]}
-          >
-            <CardFront
-              loverPartnerName={loverPartnerName}
-              role={role}
-              width={cardWidth}
-            />
-          </Animated.View>
+            <Animated.View
+              accessibilityElementsHidden={isShown}
+              importantForAccessibility={
+                isShown ? 'no-hide-descendants' : 'auto'
+              }
+              style={[StyleSheet.absoluteFill, styles.face, backStyle]}
+            >
+              <CardBackArt />
+            </Animated.View>
+            <Animated.View
+              accessibilityElementsHidden={!isShown}
+              importantForAccessibility={
+                isShown ? 'auto' : 'no-hide-descendants'
+              }
+              style={[StyleSheet.absoluteFill, styles.face, frontStyle]}
+            >
+              <CardFront
+                loverPartnerName={loverPartnerName}
+                role={role}
+                width={cardWidth}
+              />
+            </Animated.View>
+          </View>
+          {/* Mostly above the edge, clear of the ornament and the role */}
+          {isCaptain && (
+            <View
+              pointerEvents="none"
+              style={[styles.captainBadge, { top: -BADGE_REACH * badgeSize }]}
+            >
+              <CaptainBadge size={badgeSize} />
+            </View>
+          )}
         </Animated.View>
       </Pressable>
 
@@ -232,8 +280,9 @@ export function RoleCard({
 }
 
 const styles = StyleSheet.create({
-  root: { alignItems: 'center', gap: 28 },
+  root: { alignItems: 'center', gap: BELOW_GAP },
   face: { backfaceVisibility: 'hidden' },
+  captainBadge: { position: 'absolute', alignSelf: 'center' },
   frontContent: {
     flex: 1,
     alignItems: 'center',
@@ -258,7 +307,7 @@ const styles = StyleSheet.create({
     letterSpacing: 2.5,
     color: CARD_COLORS.cream,
   },
-  below: { height: 24, justifyContent: 'center' },
+  below: { height: BELOW_HEIGHT, justifyContent: 'center' },
   countdownTrack: {
     width: 120,
     height: 3,

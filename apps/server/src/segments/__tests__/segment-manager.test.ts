@@ -149,10 +149,13 @@ describe('SegmentsManager', () => {
     // Defaults are per-segment, not one shared value
     expect(resolveSegmentTimeoutMs('CUPID')).toBe(120_000);
     expect(resolveSegmentTimeoutMs('LOVERS')).toBe(60_000);
-    expect(resolveSegmentTimeoutMs('WEREWOLF')).toBe(120_000);
     expect(resolveSegmentTimeoutMs('WITCH-HEAL')).toBe(60_000);
     expect(resolveSegmentTimeoutMs('WITCH-POISON')).toBe(60_000);
-    expect(resolveSegmentTimeoutMs('DAY')).toBe(600_000);
+    // The wolves and the village take the time they like...
+    expect(resolveSegmentTimeoutMs('WEREWOLF')).toBe(0);
+    expect(resolveSegmentTimeoutMs('DAY')).toBe(0);
+    // ...or that the room gives them
+    expect(resolveSegmentTimeoutMs('WEREWOLF', 180_000)).toBe(180_000);
 
     // Each is overridable by its own env var without touching the others
     vi.stubEnv('DAY_VOTE_TIMEOUT_MS', '5000');
@@ -169,6 +172,7 @@ describe('SegmentsManager', () => {
 
     try {
       expect(resolveSegmentTimeoutMs('CUPID')).toBe(1234);
+      expect(resolveSegmentTimeoutMs('WEREWOLF', 180_000)).toBe(1234);
       expect(resolveSegmentTimeoutMs('DAY')).toBe(1234);
     } finally {
       vi.unstubAllEnvs();

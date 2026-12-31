@@ -1,5 +1,6 @@
 import type { DeathInfo } from './death';
 import type {
+  ClientAbilities,
   GameEndResult,
   LobbyPlayer,
   LobbySettings,
@@ -22,7 +23,8 @@ export type PendingPrompt =
   | { kind: 'WITCH-HEAL'; victimSid: string; victimName: string }
   | { kind: 'WITCH-POISON' }
   | { kind: 'DAY-VOTE' }
-  | { kind: 'HUNTER'; targets: PlayerListItem[] };
+  | { kind: 'HUNTER'; targets: PlayerListItem[] }
+  | { kind: 'CAPTAIN'; targets: PlayerListItem[] };
 
 /** Public roster entry: alive/dead is public knowledge once announced. */
 export type SnapshotPlayer = PlayerListItem & { isAlive: boolean };
@@ -39,6 +41,7 @@ type EventType =
   | 'admin'
   | 'agent'
   | 'narrator'
+  | 'captain'
   | Lowercase<Role>;
 
 export type WerewolvesVoteState = Record<string, number>;
@@ -49,7 +52,8 @@ export type GamePhase = SegmentType | 'LOBBY' | 'FINISHED';
  * day-discussion window that precedes the vote. */
 export type CountdownPhase = GamePhase | 'DAY-DISCUSSION';
 
-export type Countdown = { phase: CountdownPhase; remainingMs: number };
+/** `remainingMs` is null for a debate or a vote without a time limit. */
+export type Countdown = { phase: CountdownPhase; remainingMs: number | null };
 
 export type PlayerGameSnapshot = {
   phase: GamePhase;
@@ -67,17 +71,32 @@ export type PlayerGameSnapshot = {
   countdown?: Countdown;
   /** What the village was last told; absent before the first dawn. */
   news?: VillageNews;
+  /** This player is the captain. */
+  isCaptain?: true;
+  /** What the lobby's creator chose. */
+  settings?: LobbySettings;
 };
 
+/** One player's vote against another, by name. */
+export type DayVote = { voterName: string; targetName: string };
+
 /**
- * The public news since the last dawn: who died in the night, and how the
- * day's vote ended. A new dawn starts it over.
+ * The day's public news: who died in the night, who voted for whom and how
+ * that ended. The next night clears it.
  */
 export type VillageNews = {
   nightDeaths: DeathInfo[];
   dayDeaths: DeathInfo[];
+  /** Who voted for whom; absent until the vote is over. */
+  dayVotes?: DayVote[];
   /** The tied players' names when the day vote ended in a tie. */
   dayVoteTie: string[];
+  /**
+   * The captain, while they settle that tie: the only time others are told who
+   * they are. They are spared, when tied. Once it is settled, `dayDeaths` has
+   * its victim, if any.
+   */
+  tieCaptainName?: string;
 };
 
 /**
@@ -115,7 +134,8 @@ export type ServerToClientEvents = EventMap<{
   // reset, or the player was removed): the client must forget the session
   'player:rejoin-failed': () => void;
   'game:phase-changed': (phase: GamePhase) => void;
-  'game:countdown': (phase: CountdownPhase, remainingMs: number) => void;
+  // Also opens a debate or a vote without a time limit, with null
+  'game:countdown': (phase: CountdownPhase, remainingMs: number | null) => void;
   // A phase ended without its players' answer: their prompt is void. Sent to
   // everyone, except for HUNTER, which only his own phone gets
   'game:phase-timed-out': (phase: GamePhase) => void;
@@ -149,19 +169,31 @@ export type ServerToClientEvents = EventMap<{
   'witch:can-heal': (playerSid: string) => void;
   'witch:pick-poison-player': () => void;
 
-  // Dawn: everyone who died in the night. Sent on every dawn, with an
-  // empty list when nobody died
+  // Dawn: everyone who died in the night, once the narrator has said so. Sent
+  // on every dawn, with an empty list when nobody died. Each of the dead then
+  // gets it again with the cause of their own death
   'night:deaths-announced': (deaths: DeathInfo[]) => void;
 
   // Day phase events
   'day:voting-phase-start': () => void;
-  'day:vote-tie': (tiedPlayerNames: string[]) => void;
+  // The vote is over: who voted for whom. Nobody is told anything before
+  'day:votes-revealed': (votes: DayVote[]) => void;
+  // `captainName` settles it (and is spared, when tied): someone will die of
+  // it. Without one, nobody does. Sent again without one if the captain leaves
+  // before choosing
+  'day:vote-tie': (tiedPlayerNames: string[], captainName?: string) => void;
   // Everyone who died since dawn, resent whole each time someone more does
   // (the vote's victim, then a lover, then the hunter's target)
   'day:deaths-announced': (deaths: DeathInfo[]) => void;
 
   // Who the hunter may take along: the living who are not already doomed
   'hunter:pick-required': (targets: PlayerListItem[]) => void;
+
+  // Sent to one player, the only one told: they are the captain, or no longer
+  'captain:badge-changed': (isCaptain: boolean) => void;
+  // Who the captain may eliminate: the tied players still alive, never
+  // themself. Sent again when one of them leaves or reconnects
+  'captain:pick-required': (targets: PlayerListItem[]) => void;
 
   // TODO: remove this, temporary for testing
   'hunter:killed-player': (selectedPlayer: string) => void;
@@ -176,7 +208,11 @@ export type ClientToServerEvents = EventMap<{
   'agent:get-state': (callback: (snapshot: PlayerGameSnapshot) => void) => void;
 
   // `settings` count only from the first player in, who created the lobby
-  'player:join': (playerName: string, settings?: LobbySettings | null) => void;
+  'player:join': (
+    playerName: string,
+    settings?: LobbySettings | null,
+    abilities?: ClientAbilities
+  ) => void;
   // Host only: deals the roles to everyone in the lobby and starts. Takes
   // MIN_PLAYER_COUNT players, all of them connected, even when more were
   // expected. Without a narrator the host must ask for it explicitly: players
@@ -225,6 +261,7 @@ export type ClientToServerEvents = EventMap<{
   'day:start-vote': () => void;
   'alert:hunter-died': () => void;
   'hunter:killed-player': (selectedPlayer: string) => void;
+  'captain:picked-player': (targetSid: string) => void;
 
   //TODO: REMOVE THIS ONLY FOR TESTING
   'werewolf:current-votes': (currentvotes: WerewolvesVoteState) => void;
@@ -270,9 +307,12 @@ const serverEventNames: Record<keyof ServerToClientEvents, true> = {
   'witch:pick-poison-player': true,
   'night:deaths-announced': true,
   'day:voting-phase-start': true,
+  'day:votes-revealed': true,
   'day:vote-tie': true,
   'day:deaths-announced': true,
   'hunter:pick-required': true,
+  'captain:badge-changed': true,
+  'captain:pick-required': true,
   'hunter:killed-player': true,
   'narrator:play': true,
 };
@@ -312,6 +352,7 @@ const clientEventNames: Record<keyof ClientToServerEvents, true> = {
   'day:start-vote': true,
   'alert:hunter-died': true,
   'hunter:killed-player': true,
+  'captain:picked-player': true,
   'werewolf:current-votes': true,
   'werewolf:player-update-vote': true,
 };

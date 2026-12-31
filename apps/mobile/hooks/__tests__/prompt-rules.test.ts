@@ -8,6 +8,12 @@ describe('isPromptAllowed', () => {
     expect(isPromptAllowed('WEREWOLVES', 'WITCH', true)).toBe(false);
   });
 
+  it('asks a living captain to settle a tie, whatever their role', () => {
+    expect(isPromptAllowed('CAPTAIN', 'WEREWOLF', true)).toBe(true);
+    expect(isPromptAllowed('CAPTAIN', 'VILLAGER', true)).toBe(true);
+    expect(isPromptAllowed('CAPTAIN', 'VILLAGER', false)).toBe(false);
+  });
+
   it('shows the dead only the hunter his last shot', () => {
     expect(isPromptAllowed('HUNTER', 'HUNTER', false)).toBe(true);
     expect(isPromptAllowed('HUNTER', 'VILLAGER', false)).toBe(false);

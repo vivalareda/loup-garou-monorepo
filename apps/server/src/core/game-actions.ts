@@ -2,15 +2,21 @@ import type { SegmentsManager } from '@/segments/segments-manager';
 import type { Broadcaster } from '@/server/broadcaster';
 import type { Game } from './game';
 
-function resolveDayDiscussionMs() {
-  const raw =
-    process.env.DAY_DISCUSSION_MS ?? process.env.DAY_VOTE_DELAY_MS ?? '';
+/**
+ * How long the debate lasts, null for as long as the village likes: what the
+ * room chose, unless an env var shortens it for a test. 0 skips it.
+ */
+function resolveDebateMs(chosenMs: number | null) {
+  const raw = process.env.DAY_DISCUSSION_MS ?? process.env.DAY_VOTE_DELAY_MS;
 
-  if (raw === '') {
-    return 120_000;
+  if (raw) {
+    return Number(raw);
   }
 
-  return Number(raw);
+  // Every deadline at once, where 0 or less means none
+  const everyTimeoutMs = Number(process.env.SEGMENT_TIMEOUT_MS);
+
+  return everyTimeoutMs > 0 ? everyTimeoutMs : chosenMs;
 }
 
 export class GameActions {
@@ -20,7 +26,9 @@ export class GameActions {
   private dayVotingOpen = false;
   /** Today's dawn has announced the night's deaths. */
   private nightRevealed = false;
+  private discussionOpen = false;
   private discussionTimer: NodeJS.Timeout | null = null;
+  /** Null while there is no debate, or none with a time limit. */
   private discussionEndsAt: number | null = null;
 
   constructor(game: Game, io: Broadcaster, segmentsManager: SegmentsManager) {
@@ -165,40 +173,64 @@ export class GameActions {
     // Delegate the victory check so the segments manager records the
     // FINISHED state — a local checkIfWinner would end the game without
     // marking it finished, leaving game:restart permanently rejected.
-    return !this.segmentsManager.isGameOver();
+    if (this.segmentsManager.isGameOver()) {
+      return false;
+    }
+
+    this.game.renewCaptain();
+
+    return true;
   }
 
-  /** Opens the debate, and the vote once its time is up. */
+  /**
+   * Opens the debate. The vote opens when a player asks for it, or once the
+   * debate's time is up if the room limits it.
+   */
   openDay() {
-    const discussionMs = resolveDayDiscussionMs();
+    const discussionMs = resolveDebateMs(
+      this.segmentsManager.getTimeLimits().debateMs
+    );
 
-    if (!Number.isFinite(discussionMs) || discussionMs <= 0) {
+    const isSkipped =
+      discussionMs !== null &&
+      !(Number.isFinite(discussionMs) && discussionMs > 0);
+
+    if (isSkipped) {
       this.startDayVote();
 
       return;
     }
 
-    this.discussionEndsAt = Date.now() + discussionMs;
+    this.discussionOpen = true;
+    // Sent without a limit too: it is what tells phones the debate is open
     this.io.emit('game:countdown', 'DAY-DISCUSSION', discussionMs);
+
+    if (discussionMs === null) {
+      return;
+    }
+
+    this.discussionEndsAt = Date.now() + discussionMs;
     this.discussionTimer = setTimeout(() => this.startDayVote(), discussionMs);
     this.discussionTimer.unref?.();
   }
 
-  /** Open the day vote: ends the discussion window. Idempotent. */
+  /**
+   * Open the day vote: ends the discussion window. Idempotent. It stays open
+   * until every living player who is there has voted.
+   */
   startDayVote() {
     if (this.dayVotingOpen || !this.segmentsManager.isCurrentSegment('DAY')) {
       return;
     }
 
-    this.clearDiscussionTimer();
+    this.endDiscussion();
     this.dayVotingOpen = true;
     this.io.emit('day:voting-phase-start');
-
-    const remainingMs = this.segmentsManager.getRemainingDeadlineMs();
-
-    if (remainingMs !== null && remainingMs > 0) {
-      this.io.emit('game:countdown', 'DAY', remainingMs);
-    }
+    this.io.emit(
+      'game:countdown',
+      'DAY',
+      this.segmentsManager.getRemainingDeadlineMs()
+    );
   }
 
   isDayVotingOpen() {
@@ -206,23 +238,24 @@ export class GameActions {
   }
 
   isDiscussionActive() {
-    return this.discussionEndsAt !== null && !this.dayVotingOpen;
+    return this.discussionOpen;
   }
 
+  /** Null when the debate has no limit, or there is none. */
   getDiscussionRemainingMs() {
-    if (!this.isDiscussionActive() || this.discussionEndsAt === null) {
-      return null;
-    }
-
-    return Math.max(0, this.discussionEndsAt - Date.now());
+    return this.discussionEndsAt === null
+      ? null
+      : Math.max(0, this.discussionEndsAt - Date.now());
   }
 
   closeDayVote() {
-    this.clearDiscussionTimer();
+    this.endDiscussion();
     this.dayVotingOpen = false;
   }
 
-  private clearDiscussionTimer() {
+  private endDiscussion() {
+    this.discussionOpen = false;
+
     if (this.discussionTimer) {
       clearTimeout(this.discussionTimer);
       this.discussionTimer = null;

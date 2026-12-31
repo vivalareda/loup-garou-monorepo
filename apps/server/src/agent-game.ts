@@ -30,8 +30,27 @@ const names =
     ? process.argv.slice(2)
     : ['agent-1', 'agent-2', 'agent-3', 'agent-4', 'agent-5', 'agent-6'];
 
-const clients: Array<{ name: string; socket: RealtimeClient; acted: string }> =
-  [];
+type Agent = {
+  name: string;
+  socket: RealtimeClient;
+  acted: string;
+  isAlive: boolean;
+};
+
+const clients: Agent[] = [];
+
+/** How long the agents leave the debate open to the humans of their room. */
+const DEBATE_MS = 120_000;
+
+let debateTimer: NodeJS.Timeout | undefined;
+
+/** Opens the vote for a debate without a time limit: one agent is enough. */
+const endDebateLater = () => {
+  clearTimeout(debateTimer);
+  debateTimer = setTimeout(() => {
+    clients.find((client) => client.isAlive)?.socket.emit('day:start-vote');
+  }, DEBATE_MS);
+};
 
 let othersInvited = false;
 let started = false;
@@ -85,6 +104,11 @@ const act = (
     const [hunted] = prompt.targets;
 
     if (hunted) client.socket.emit('hunter:killed-player', hunted.socketId);
+  } else if (prompt.kind === 'CAPTAIN') {
+    const [condemned] = prompt.targets;
+
+    if (condemned)
+      client.socket.emit('captain:picked-player', condemned.socketId);
   } else if (prompt.kind === 'LOVERS') {
     client.socket.emit('alert:lover-closed-alert');
   }
@@ -92,16 +116,16 @@ const act = (
 
 function startAgent(name: string) {
   const socket = createRealtimeClient(url);
-  const client = { name, socket, acted: '' };
+  const client: Agent = { name, socket, acted: '', isAlive: true };
   /** Agents this one saw join after it. */
   let joined = 0;
   clients.push(client);
   socket.on('connect', () => {
-    socket.emit('player:join', name);
+    socket.emit('player:join', name, null, { canBeCaptain: true });
     setTimeout(() => {
       socket.emit('agent:get-state', (snapshot: PlayerGameSnapshot) => {
         process.stdout.write(
-          `${JSON.stringify({ agent: name, ...snapshot })}\\n`
+          `${JSON.stringify({ agent: name, ...snapshot })}\n`
         );
         act(client, snapshot);
       });
@@ -111,15 +135,26 @@ function startAgent(name: string) {
   const requestState = () =>
     socket.emit('agent:get-state', (snapshot: PlayerGameSnapshot) => {
       client.acted = '';
-      process.stdout.write(
-        `${JSON.stringify({ agent: name, ...snapshot })}\\n`
-      );
+      process.stdout.write(`${JSON.stringify({ agent: name, ...snapshot })}\n`);
 
       if (snapshot.phase === 'FINISHED') finished = true;
       else act(client, snapshot);
     });
 
-  socket.on('game:phase-changed', requestState);
+  socket.on('game:phase-changed', () => {
+    clearTimeout(debateTimer);
+    requestState();
+  });
+  socket.on('game:countdown', (phase, remainingMs) => {
+    if (phase === 'DAY-DISCUSSION' && remainingMs === null) {
+      endDebateLater();
+    } else {
+      clearTimeout(debateTimer);
+    }
+  });
+  socket.on('alert:player-is-dead', () => {
+    client.isAlive = false;
+  });
 
   const promptEvents: (keyof ServerToClientEvents)[] = [
     'cupid:pick-required',
@@ -129,6 +164,7 @@ function startAgent(name: string) {
     'witch:can-heal',
     'witch:pick-poison-player',
     'hunter:pick-required',
+    'captain:pick-required',
     'day:voting-phase-start',
   ];
 

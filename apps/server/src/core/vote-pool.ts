@@ -15,6 +15,11 @@ export class VotePool {
     return this.votes.get(voterSid);
   }
 
+  /** Every vote, as [voterSid, targetSid]. */
+  entries() {
+    return [...this.votes.entries()];
+  }
+
   hasVote(voterSid: string) {
     return this.votes.has(voterSid);
   }

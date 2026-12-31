@@ -3,6 +3,7 @@ import { isRoomCode, normalizeRoomCode } from '@repo/types';
 import { useConnectionStore } from '@/hooks/use-connection-store';
 import { useGameStore } from '@/hooks/use-game-store';
 import { useModalStore } from '@/hooks/use-modal-store';
+import { useOptionsStore } from '@/hooks/use-options-store';
 import { usePlayerStore } from '@/hooks/use-player-store';
 import type { StoredString } from '@/utils/ordered-storage';
 import type { SessionTokens } from '@/utils/session';
@@ -23,7 +24,7 @@ export type RoomServer = {
 };
 
 /**
- * Forgets the local game: player, role, roster, votes, open prompt. Its
+ * Forgets the local game: player, role, roster, votes, options, open prompt. Its
  * room's server may have reset it, or the app is changing rooms, and
  * nothing of it may leak into the next game (a stale role would send the
  * waiting room straight into the game interface).
@@ -31,6 +32,7 @@ export type RoomServer = {
 export function clearLocalGame() {
   useGameStore.getState().resetGame();
   usePlayerStore.getState().reset();
+  useOptionsStore.getState().reset();
   useModalStore.getState().closeModal();
 }
 

@@ -102,6 +102,7 @@ describe('Post day-vote death scenarios (notes.md)', () => {
     // Shooting the last werewolf ends the game for the villagers
     expect(playedAudio()).toEqual([
       'day/village-has-voted',
+      'day/someone-is-condemned',
       'day/hunter-takes-last-shot',
       'end/villagers-won',
     ]);
@@ -125,6 +126,7 @@ describe('Post day-vote death scenarios (notes.md)', () => {
     // One villager vs one werewolf left → werewolves win
     expect(playedAudio()).toEqual([
       'day/village-has-voted',
+      'day/someone-is-condemned',
       'day/victim-had-a-lover',
       'end/werewolves-won',
     ]);
@@ -155,6 +157,7 @@ describe('Post day-vote death scenarios (notes.md)', () => {
     expect(villager.isAlive).toBe(true);
     expect(playedAudio()).toEqual([
       'day/village-has-voted',
+      'day/someone-is-condemned',
       'day/victim-had-a-lover',
       'day/hunter-takes-last-shot',
       'end/villagers-won',
@@ -185,6 +188,7 @@ describe('Post day-vote death scenarios (notes.md)', () => {
     expect(villager.isAlive).toBe(true);
     expect(playedAudio()).toEqual([
       'day/village-has-voted',
+      'day/someone-is-condemned',
       'day/victim-had-a-lover',
       'day/grieving-lover-is-hunter',
       'end/villagers-won',
@@ -236,6 +240,8 @@ describe('Post day-vote death scenarios (notes.md)', () => {
     expect(tieCall?.[1]).toEqual(
       expect.arrayContaining(['VillagerA', 'Werewolf'])
     );
+    expect(playedAudio()).toContain('day/nobody-is-executed');
+    expect(playedAudio()).not.toContain('day/village-has-voted');
   });
 
   it('hunter pick with no pending day-vote resolution falls back to the night flow', () => {

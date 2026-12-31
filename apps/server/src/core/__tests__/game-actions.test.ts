@@ -77,7 +77,9 @@ describe('GameActions', () => {
 
     await gameActions.dayAction();
 
-    expect(io.emit).toHaveBeenCalledWith('night:deaths-announced', deaths);
+    expect(io.emit).toHaveBeenCalledWith('night:deaths-announced', [
+      expect.objectContaining({ playerName: 'Alice' }),
+    ]);
   });
 
   test('loversAction sends each lover the other lover display name', () => {

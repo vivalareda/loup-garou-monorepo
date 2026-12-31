@@ -1,0 +1,45 @@
+{
+  "sky": [{ "at": 0, "sun": 0.7, "over": 2.5 }],
+  "effects": [
+    {
+      "name": "candles",
+      "cues": { "count": 5, "show": 0.0, "out": [[2, 2.1]] }
+    }
+  ],
+  "beats": [
+    { "from": -0.1, "to": 7.0, "in": 0.3, "out": 0.6, "palm": 1 },
+    {
+      "from": 0.1,
+      "to": 1.2,
+      "gaze": [0, 0],
+      "head": [2, 0, 0],
+      "in": 0.2,
+      "browDown": 0.35
+    },
+    {
+      "from": 1.5,
+      "to": 3.1,
+      "gaze": [-33, -14],
+      "head": [6, -4, -16],
+      "browInnerUp": 0.6,
+      "mouthFrown": 0.35
+    },
+    {
+      "from": 3.5,
+      "to": 5.4,
+      "gaze": [0, 0],
+      "head": [2, 0, 0],
+      "lean": 0.7,
+      "browInnerUp": 0.4
+    },
+    {
+      "from": 5.7,
+      "to": 7.0,
+      "gaze": [-33, -14],
+      "head": [6, -4, -16],
+      "lids": 0.4,
+      "browInnerUp": 0.6,
+      "mouthFrown": 0.35
+    }
+  ]
+}

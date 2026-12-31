@@ -7,7 +7,8 @@ import { Banner } from '@/components/ui';
 import { useConnectionStore } from '@/hooks/use-connection-store';
 import { useGameStore } from '@/hooks/use-game-store';
 import { useModalStore } from '@/hooks/use-modal-store';
-import { usePromptReminders } from '@/hooks/use-prompt-reminders';
+import { buzzOnSpareLifeLost } from '@/hooks/spare-life-buzz';
+import { buzz, usePromptReminders } from '@/hooks/use-prompt-reminders';
 import { socket } from '@/utils/sockets';
 
 export default function GameLayout() {
@@ -18,6 +19,7 @@ export default function GameLayout() {
   // Phones lie face down between turns: buzz until a pending prompt is
   // answered
   usePromptReminders();
+  useEffect(() => buzzOnSpareLifeLost(buzz), []);
 
   const { pendingRedirect, setPendingRedirect } = useGameStore();
 

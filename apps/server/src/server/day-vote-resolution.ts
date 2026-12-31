@@ -350,7 +350,8 @@ export class DayVoteResolution {
       if (scapegoat.isAlive) {
         this.killPlayer(scapegoat, 'SCAPEGOAT');
         yield* pause(resolveVerdictPauseMs());
-        yield* this.resolveConsequences(scapegoat, [scapegoat]);
+        // `scapegoat-pays` turned their card over: only those of the others are left
+        yield* this.resolveConsequences(scapegoat);
       }
     });
   }

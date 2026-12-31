@@ -239,7 +239,7 @@ Based on player count (`apps/server/src/core/role-assignment.ts`), from 4 to
 - The remaining players are Villagers
 
 ### Optional Roles
-Roles the creator may turn on, listed in `OPTIONAL_ROLES` (`packages/types/src/role.ts`), which the Village Idiot is in. An entry there, with the role in `roles`, its description and its label (`apps/mobile/lib/game-labels.ts`), is enough for its switch to appear in the options, for the waiting room to name it, and for it to be dealt. What the role does is up to the server's segments. The type checker lists the other places that need it: its icon, its animation and the dashboard's badge.
+Roles the creator may turn on, listed in `OPTIONAL_ROLES` (`packages/types/src/role.ts`). An entry there, with the role in `roles`, its description and its label (`apps/mobile/lib/game-labels.ts`), is enough for its switch to appear in the options, for the waiting room to name it, and for it to be dealt. What the role does is up to the server's segments. The type checker lists the other places that need it: its icon, its animation, the dashboard's badge, and the line the narrator says over its card (`ALONE` in `apps/server/src/server/death-story.ts`). On the TV, its card also needs a face: `apps/tv/web/card-face-<role>.jpg` (440 × 660), named in `FACES` (`apps/tv/src/effects/reveal.js`).
 
 #### Village Idiot (`VILLAGE_IDIOT`)
 1. When the village condemns them, by its vote or by the captain's choice after
@@ -328,13 +328,19 @@ A title on top of the secret role, on unless the lobby's creator turns it off
 An optional role.
 
 1. While they are alive, a tied day vote kills them, tied or not, and spares the
-   tied players. The captain settles nothing. Everyone is told
+   tied players. The captain settles nothing. Everyone is told: their card turns
+   over on the TV during `day/scapegoat-pays` itself, so only the cards of those
+   who die with them turn over afterwards. When they die in any other way, their
+   card has its own line, `reveal/scapegoat`
 2. Before dying, they choose at least one living player, other than themself:
    only those may vote the next day. There is no time limit
 3. When they leave the game before choosing, everyone votes the next day
 4. The choice is public and lasts one day. Players without the vote still take
-   part in the debate and can still be voted for
-5. When none of the chosen players is left to vote, nobody is executed
+   part in the debate and can still be voted for. The narrator says
+   that the vote is limited (`day/only-the-chosen-vote`) as the debate begins,
+   or as the vote opens when there is no debate
+5. When none of the chosen players is left to vote, nobody is executed, and the
+   narrator does not call the vote
 6. Two chosen players can tie: the captain settles it, even without the right to
    vote
 

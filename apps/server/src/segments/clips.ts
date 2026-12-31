@@ -60,6 +60,7 @@ export const CLIPS = [
   // Only with the optional roles
   'reveal/elder',
   'reveal/guard',
+  'reveal/scapegoat',
   'reveal/lovers',
   'reveal/hunter-and-target',
   'reveal/hunter-lover-and-target',
@@ -84,10 +85,10 @@ export const CLIPS = [
   // Instead of `someone-is-condemned`, after a vote or the captain's choice:
   // the condemned is the village idiot, who lives on
   'day/idiot-is-pardoned',
-  // Instead of all of these, when the scapegoat dies for the tied players: they
-  // choose who votes tomorrow
+  // Instead of all of these, when the scapegoat dies for the tied players: their
+  // card turns over meanwhile, and they choose who votes tomorrow
   'day/scapegoat-pays',
-  // The day after, once the debate begins
+  // The day after, once `debate-begins` or `vote-begins` was said
   'day/only-the-chosen-vote',
   // Instead of all of these, when nobody settles a tie or nobody may vote
   'day/nobody-is-executed',

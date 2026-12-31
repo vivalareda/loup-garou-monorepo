@@ -12,6 +12,7 @@ const ALONE = {
   WITCH: 'reveal/witch',
   ELDER: 'reveal/elder',
   GUARD: 'reveal/guard',
+  SCAPEGOAT: 'reveal/scapegoat',
 } satisfies Record<Role, Clip>;
 
 export type DeathStory = {

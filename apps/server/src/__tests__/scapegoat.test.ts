@@ -20,7 +20,7 @@ const SCAPEGOAT = 6;
 const AFTER_GRACE_MS = 301_000;
 const HOUR_MS = 60 * 60_000;
 
-/** No time limits: the vote opens as soon as the deaths are told. */
+/** No time limits: the vote opens as soon as the dawn is told. */
 const NO_DEBATE: LobbySettings = {
   expectedPlayers: null,
   werewolfCount: null,
@@ -33,16 +33,11 @@ type Night = {
   poisoned?: number;
 };
 
-const lastClip = (table: Table) => table.clips.at(-1);
-
 /** What each phone was already seen to receive, by phone. */
 const readFrames = new WeakMap<Phone, number>();
 
-/**
- * Plays the night, everyone answering at once, until the village votes, or
- * first debates if it does, or learns that nobody may vote.
- */
-async function sleepUntilDay(
+/** Everyone answers the night at once, until the vote opens or can't. */
+async function sleepUntilVote(
   table: Table,
   { lovers = [2, 4], victim, poisoned }: Night
 ) {
@@ -66,15 +61,13 @@ async function sleepUntilDay(
     })
   );
 
-  const actions = table.runtime.segmentsManager.getGameActions();
-  const dawns = table.phone(0).count('night:deaths-announced');
+  const gameActions = table.runtime.segmentsManager.getGameActions();
+  const told = table.clips.length;
 
   for (let step = 0; step < 1000; step++) {
     if (
-      table.phone(0).count('night:deaths-announced') > dawns &&
-      (actions.isDiscussionActive() ||
-        actions.isDayVotingOpen() ||
-        lastClip(table) === 'day/nobody-is-executed')
+      gameActions.isDayVotingOpen() ||
+      table.clips.slice(told).includes('day/nobody-is-executed')
     ) {
       return;
     }
@@ -91,7 +84,7 @@ async function sleepUntilDay(
     }
   }
 
-  throw new Error('Day never came');
+  throw new Error('The village never voted');
 }
 
 const livingPhones = (table: Table) =>
@@ -115,9 +108,11 @@ async function playUntilTie(
   accused: number[],
   night: Partial<Night> = {}
 ) {
-  await sleepUntilDay(table, { victim: 8, ...night });
+  await sleepUntilVote(table, { victim: 8, ...night });
   await vote(table, ...accused);
 }
+
+const lastClip = (table: Table) => table.clips.at(-1);
 
 const dayDeaths = (table: Table) =>
   table
@@ -154,15 +149,8 @@ const askedSince = (table: Table, before: number[]) =>
     )
     .map((phone) => phone.name);
 
-const seat = (
-  captains: number[] = [],
-  roles = ROLES,
-  debateSeconds: number | null = null
-) =>
-  seatTable(roles, CLIP_MS, {
-    captains,
-    settings: { ...NO_DEBATE, debateSeconds },
-  });
+const seat = (captains: number[] = [], roles = ROLES) =>
+  seatTable(roles, CLIP_MS, { captains, settings: NO_DEBATE });
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -228,15 +216,33 @@ describe('a tie while the scapegoat lives', () => {
       expect(phone.count('day:vote-tie')).toBe(0);
     }
 
-    expect(table.clips.filter((clip) => clip.startsWith('day/'))).toEqual([
+    // Whose clip turned their card over: nobody else's is left
+    expect(table.clips.slice(table.clips.indexOf('day/vote-begins'))).toEqual([
       'day/vote-begins',
       'day/scapegoat-pays',
+      'night/village-falls-asleep-short',
     ]);
+  });
+
+  it.each([
+    { how: 'at night', night: { victim: SCAPEGOAT } },
+    { how: 'voted out', night: { victim: 8 } },
+  ])('turns their card over like any other ($how)', async ({ how, night }) => {
+    const table = seat();
+    await sleepUntilVote(table, night);
+
+    if (how === 'voted out') {
+      await vote(table, SCAPEGOAT);
+      await table.untilPhase('SEER');
+    }
+
+    expect(table.clips).toContain('reveal/scapegoat');
+    expect(table.phone(0).count('day:scapegoat-pays')).toBe(0);
   });
 
   it('changes nothing for a vote that condemns someone', async () => {
     const table = seat([5]);
-    await sleepUntilDay(table, { victim: 8 });
+    await sleepUntilVote(table, { victim: 8 });
     await vote(table, 1);
     await table.untilPhase('SEER');
 
@@ -268,8 +274,13 @@ describe('a tie while the scapegoat lives', () => {
       ['p6', 'SCAPEGOAT'],
       ['p5', 'PARTNER_SUICIDE'],
     ]);
-    expect(lastClip(table)).toBe('night/village-falls-asleep-short');
-    expect(table.clips).toContain('day/victim-had-a-lover');
+    expect(table.clips.slice(-4)).toEqual([
+      'day/scapegoat-pays',
+      'day/victim-had-a-lover',
+      // Theirs alone: the scapegoat's card is already turned
+      'reveal/villager',
+      'night/village-falls-asleep-short',
+    ]);
     // Nobody can expect a vote from them any more
     expect(table.phone(0).last('day:vote-limited')).toEqual([
       { day: 'tomorrow', voterNames: ['p1'] },
@@ -290,6 +301,11 @@ describe('a tie while the scapegoat lives', () => {
       ['p6', 'SCAPEGOAT'],
       ['p3', 'PARTNER_SUICIDE'],
       ['p5', 'HUNTER_REVENGE'],
+    ]);
+    expect(table.clips.slice(-3)).toEqual([
+      'hunter/fires',
+      'reveal/hunter-and-target',
+      'night/village-falls-asleep-short',
     ]);
     expect(table.phone(0).last('day:vote-limited')).toEqual([
       { day: 'tomorrow', voterNames: ['p1'] },
@@ -419,7 +435,7 @@ describe('choosing tomorrow’s voters', () => {
     expect(table.livingNames()).toHaveLength(7);
 
     const before = countAsked(table);
-    await sleepUntilDay(table, { victim: 7 });
+    await sleepUntilVote(table, { victim: 7 });
     expect(askedSince(table, before)).toEqual(
       expect.arrayContaining(['p0', 'p1', 'p2', 'p3', 'p4', 'p5'])
     );
@@ -453,18 +469,9 @@ describe('choosing tomorrow’s voters', () => {
 describe('the day after', () => {
   let table: Table;
 
-  const chosenOnce = async (
-    voters: number[],
-    debateSeconds: number | null = null
-  ) => {
-    table = seat([5], ROLES, debateSeconds);
-    await sleepUntilDay(table, { victim: 8 });
-
-    if (debateSeconds !== null) {
-      await table.untilPrompted(table.phone(0), 'day:voting-phase-start');
-    }
-
-    await vote(table, 0, 1);
+  const chosenOnce = async (voters: number[], captains: number[] = [5]) => {
+    table = seat(captains);
+    await playUntilTie(table, [0, 1]);
     await choose(table, ...voters);
     await table.untilPhase('SEER');
   };
@@ -472,17 +479,16 @@ describe('the day after', () => {
   it('only lets the chosen vote, for anybody, without waiting for others', async () => {
     await chosenOnce([1, 2, 5]);
     const before = countAsked(table);
-    await sleepUntilDay(table, { victim: 7 });
+    await sleepUntilVote(table, { victim: 7 });
 
     expect(table.clips.slice(-2)).toEqual([
       'day/vote-begins',
       'day/only-the-chosen-vote',
     ]);
-    expect(table.phone(0).last('day:vote-limited')).toEqual([
+    const others = table.phone(0);
+    expect(others.last('day:vote-limited')).toEqual([
       { day: 'today', voterNames: ['p1', 'p2', 'p5'] },
     ]);
-
-    const others = table.phone(0);
     expect(askedSince(table, before)).toEqual(['p1', 'p2', 'p5']);
     expect(others.last('game:countdown')).toEqual(['DAY', null]);
 
@@ -504,18 +510,14 @@ describe('the day after', () => {
     expect(dayDeaths(table)).toEqual([['p0', 'DAY_VOTE']]);
   });
 
-  it('tells a phone that comes back, at night, in the debate and in the vote', async () => {
-    await chosenOnce([1, 5], 120);
+  it('tells a phone that comes back, at night and in the vote', async () => {
+    await chosenOnce([1, 5]);
     const [chosen, other] = [table.phone(1), table.phone(2)];
     // Nothing is told at night, and nothing is forgotten
     chosen.drop();
     expect(chosen.rejoin().news).toBeUndefined();
 
-    await sleepUntilDay(table, { victim: 7 });
-    expect(table.clips.slice(-2)).toEqual([
-      'day/debate-begins-short',
-      'day/only-the-chosen-vote',
-    ]);
+    await sleepUntilVote(table, { victim: 7 });
 
     for (const phone of [chosen, other]) {
       phone.drop();
@@ -525,7 +527,6 @@ describe('the day after', () => {
       });
     }
 
-    await table.untilPrompted(chosen, 'day:voting-phase-start');
     chosen.drop();
     other.drop();
     expect(other.rejoin().pendingPrompt).toBeUndefined();
@@ -534,13 +535,13 @@ describe('the day after', () => {
 
   it('goes back to normal the next day', async () => {
     await chosenOnce([1]);
-    await sleepUntilDay(table, { victim: 7 });
+    await sleepUntilVote(table, { victim: 7 });
     table.phone(1).send('day:player-voted', table.phone(5).sid);
     await table.untilPhase('SEER');
     expect(dayDeaths(table)).toEqual([['p5', 'DAY_VOTE']]);
 
     const before = countAsked(table);
-    await sleepUntilDay(table, { victim: 1 });
+    await sleepUntilVote(table, { victim: 1 });
     expect(lastClip(table)).toBe('day/vote-begins');
     expect(askedSince(table, before)).toEqual(
       expect.arrayContaining(['p0', 'p2', 'p3', 'p4'])
@@ -550,8 +551,8 @@ describe('the day after', () => {
   });
 
   it('leaves a tie between two chosen voters to a captain who may not vote', async () => {
-    await chosenOnce([1, 2]);
-    await sleepUntilDay(table, { victim: 7 });
+    await chosenOnce([1, 2], [5]);
+    await sleepUntilVote(table, { victim: 7 });
     table.phone(1).send('day:player-voted', table.phone(2).sid);
     table.phone(2).send('day:player-voted', table.phone(1).sid);
     const captain = table.phone(5);
@@ -562,9 +563,28 @@ describe('the day after', () => {
     expect(dayDeaths(table)).toEqual([['p1', 'DAY_VOTE']]);
   });
 
+  it('tells who may vote before the debate, when it has a limit', async () => {
+    table = seatTable(ROLES, CLIP_MS, {
+      captains: [5],
+      settings: { ...NO_DEBATE, debateSeconds: 60 },
+    });
+    await playUntilTie(table, [0, 1]);
+    await choose(table, 1);
+    await table.untilPhase('SEER');
+    const start = table.clips.length;
+    await sleepUntilVote(table, { victim: 7 });
+
+    const clips = table.clips.slice(start);
+    expect(clips.slice(clips.indexOf('reveal/villager') + 1)).toEqual([
+      'day/debate-begins-short',
+      'day/only-the-chosen-vote',
+      'day/vote-begins',
+    ]);
+  });
+
   it('counts on the chosen who survived the night', async () => {
     await chosenOnce([1, 7]);
-    await sleepUntilDay(table, { victim: 7 });
+    await sleepUntilVote(table, { victim: 7 });
     expect(table.phone(0).last('day:vote-limited')).toEqual([
       { day: 'today', voterNames: ['p1'] },
     ]);
@@ -576,16 +596,18 @@ describe('the day after', () => {
   it('executes nobody when the night took every chosen voter', async () => {
     await chosenOnce([1, 7]);
     const before = countAsked(table);
-    const told = table.clips.length;
-    await sleepUntilDay(table, { victim: 7, poisoned: 1 });
-    expect(table.clips.slice(told)).not.toContain('day/vote-begins');
+    await sleepUntilVote(table, { victim: 7, poisoned: 1 });
     expect(table.clips).not.toContain('day/only-the-chosen-vote');
     expect(table.phone(0).last('day:vote-limited')).toEqual([
       { day: 'today', voterNames: [] },
     ]);
 
     expect(askedSince(table, before)).toEqual([]);
-    expect(lastClip(table)).toBe('day/nobody-is-executed');
+    // Nobody is called to a vote that can't take place
+    expect(table.clips.slice(-2)).toEqual([
+      'reveal/several',
+      'day/nobody-is-executed',
+    ]);
     expect(table.phone(0).last('game:countdown')).toEqual(['DAY', null]);
     await table.untilPhase('SEER');
     expect(table.livingNames()).toHaveLength(5);
@@ -593,7 +615,7 @@ describe('the day after', () => {
 
   it('executes nobody when the last chosen voters leave during the vote', async () => {
     await chosenOnce([1, 5]);
-    await sleepUntilDay(table, { victim: 7 });
+    await sleepUntilVote(table, { victim: 7 });
     table.phone(5).send('day:player-voted', table.phone(0).sid);
     table.phone(5).drop();
     table.phone(1).drop();
@@ -608,7 +630,7 @@ describe('the day after', () => {
 
   it('executes nobody when the last chosen voter dies of grief during the vote', async () => {
     await chosenOnce([4]);
-    await sleepUntilDay(table, { victim: 7 });
+    await sleepUntilVote(table, { victim: 7 });
     // p2 and p4 are in love
     table.phone(2).drop();
     await vi.advanceTimersByTimeAsync(AFTER_GRACE_MS);

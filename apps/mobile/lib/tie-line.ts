@@ -9,24 +9,21 @@ export function listNames(names: readonly string[]) {
 
 /**
  * What a phone says of the day's tied vote, as a game may have no narrator to
- * say it; null when there was no tie. The captain is only named until the tie
- * is settled.
+ * say it; null when there was no tie, or once someone was eliminated: they tell
+ * the table themself. The captain is only named until the tie is settled.
  */
 export function describeTie({
   dayVoteTie,
   dayDeaths,
   tieCaptainName,
 }: VillageNews) {
-  if (dayVoteTie.length === 0) {
+  const hasVictim = dayDeaths.some((death) => death.cause === 'DAY_VOTE');
+
+  if (dayVoteTie.length === 0 || hasVictim) {
     return null;
   }
 
   const tie = `Égalité entre ${listNames(dayVoteTie)}`;
-  const victim = dayDeaths.find((death) => death.cause === 'DAY_VOTE');
-
-  if (victim) {
-    return `${tie} : ${victim.playerName} est éliminé.`;
-  }
 
   if (tieCaptainName === undefined) {
     return `${tie} : personne n’est éliminé.`;

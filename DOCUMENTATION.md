@@ -146,17 +146,16 @@ The game follows a structured sequence of segments that repeat each night/day cy
 - **`game:countdown`** `(phase: CountdownPhase, remainingMs: number | null)` - The day's debate or a segment starts waiting; `null` when it has no time limit
 
 #### Village News
-What every phone shows, living or dead, until the next night. A reconnecting player gets it back in `game:snapshot` (`news`).
+What every phone is told, living or dead, until the next night. It only shows how a tied vote ends and, to the dead, what killed them: the players tell the table the rest. A reconnecting player gets it back in `game:snapshot` (`news`).
 - **`night:deaths-announced`** `(deaths: DeathInfo[])` - Who died in the night (empty: nobody), once the narrator has said it. Without the cause, which only the dead player's own phone gets
-- **`day:votes-revealed`** `(votes: DayVote[])` - Who voted for whom, once the vote is closed. Nothing about the votes is sent before
-- **`day:deaths-announced`** `(deaths: DeathInfo[])` - Who died during the day so far: the vote, then the deaths that follow from it
+- **`day:deaths-announced`** `(deaths: DeathInfo[])` - Who died during the day so far: the vote, then the deaths that follow from it. Who voted for whom never leaves the server
 
 #### Cupid Events
 - **`cupid:pick-required`** `()` - Prompts Cupid to select lovers
 
 #### Werewolf Events  
 - **`werewolf:pick-required`** `()` - Prompts werewolves to vote for victim
-- **`werewolf:current-votes`** `(voteTallies: VoteTallies)` - Broadcasts current vote status to werewolves
+- **`werewolf:current-votes`** `(votes: WerewolvesVoteState, voters?: WerewolvesVoters)` - Tells the living werewolves, and nobody else, how many of them want each player and their names. Sent again when a vote changes, and when anyone leaves or reconnects during their turn. The vote of a werewolf who is away does not count and is left out
 
 #### Alert Events
 - **`alert:player-is-lover`** `(loverName: string)` - Notifies player they are a lover

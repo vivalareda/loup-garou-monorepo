@@ -19,7 +19,7 @@ const ROLES: Role[] = [
   'VILLAGER',
 ];
 
-const AFTER_GRACE_MS = 91_000;
+const AFTER_GRACE_MS = 301_000;
 const HOUR_MS = 60 * 60_000;
 
 const NO_LIMITS: LobbySettings = {

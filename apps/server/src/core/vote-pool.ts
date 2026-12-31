@@ -15,11 +15,6 @@ export class VotePool {
     return this.votes.get(voterSid);
   }
 
-  /** Every vote, as [voterSid, targetSid]. */
-  entries() {
-    return [...this.votes.entries()];
-  }
-
   hasVote(voterSid: string) {
     return this.votes.has(voterSid);
   }
@@ -65,6 +60,21 @@ export class VotePool {
     }
 
     return tallies;
+  }
+
+  /** Who votes for each target, among `voterSids`. */
+  votersByTarget(voterSids: readonly string[]) {
+    const voters: Record<string, string[]> = {};
+
+    for (const voterSid of voterSids) {
+      const targetSid = this.votes.get(voterSid);
+
+      if (targetSid !== undefined) {
+        (voters[targetSid] ??= []).push(voterSid);
+      }
+    }
+
+    return voters;
   }
 
   /**

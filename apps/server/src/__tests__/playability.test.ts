@@ -84,6 +84,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 
   if (errors.mock.calls.length > 0) {
@@ -96,6 +97,8 @@ describe('a table that plays through its phones locking', () => {
   let phones: Phone[];
 
   beforeEach(() => {
+    // Shorter than by default, so that it can run out within one turn
+    vi.stubEnv('DISCONNECT_GRACE_MS', '90000');
     table = seatTable(ROLES);
     ({ phones } = table);
   });
@@ -846,8 +849,7 @@ describe('the lobby', () => {
       phone.drop();
     }
 
-    await vi.advanceTimersByTimeAsync(91_000);
-    expect(table.phase()).toBe('FINISHED');
+    await table.untilPhase('FINISHED');
 
     const newcomer = table.phone(0);
     newcomer.connect();

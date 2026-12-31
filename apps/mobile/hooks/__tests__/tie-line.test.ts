@@ -48,7 +48,7 @@ describe('describeTie', () => {
     );
   });
 
-  it('only tells the outcome once it is settled', () => {
+  it('says nothing more once someone is eliminated, nor who', () => {
     expect(
       describeTie(
         news({
@@ -56,6 +56,6 @@ describe('describeTie', () => {
           dayDeaths: [death('Eve', 'LEFT_GAME'), death('Bob', 'DAY_VOTE')],
         })
       )
-    ).toBe('Égalité entre Ann et Bob : Bob est éliminé.');
+    ).toBeNull();
   });
 });

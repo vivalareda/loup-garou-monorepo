@@ -44,7 +44,11 @@ type EventType =
   | 'captain'
   | Lowercase<Role>;
 
+/** How many werewolves vote for each player, by the target's socket ID. */
 export type WerewolvesVoteState = Record<string, number>;
+
+/** The names of the werewolves voting for each player, by the same key. */
+export type WerewolvesVoters = Record<string, string[]>;
 
 export type GamePhase = SegmentType | 'LOBBY' | 'FINISHED';
 
@@ -77,18 +81,13 @@ export type PlayerGameSnapshot = {
   settings?: LobbySettings;
 };
 
-/** One player's vote against another, by name. */
-export type DayVote = { voterName: string; targetName: string };
-
 /**
- * The day's public news: who died in the night, who voted for whom and how
- * that ended. The next night clears it.
+ * The day's public news: who died in the night, how the vote ended and who
+ * died of it, never who voted for whom. The next night clears it.
  */
 export type VillageNews = {
   nightDeaths: DeathInfo[];
   dayDeaths: DeathInfo[];
-  /** Who voted for whom; absent until the vote is over. */
-  dayVotes?: DayVote[];
   /** The tied players' names when the day vote ended in a tie. */
   dayVoteTie: string[];
   /**
@@ -159,7 +158,12 @@ export type ServerToClientEvents = EventMap<{
   'seer:vision-result': (playerName: string, role: Role) => void;
 
   'werewolf:pick-required': () => void;
-  'werewolf:current-votes': (currentvotes: WerewolvesVoteState) => void;
+  // Living werewolves only, on every change: the votes that count, and whose
+  // they are. Servers from before `voters` leave it out
+  'werewolf:current-votes': (
+    currentvotes: WerewolvesVoteState,
+    voters?: WerewolvesVoters
+  ) => void;
   'werewolf:voting-complete': () => void;
   'werewolf:player-update-vote': (
     targetPlayer: string,
@@ -176,8 +180,6 @@ export type ServerToClientEvents = EventMap<{
 
   // Day phase events
   'day:voting-phase-start': () => void;
-  // The vote is over: who voted for whom. Nobody is told anything before
-  'day:votes-revealed': (votes: DayVote[]) => void;
   // `captainName` settles it (and is spared, when tied): someone will die of
   // it. Without one, nobody does. Sent again without one if the captain leaves
   // before choosing
@@ -310,7 +312,6 @@ const serverEventNames: Record<keyof ServerToClientEvents, true> = {
   'witch:pick-poison-player': true,
   'night:deaths-announced': true,
   'day:voting-phase-start': true,
-  'day:votes-revealed': true,
   'day:vote-tie': true,
   'day:deaths-announced': true,
   'hunter:pick-required': true,

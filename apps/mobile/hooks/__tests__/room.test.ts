@@ -158,7 +158,7 @@ const finishInRoomA = () => {
   });
   useGameStore.setState({
     currentPhase: 'FINISHED',
-    news: { nightDeaths: [], dayDeaths: [], dayVoteTie: [], dayVotes: [] },
+    news: { nightDeaths: [], dayDeaths: [], dayVoteTie: [] },
     gameResult: { winningFaction: 'villagers', players: [] },
     isCaptain: true,
   });

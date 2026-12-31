@@ -2,18 +2,18 @@ import { isGamePlayer } from '@repo/types';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { RoleCard } from '@/components/role-card';
-import { VillageNewsPanel } from '@/components/village-news';
+import { TieNotice } from '@/components/tie-notice';
 import { Backdrop, Banner, Button } from '@/components/ui';
 import { useGameStore } from '@/hooks/use-game-store';
 import { usePlayerStore } from '@/hooks/use-player-store';
 import { palette } from '@/lib/palette';
+import { describeTie } from '@/lib/tie-line';
 import { socket } from '@/utils/sockets';
 
 /**
- * The screen a living player keeps through the game: their role card, what
- * the village was told today, and the vote button while it debates. Prompts
- * open above it. From the end of the vote until nightfall, who voted for whom
- * takes the card's place.
+ * The screen a living player keeps through the game: their role card, the
+ * vote button while the village debates, and how a tied vote ends. Prompts
+ * open above it.
  */
 export default function GameInterface() {
   const { player, isAlive } = usePlayerStore();
@@ -27,7 +27,7 @@ export default function GameInterface() {
     news,
   } = useGameStore();
 
-  /** The height the news and the button leave to the card, once measured. */
+  /** The height the tie and the button leave to the card, once measured. */
   const [cardRoom, setCardRoom] = useState<number>();
 
   // Socket listeners (game events + store listeners) are mounted once in
@@ -61,33 +61,27 @@ export default function GameInterface() {
     return null;
   }
 
+  const tie = news && describeTie(news);
   const canStartVote = isAlive && countdown?.phase === 'DAY-DISCUSSION';
-  const hasVoted = news?.dayVotes !== undefined;
 
   return (
     <Backdrop variant="moonlit">
-      {news && hasVoted ? (
-        <View className="flex-1 justify-center px-6 py-4">
-          <VillageNewsPanel news={news} />
-        </View>
-      ) : (
-        <View
-          className="flex-1 items-center justify-center px-6"
-          onLayout={(event) => setCardRoom(event.nativeEvent.layout.height)}
-        >
-          <RoleCard
-            availableHeight={cardRoom}
-            isCaptain={isCaptain}
-            loverPartnerName={loverPartnerName}
-            role={player.role}
-          />
-        </View>
-      )}
+      <View
+        className="flex-1 items-center justify-center px-6"
+        onLayout={(event) => setCardRoom(event.nativeEvent.layout.height)}
+      >
+        <RoleCard
+          availableHeight={cardRoom}
+          isCaptain={isCaptain}
+          loverPartnerName={loverPartnerName}
+          role={player.role}
+        />
+      </View>
 
-      {(actionError || canStartVote || (news && !hasVoted)) && (
+      {(actionError || canStartVote || tie) && (
         <View className="gap-3 px-6 pb-4">
           {actionError && <Banner tone="error">{actionError}</Banner>}
-          {news && !hasVoted && <VillageNewsPanel news={news} />}
+          {tie && <TieNotice tie={tie} />}
           {canStartVote && (
             <Button
               label="Passer au vote"

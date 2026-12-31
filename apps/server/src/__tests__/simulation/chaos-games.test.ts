@@ -85,6 +85,8 @@ class CarelessPlayer {
   private roster = new Map<string, string>();
   private hunterTargets: string[] = [];
   private captainTargets: string[] = [];
+  /** Whom the werewolves lean towards, from the votes they are shown. */
+  private packTarget: string | undefined;
 
   constructor(phone: Phone, role: Role, random: Random) {
     this.phone = phone;
@@ -114,7 +116,7 @@ class CarelessPlayer {
     if (this.random() < 0.004) {
       this.phone.drop();
       // Mostly a locked phone, sometimes gone past the grace period
-      this.backInSteps = Math.ceil(this.random() ** 3 * 200);
+      this.backInSteps = Math.ceil(this.random() ** 3 * 600);
 
       return;
     }
@@ -142,6 +144,10 @@ class CarelessPlayer {
     // Half of them never close it, or have an app from before that
     if (event === 'seer:vision-result' && this.random() < 0.5) {
       this.phone.send('seer:closed-vision');
+    }
+
+    if (event === 'werewolf:current-votes') {
+      this.hearPack();
     }
 
     if (event === 'hunter:pick-required') {
@@ -190,6 +196,31 @@ class CarelessPlayer {
     }
   }
 
+  /** Another werewolf voted: whoever disagrees thinks again. */
+  private hearPack() {
+    const [, voters = {}] = this.phone.last('werewolf:current-votes');
+
+    // The most wanted, or the first of them, so that every wolf reads the same
+    const [favourite] = Object.keys(voters)
+      .filter((sid) => this.roster.has(sid))
+      .toSorted()
+      .toSorted((a, b) => (voters[b]?.length ?? 0) - (voters[a]?.length ?? 0));
+
+    this.packTarget = favourite;
+
+    const hasVoted = Object.values(voters).some((names) =>
+      names.includes(this.phone.name)
+    );
+
+    if (
+      hasVoted &&
+      favourite &&
+      !voters[favourite]?.includes(this.phone.name)
+    ) {
+      this.ask('werewolf:pick-required');
+    }
+  }
+
   private ask(prompt: Prompt) {
     this.prompt = prompt;
     const neverAnswers = this.random() < 0.1;
@@ -224,7 +255,7 @@ class CarelessPlayer {
       ],
       'alert:player-is-lover': [],
       'seer:pick-required': [target],
-      // They look at the lowest socket ID, or could never agree by chance
+      // They follow the pack, or could never agree by chance
       'werewolf:pick-required': [this.agreedVictim()],
       'witch:can-heal': [],
       'witch:pick-poison-player': [target],
@@ -261,10 +292,13 @@ class CarelessPlayer {
 
     const [targets] = this.phone.last('lobby:villagers-list');
 
-    return targets
+    const living = targets
       .map((villager) => villager.socketId)
-      .filter((sid) => this.roster.has(sid))
-      .toSorted()[0];
+      .filter((sid) => this.roster.has(sid));
+
+    return (
+      living.find((sid) => sid === this.packTarget) ?? living.toSorted()[0]
+    );
   }
 }
 
@@ -348,6 +382,47 @@ function referee(table: Table, players: CarelessPlayer[], watcher: Phone) {
     );
     check(didWin === shouldWin, `${phone.name} was told the wrong fate`);
   }
+
+  const wolves = players.filter(({ role }) => role === 'WEREWOLF');
+  const wolfNames = wolves.map(({ phone }) => phone.name);
+
+  for (const { phone } of players) {
+    const votes = phone.received.filter(
+      ({ event }) => event === 'werewolf:current-votes'
+    );
+
+    check(
+      votes.length === 0 || wolfNames.includes(phone.name),
+      `${phone.name} was told the werewolves' votes`
+    );
+
+    for (const { args } of votes) {
+      // SAFETY: the args of a frame sent as this event
+      const [tallies, voters = {}] = args as Parameters<
+        ServerToClientEvents['werewolf:current-votes']
+      >;
+
+      const counted = Object.fromEntries(
+        Object.entries(voters).map(([sid, names]) => [sid, names.length])
+      );
+
+      check(
+        JSON.stringify(counted) === JSON.stringify(tallies),
+        `the votes don't add up: ${JSON.stringify(args)}`
+      );
+      check(
+        Object.values(voters)
+          .flat()
+          .every((name) => wolfNames.includes(name)),
+        `not a werewolf's vote: ${JSON.stringify(voters)}`
+      );
+    }
+  }
+
+  check(
+    watcher.count('werewolf:current-votes') === 0,
+    "the watcher was told the werewolves' votes"
+  );
 
   const told = toldDeaths(watcher);
   check(new Set(told).size === told.length, `told twice: ${told.join()}`);

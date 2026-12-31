@@ -75,12 +75,9 @@ describe('useGameStore socket listeners', () => {
       },
     ];
 
-    const votes = [{ voterName: 'Ann', targetName: 'Carl' }];
-
     useGameStore.getState().initializeSocketListeners(server.socket);
     server.send('game:phase-changed', 'DAY');
     server.send('night:deaths-announced', deaths);
-    server.send('day:votes-revealed', votes);
     server.send('day:vote-tie', ['Carl', 'Bob']);
     server.send('day:deaths-announced', deaths);
 
@@ -89,7 +86,6 @@ describe('useGameStore socket listeners', () => {
     expect(useGameStore.getState().news).toEqual({
       nightDeaths: received,
       dayDeaths: received,
-      dayVotes: votes,
       dayVoteTie: ['Carl', 'Bob'],
     });
 
@@ -103,6 +99,24 @@ describe('useGameStore socket listeners', () => {
       dayDeaths: [],
       dayVoteTie: [],
     });
+  });
+
+  it('shows whose the werewolves’ votes are, when the server says', () => {
+    useGameStore.getState().initializeSocketListeners(server.socket);
+    server.send(
+      'werewolf:current-votes',
+      { 'bob-sid': 1 },
+      { 'bob-sid': ['Ann'] }
+    );
+    expect(useGameStore.getState().werewolfVotes).toEqual({ 'bob-sid': 1 });
+    expect(useGameStore.getState().werewolfVoters).toEqual({
+      'bob-sid': ['Ann'],
+    });
+
+    // One older than the app
+    server.send('werewolf:current-votes', { 'bob-sid': 2 });
+    expect(useGameStore.getState().werewolfVotes).toEqual({ 'bob-sid': 2 });
+    expect(useGameStore.getState().werewolfVoters).toEqual({});
   });
 
   it('names the captain only while a tie is theirs to settle', () => {

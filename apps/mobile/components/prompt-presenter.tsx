@@ -187,12 +187,12 @@ function buildPrompt(type: PromptType, context: PromptContext): ModalData {
     case 'SCAPEGOAT':
       return {
         type: 'selection',
-        title: 'Vous payez pour les autres. Qui votera demain ?',
+        title: 'Choisissez ceux qui voteront demain',
         icon: 'SCAPEGOAT',
         // As many as they like
         data: socketIds(context.scapegoatTargets),
         disableButtonCondition: (picks: string[]) => picks.length === 0,
-        confirmLabel: 'Donner le droit de vote',
+        confirmLabel: 'Désigner',
         onConfirm: (picks: string[]) =>
           socket.emit('scapegoat:picked-voters', picks),
       };

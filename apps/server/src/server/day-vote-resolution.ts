@@ -304,7 +304,11 @@ export class DayVoteResolution {
   runWithoutVoters() {
     return this.segmentsManager.runResolution(
       Effect.gen({ self: this }, function* () {
-        yield* this.play('day/nobody-is-executed');
+        // Without a narrator, leave everyone time to read it on the phones
+        yield* Effect.all(
+          [this.play('day/nobody-is-executed'), pause(resolveVerdictPauseMs())],
+          { concurrency: 'unbounded', discard: true }
+        );
         yield* this.endDay();
       })
     );

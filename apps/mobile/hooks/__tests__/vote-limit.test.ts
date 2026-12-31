@@ -23,10 +23,10 @@ describe('describeVoteLimit', () => {
 
   it('names who may vote, today or tomorrow', () => {
     expect(describeVoteLimit(news(today))).toBe(
-      'Droit de vote aujourd’hui : Ann et Bob.'
+      'Droit de vote aujourd’hui\u00A0: Ann et Bob.'
     );
     expect(describeVoteLimit(news(tomorrow, []))).toBe(
-      'Droit de vote demain : Ann.'
+      'Droit de vote demain\u00A0: Ann.'
     );
   });
 
@@ -35,8 +35,11 @@ describe('describeVoteLimit', () => {
   });
 
   it('says it when none of the chosen players is left', () => {
-    expect(describeVoteLimit(news({ ...today, voterNames: [] }, []))).toBe(
+    expect(describeVoteLimit(news({ ...today, voterNames: [] }))).toBe(
       'Personne n’a le droit de vote aujourd’hui.'
+    );
+    expect(describeVoteLimit(news({ ...today, voterNames: [] }, []))).toBe(
+      'Faute de votants, personne n’est éliminé.'
     );
     expect(describeVoteLimit(news({ ...tomorrow, voterNames: [] }))).toBe(
       'Personne n’aura le droit de vote demain.'

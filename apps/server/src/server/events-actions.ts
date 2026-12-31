@@ -156,10 +156,10 @@ export class EventsActions {
 
   /**
    * Resolve the day vote when every required (living, connected) player
-   * has voted, or nobody who may vote is left. Also called when a player disconnects, since that can be
-   * the event that completes the vote. The vote closes right then: the
-   * resolution narrates for a while, and nothing in the meantime may
-   * resolve the same votes again.
+   * has voted, or nobody who may vote is left. Also called when a player
+   * disconnects, since that can be the event that completes the vote. The
+   * vote closes right then: the resolution narrates for a while, and nothing
+   * in the meantime may resolve the same votes again.
    */
   async tryCompleteDayVote() {
     const gameActions = this.segmentsManager.getGameActions();

@@ -102,7 +102,15 @@ type Seating = {
   /** The seats that may be drawn as captain, in that order: the others'
    * apps don't know about captains. */
   captains?: readonly number[];
+  /** What the creator chose; unless it says otherwise, a 2-minute debate, so
+   * that the vote opens without a tap. */
   settings?: LobbySettings;
+};
+
+const SHORT_DEBATE: LobbySettings = {
+  expectedPlayers: null,
+  werewolfCount: null,
+  debateSeconds: 120,
 };
 
 /**
@@ -113,8 +121,9 @@ type Seating = {
 export function seatTable(
   roles: readonly Role[],
   clipMs = CLIP_MS,
-  { captains = [], settings }: Seating = {}
+  { captains = [], settings: chosen }: Seating = {}
 ) {
+  const settings = { ...SHORT_DEBATE, ...chosen };
   const captainNames = captains.map((seat) => `p${seat}`);
 
   vi.spyOn(Game.prototype, 'pickRandom').mockImplementation((items) =>

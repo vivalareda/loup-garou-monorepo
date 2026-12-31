@@ -9,8 +9,8 @@ import type { SegmentsManager } from '@/segments/segments-manager';
 import type { Broadcaster } from '@/server/broadcaster';
 
 /**
- * Silence after the narrator asks for the name of whoever was voted out: a
- * recording can't say it, so the table does.
+ * Silence after each death of the day: a recording can't say the name, so the
+ * table reads it on the phones. The night then clears it.
  */
 const resolveVerdictPauseMs = () => resolveMs('VERDICT_PAUSE_MS', 4000);
 
@@ -346,6 +346,7 @@ export class DayVoteResolution {
       if (partner?.isAlive) {
         yield* this.play('day/victim-had-a-lover');
         this.killPlayer(partner, 'PARTNER_SUICIDE');
+        yield* pause(resolveVerdictPauseMs());
         yield* this.resolveConsequences(partner, true);
       }
 
@@ -367,6 +368,7 @@ export class DayVoteResolution {
 
         if (target?.isAlive) {
           this.killPlayer(target, 'HUNTER_REVENGE');
+          yield* pause(resolveVerdictPauseMs());
           yield* this.resolveConsequences(target);
         }
       }

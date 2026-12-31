@@ -4,6 +4,7 @@ export {
   type ClientToServerEvents,
   type Countdown,
   type CountdownPhase,
+  type DayVote,
   type GamePhase,
   isClientEvent,
   isServerEvent,
@@ -17,6 +18,7 @@ export {
 
 export {
   type ClientAbilities,
+  DEFAULT_LOBBY_SETTINGS,
   type GameEndResult,
   type GamePlayer,
   isGamePlayer,
@@ -24,8 +26,10 @@ export {
   type LobbyPlayer,
   type LobbySettings,
   MAX_PLAYER_COUNT,
+  MAX_TIME_LIMIT_SECONDS,
   maxWerewolfCount,
   MIN_PLAYER_COUNT,
+  MIN_TIME_LIMIT_SECONDS,
   type Player,
   type PlayerGetters,
   type PlayerListItem,

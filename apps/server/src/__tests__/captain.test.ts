@@ -275,7 +275,9 @@ describe('a tied vote', () => {
   });
 
   it('does not reach the captain when the day ends before everyone voted', async () => {
+    vi.stubEnv('DAY_VOTE_TIMEOUT_MS', '600000');
     await seat([6]);
+    vi.unstubAllEnvs();
     table.phone(0).send('day:player-voted', table.phone(1).sid);
     table.phone(1).send('day:player-voted', table.phone(0).sid);
     await table.untilPhase('SEER');

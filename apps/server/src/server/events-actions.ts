@@ -153,6 +153,7 @@ export class EventsActions {
     }
 
     gameActions.closeDayVote();
+    this.game.revealDayVotes();
 
     const result = this.game.getDayVoteResult();
 

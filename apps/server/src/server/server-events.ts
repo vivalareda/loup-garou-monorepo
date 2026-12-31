@@ -1,12 +1,15 @@
 import {
   type ClientAbilities,
   type Countdown,
+  DEFAULT_LOBBY_SETTINGS,
   type GamePhase,
   isPlayerCount,
   type LobbySettings,
   MAX_PLAYER_COUNT,
+  MAX_TIME_LIMIT_SECONDS,
   maxWerewolfCount,
   MIN_PLAYER_COUNT,
+  MIN_TIME_LIMIT_SECONDS,
   type PendingPrompt,
   type PlayerGameSnapshot,
 } from '@repo/types';
@@ -28,21 +31,43 @@ const isLobbySettings = Schema.is(
     expectedPlayers: Schema.NullOr(Schema.Number),
     werewolfCount: Schema.NullOr(Schema.Number),
     hasCaptain: Schema.optional(Schema.Boolean),
+    debateSeconds: Schema.optional(Schema.NullOr(Schema.Number)),
+    werewolfSeconds: Schema.optional(Schema.NullOr(Schema.Number)),
+    buzzOnTurn: Schema.optional(Schema.Boolean),
   })
 );
 
-const DEFAULT_SETTINGS: LobbySettings = {
-  expectedPlayers: null,
-  werewolfCount: null,
-  hasCaptain: true,
-};
+type Settings = Required<LobbySettings>;
+
+/** A time limit within reason; null (none) for no time at all. */
+function sanitizeTimeLimit(seconds: number | null) {
+  return seconds !== null && Number.isFinite(seconds) && seconds > 0
+    ? Math.min(
+        Math.max(Math.round(seconds), MIN_TIME_LIMIT_SECONDS),
+        MAX_TIME_LIMIT_SECONDS
+      )
+    : null;
+}
+
+const toMs = (seconds: number | null) =>
+  seconds === null ? null : seconds * 1000;
 
 /** The settings with what is missing or impossible back to its default. */
-function sanitizeSettings(settings: LobbySettings): LobbySettings {
-  const { expectedPlayers, werewolfCount, hasCaptain = true } = settings;
+function sanitizeSettings(settings: LobbySettings): Settings {
+  const {
+    expectedPlayers,
+    werewolfCount,
+    hasCaptain,
+    debateSeconds,
+    werewolfSeconds,
+    buzzOnTurn,
+  } = { ...DEFAULT_LOBBY_SETTINGS, ...settings };
 
   return {
     hasCaptain,
+    debateSeconds: sanitizeTimeLimit(debateSeconds),
+    werewolfSeconds: sanitizeTimeLimit(werewolfSeconds),
+    buzzOnTurn,
     expectedPlayers:
       expectedPlayers !== null && isPlayerCount(expectedPlayers)
         ? expectedPlayers
@@ -83,7 +108,7 @@ export class GameEvents {
   /** Grace timers for disconnected players, keyed by session token. */
   private readonly graceTimers = new Map<string, NodeJS.Timeout>();
   /** What the lobby's creator chose. */
-  private settings = DEFAULT_SETTINGS;
+  private settings: Settings = DEFAULT_LOBBY_SETTINGS;
   /**
    * Whether anything plays the narration. Speakers always do; a dashboard or
    * TV comes and goes (see `setHasNarrator`).
@@ -385,7 +410,10 @@ export class GameEvents {
       this.game.startCaptaincy();
     }
 
-    this.segmentsManager.startGame();
+    this.segmentsManager.startGame({
+      debateMs: toMs(this.settings.debateSeconds),
+      werewolfMs: toMs(this.settings.werewolfSeconds),
+    });
   }
 
   private startRejection(senderSid: string, withoutNarrator: boolean) {
@@ -1268,6 +1296,7 @@ export class GameEvents {
       phase,
       players: this.game.getRosterForClient(),
       self,
+      settings: this.settings,
     };
 
     if (partner) {
@@ -1279,7 +1308,7 @@ export class GameEvents {
       snapshot.didWin = this.game.hasWon(player);
     }
 
-    const news = this.game.getNews();
+    const news = this.game.getNewsFor(player);
 
     if (news) {
       snapshot.news = news;
@@ -1305,12 +1334,13 @@ export class GameEvents {
   }
 
   private buildCountdown(phase: GamePhase): Countdown | undefined {
-    const discussionMs = this.segmentsManager
-      .getGameActions()
-      .getDiscussionRemainingMs();
+    const gameActions = this.segmentsManager.getGameActions();
 
-    if (phase === 'DAY' && discussionMs !== null) {
-      return { phase: 'DAY-DISCUSSION', remainingMs: discussionMs };
+    if (phase === 'DAY' && gameActions.isDiscussionActive()) {
+      return {
+        phase: 'DAY-DISCUSSION',
+        remainingMs: gameActions.getDiscussionRemainingMs(),
+      };
     }
 
     const remainingMs = this.segmentsManager.getRemainingDeadlineMs();

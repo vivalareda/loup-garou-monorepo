@@ -4,6 +4,7 @@ import {
   type ClientToServerEvents,
   encodeFrame,
   type EventFrame,
+  type LobbySettings,
   type PongFrame,
   type RoomInfo,
   parseServerFrame,
@@ -531,6 +532,120 @@ describe('room lifecycle', () => {
     const back = await connect(code);
     back.emit('player:join', 'Player 1');
     await back.event('game:snapshot');
+  });
+});
+
+/** The settings that start a room by itself with its fourth player. */
+const FOUR_PLAYERS = { expectedPlayers: 4, werewolfCount: null };
+
+/** Four players join a narrated room, which starts by itself. */
+async function joinAll(
+  code: string,
+  settings: LobbySettings | null = FOUR_PLAYERS
+) {
+  const players: Client[] = [];
+
+  for (const name of ['A', 'B', 'C', 'D']) {
+    const player = await connect(code);
+    player.emit('player:join', name, settings);
+    await player.event('lobby:player-data');
+    players.push(player);
+  }
+
+  return players;
+}
+
+/** The end screen's only button: each phone gives up its room. */
+function quitAll(players: Client[]) {
+  for (const player of players) {
+    player.emit('lobby:leave');
+    player.close();
+  }
+}
+
+const hasStarted = (code: string) =>
+  inRoom(code, ({ runtime }) => runtime.segmentsManager.hasStarted());
+
+describe('playing again', () => {
+  it('lets players who quit play a new room at once, the narrator with its code', async () => {
+    const first = await newRoom();
+    const players = await startGame(first);
+    await finishGame(first);
+    quitAll(players);
+
+    const second = await newRoom();
+    const again = await joinAll(second);
+    expect(await hasStarted(second)).toBe(false);
+    const tv = await connect(second);
+    tv.emit('narrator:register');
+
+    for (const player of again) {
+      await player.event('player:role-assigned');
+    }
+  });
+
+  it('keeps the narrator when everyone quits and joins the same code again', async () => {
+    const code = await newRoom();
+    const tv = await connect(code);
+    tv.emit('narrator:register');
+    const players = await joinAll(code);
+
+    for (const player of players) {
+      await player.event('player:role-assigned');
+    }
+
+    await finishGame(code);
+    quitAll(players);
+    await expect
+      .poll(() =>
+        inRoom(code, ({ runtime }) => runtime.game.isAnyoneConnected())
+      )
+      .toBe(false);
+
+    // Nobody created the room this time, so its host starts it by hand
+    const again = await joinAll(code, null);
+    expect(await hasStarted(code)).toBe(false);
+    again[0]?.emit('lobby:start-game');
+
+    for (const player of again) {
+      await player.event('player:role-assigned');
+    }
+
+    expect(tv.events()).toContain('narrator:play');
+  });
+});
+
+/** The time limits a room's game was started with. */
+const limits = (code: string) =>
+  inRoom(code, ({ runtime }) => runtime.segmentsManager.getTimeLimits());
+
+describe('time limits', () => {
+  it('leaves the debate and the werewolves without one by default', async () => {
+    const code = await newRoom();
+    await startGame(code);
+    expect(await limits(code)).toEqual({ debateMs: null, werewolfMs: null });
+    // The configuration must not override what a room chooses
+    expect(env).not.toHaveProperty('DAY_DISCUSSION_MS');
+    expect(env).not.toHaveProperty('DAY_VOTE_DELAY_MS');
+    expect(env).not.toHaveProperty('WEREWOLF_TIMEOUT_MS');
+  });
+
+  it('gives the game what the creator chose', async () => {
+    const code = await newRoom();
+    const tv = await connect(code);
+    tv.emit('narrator:register');
+
+    const [player] = await joinAll(code, {
+      ...FOUR_PLAYERS,
+      debateSeconds: 300,
+      werewolfSeconds: 60,
+    });
+
+    await player?.event('player:role-assigned');
+    expect(await limits(code)).toEqual({
+      debateMs: 300_000,
+      werewolfMs: 60_000,
+    });
   });
 });
 

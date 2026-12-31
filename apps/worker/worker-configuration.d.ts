@@ -4,7 +4,6 @@
 interface __BaseEnv_Env {
 	ASSETS: Fetcher;
 	DISCONNECT_GRACE_MS: string;
-	DAY_DISCUSSION_MS: string;
 	ENABLE_ADMIN_EVENTS: string;
 	MAX_CONNECTIONS_PER_ROOM: string;
 	GAME_ROOM: DurableObjectNamespace<import("./src/index").GameRoom>;
@@ -21,7 +20,7 @@ type StringifyValues<EnvType extends Record<string, unknown>> = {
 	[Binding in keyof EnvType]: EnvType[Binding] extends string ? EnvType[Binding] : string;
 };
 declare namespace NodeJS {
-	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "DISCONNECT_GRACE_MS" | "DAY_DISCUSSION_MS" | "ENABLE_ADMIN_EVENTS" | "MAX_CONNECTIONS_PER_ROOM">> {}
+	interface ProcessEnv extends StringifyValues<Pick<Cloudflare.Env, "DISCONNECT_GRACE_MS" | "ENABLE_ADMIN_EVENTS" | "MAX_CONNECTIONS_PER_ROOM">> {}
 }
 declare module "*.txt" {
 	const value: string;

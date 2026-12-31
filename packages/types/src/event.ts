@@ -52,7 +52,8 @@ export type GamePhase = SegmentType | 'LOBBY' | 'FINISHED';
  * day-discussion window that precedes the vote. */
 export type CountdownPhase = GamePhase | 'DAY-DISCUSSION';
 
-export type Countdown = { phase: CountdownPhase; remainingMs: number };
+/** `remainingMs` is null for a debate or a vote without a time limit. */
+export type Countdown = { phase: CountdownPhase; remainingMs: number | null };
 
 export type PlayerGameSnapshot = {
   phase: GamePhase;
@@ -72,15 +73,22 @@ export type PlayerGameSnapshot = {
   news?: VillageNews;
   /** This player is the captain. */
   isCaptain?: true;
+  /** What the lobby's creator chose. */
+  settings?: LobbySettings;
 };
 
+/** One player's vote against another, by name. */
+export type DayVote = { voterName: string; targetName: string };
+
 /**
- * The public news since the last dawn: who died in the night, and how the
- * day's vote ended. A new dawn starts it over.
+ * The day's public news: who died in the night, who voted for whom and how
+ * that ended. The next night clears it.
  */
 export type VillageNews = {
   nightDeaths: DeathInfo[];
   dayDeaths: DeathInfo[];
+  /** Who voted for whom; absent until the vote is over. */
+  dayVotes?: DayVote[];
   /** The tied players' names when the day vote ended in a tie. */
   dayVoteTie: string[];
   /**
@@ -126,7 +134,8 @@ export type ServerToClientEvents = EventMap<{
   // reset, or the player was removed): the client must forget the session
   'player:rejoin-failed': () => void;
   'game:phase-changed': (phase: GamePhase) => void;
-  'game:countdown': (phase: CountdownPhase, remainingMs: number) => void;
+  // Also opens a debate or a vote without a time limit, with null
+  'game:countdown': (phase: CountdownPhase, remainingMs: number | null) => void;
   // A phase ended without its players' answer: their prompt is void. Sent to
   // everyone, except for HUNTER, which only his own phone gets
   'game:phase-timed-out': (phase: GamePhase) => void;
@@ -160,12 +169,15 @@ export type ServerToClientEvents = EventMap<{
   'witch:can-heal': (playerSid: string) => void;
   'witch:pick-poison-player': () => void;
 
-  // Dawn: everyone who died in the night. Sent on every dawn, with an
-  // empty list when nobody died
+  // Dawn: everyone who died in the night, once the narrator has said so. Sent
+  // on every dawn, with an empty list when nobody died. Each of the dead then
+  // gets it again with the cause of their own death
   'night:deaths-announced': (deaths: DeathInfo[]) => void;
 
   // Day phase events
   'day:voting-phase-start': () => void;
+  // The vote is over: who voted for whom. Nobody is told anything before
+  'day:votes-revealed': (votes: DayVote[]) => void;
   // `captainName` settles it (and is spared, when tied): someone will die of
   // it. Without one, nobody does. Sent again without one if the captain leaves
   // before choosing
@@ -295,6 +307,7 @@ const serverEventNames: Record<keyof ServerToClientEvents, true> = {
   'witch:pick-poison-player': true,
   'night:deaths-announced': true,
   'day:voting-phase-start': true,
+  'day:votes-revealed': true,
   'day:vote-tie': true,
   'day:deaths-announced': true,
   'hunter:pick-required': true,

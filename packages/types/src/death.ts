@@ -12,7 +12,11 @@ export type DeathCause =
 export type DeathInfo = {
   playerId: string;
   playerName: string;
-  cause: DeathCause;
+  /**
+   * Left out of the night's deaths, as whether the werewolves or the witch
+   * struck is secret: only the phone of the player who died gets it.
+   */
+  cause?: DeathCause;
   timestamp: Date;
   metadata?: {
     hunterId?: string;

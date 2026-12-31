@@ -1,4 +1,5 @@
 import type {
+  DayVote,
   DeathCause,
   DeathInfo,
   GameEndResult,
@@ -20,6 +21,13 @@ import type { Broadcaster } from '@/server/broadcaster';
 export type DayVoteResult =
   | { kind: 'elimination'; player: Player }
   | { kind: 'tie'; tiedPlayers: Player[] };
+
+/** A night's death as told to the others: how they died stays secret. */
+const withoutCause = ({
+  playerId,
+  playerName,
+  timestamp,
+}: DeathInfo): DeathInfo => ({ playerId, playerName, timestamp });
 
 const noNews = (): VillageNews => ({
   nightDeaths: [],
@@ -43,7 +51,7 @@ export class Game {
   private witchHasPoisonPotion = true;
   /** The reveal payload of the finished game, kept for reconnect snapshots. */
   private lastGameResult: GameEndResult | null = null;
-  /** What the village was told since the last dawn, for snapshots. */
+  /** What the village was told since the last dawn; none at night. */
   private news: VillageNews | null = null;
   /** Injectable for tests that need deterministic role assignment. */
   private readonly shuffleRoles: (roles: Role[]) => Role[];
@@ -752,10 +760,50 @@ export class Game {
     };
   }
 
-  /** A new dawn: starts the news over with the night's deaths. */
+  /**
+   * A new dawn: starts the news over with the night's deaths. Only the dead
+   * learn how, each about themself.
+   */
   announceDawn(nightDeaths: DeathInfo[]) {
     this.news = { ...noNews(), nightDeaths };
-    this.io.emit('night:deaths-announced', nightDeaths);
+    this.io.emit('night:deaths-announced', nightDeaths.map(withoutCause));
+
+    for (const { playerId } of nightDeaths) {
+      const player = this.players.get(playerId);
+
+      if (player) {
+        this.io
+          .to(playerId)
+          .emit('night:deaths-announced', this.nightDeathsFor(player));
+      }
+    }
+  }
+
+  private nightDeathsFor(player: Player) {
+    return (this.news ?? noNews()).nightDeaths.map((death) =>
+      // By name: the ID may be the one they had before reconnecting
+      death.playerName === player.getName() ? death : withoutCause(death)
+    );
+  }
+
+  /** A new night: the day's news is over. */
+  clearNews() {
+    this.news = null;
+  }
+
+  /** The vote is over: tells everyone who voted for whom. */
+  revealDayVotes() {
+    const nameOf = (sid: string) => this.players.get(sid)?.getName() ?? '?';
+
+    const dayVotes = this.dayVotes
+      .entries()
+      .map(([voterSid, targetSid]): DayVote => ({
+        voterName: nameOf(voterSid),
+        targetName: nameOf(targetSid),
+      }));
+
+    this.news = { ...(this.news ?? noNews()), dayVotes };
+    this.io.emit('day:votes-revealed', dayVotes);
   }
 
   /** Someone died during the day: tells everyone, and who else has today. */
@@ -787,8 +835,11 @@ export class Game {
     this.io.emit('day:vote-tie', dayVoteTie, captain.getName());
   }
 
-  getNews() {
-    return this.news;
+  /** The day's news as `player` may read it. */
+  getNewsFor(player: Player): VillageNews | null {
+    return (
+      this.news && { ...this.news, nightDeaths: this.nightDeathsFor(player) }
+    );
   }
 
   /** Someone left for good at night: the next dawn tells the village. */

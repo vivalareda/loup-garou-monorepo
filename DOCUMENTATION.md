@@ -143,6 +143,13 @@ The game follows a structured sequence of segments that repeat each night/day cy
 
 #### Game Events  
 - **`player:role-assigned`** `(role: Role)` - Assigns role to player at game start
+- **`game:countdown`** `(phase: CountdownPhase, remainingMs: number | null)` - The day's debate or a segment starts waiting; `null` when it has no time limit
+
+#### Village News
+What every phone shows, living or dead, until the next night. A reconnecting player gets it back in `game:snapshot` (`news`).
+- **`night:deaths-announced`** `(deaths: DeathInfo[])` - Who died in the night (empty: nobody), once the narrator has said it. Without the cause, which only the dead player's own phone gets
+- **`day:votes-revealed`** `(votes: DayVote[])` - Who voted for whom, once the vote is closed. Nothing about the votes is sent before
+- **`day:deaths-announced`** `(deaths: DeathInfo[])` - Who died during the day so far: the vote, then the deaths that follow from it
 
 #### Cupid Events
 - **`cupid:pick-required`** `()` - Prompts Cupid to select lovers
@@ -164,7 +171,7 @@ The game follows a structured sequence of segments that repeat each night/day cy
 
 #### Lobby Events
 - **`lobby:get-players-list`** `()` - Requests current players list
-- **`player:join`** `(playerName: string, settings?: LobbySettings | null, abilities?: ClientAbilities)` - Player joins the waiting room; the first one in may set how many players start the game and how many werewolves are dealt, and whether there is a captain
+- **`player:join`** `(playerName: string, settings?: LobbySettings | null, abilities?: ClientAbilities)` - Player joins the waiting room; the first one in may set the game's options (see [Lobby Settings](#lobby-settings))
 - **`lobby:start-game`** `(options?: { withoutNarrator?: boolean })` - The host starts the game; refused with no narrator connected unless `withoutNarrator` is set
 - **`lobby:leave`** `()` - Gives up the lobby seat (a mere disconnect keeps it for `LOBBY_GRACE_MS`)
 
@@ -203,6 +210,20 @@ Based on player count (`apps/server/src/core/role-assignment.ts`), from 4 to
 - **Always**: 1 Cupid, 1 Witch, 1 Hunter
 - **5+ players**: 1 Seer
 - The remaining players are Villagers
+
+### Lobby Settings
+The creator's options (`LobbySettings`), all optional. The server checks them, and a missing one has its default:
+
+| Setting | Default | |
+|---------|---------|---|
+| `expectedPlayers` | none | The game starts by itself once this many are connected |
+| `werewolfCount` | 1 per 3 players | Capped by `maxWerewolfCount` |
+| `hasCaptain` | `true` | A captain settles tied votes |
+| `debateSeconds` | none | The vote opens by itself after this long; "Passer au vote" still opens it earlier |
+| `werewolfSeconds` | none | Without an agreement by then, the most voted victim dies (nobody on a tie) |
+| `buzzOnTurn` | `true` | Phones buzz as soon as their player has something to answer |
+
+The two time limits are kept between 30 seconds and an hour. The day vote has no time limit: it closes once every connected living player has voted.
 
 ### Special Mechanics
 

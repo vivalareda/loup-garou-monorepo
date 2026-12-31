@@ -79,7 +79,33 @@ export type LobbySettings = {
    * tie. On by default; an app from before the captain leaves it out.
    */
   hasCaptain?: boolean;
+  /**
+   * How long the village debates before the vote opens by itself; null (the
+   * default): until a player opens it. The vote itself has no limit.
+   */
+  debateSeconds?: number | null;
+  /** How long the werewolves have to agree; null (the default): no limit. */
+  werewolfSeconds?: number | null;
+  /**
+   * Whether a phone also buzzes as soon as its player is asked something, and
+   * not only when they take long to answer. On by default.
+   */
+  buzzOnTurn?: boolean;
 };
+
+/** What a lobby is played with when its creator changes nothing. */
+export const DEFAULT_LOBBY_SETTINGS = {
+  expectedPlayers: null,
+  werewolfCount: null,
+  hasCaptain: true,
+  debateSeconds: null,
+  werewolfSeconds: null,
+  buzzOnTurn: true,
+} as const satisfies Required<LobbySettings>;
+
+/** The shortest and longest time limits a creator may set, in seconds. */
+export const MIN_TIME_LIMIT_SECONDS = 30;
+export const MAX_TIME_LIMIT_SECONDS = 60 * 60;
 
 /** What the app a player joins with is able to do. */
 export type ClientAbilities = {

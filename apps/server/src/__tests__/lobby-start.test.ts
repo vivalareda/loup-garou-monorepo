@@ -1,4 +1,4 @@
-import type { LobbySettings } from '@repo/types';
+import { DEFAULT_LOBBY_SETTINGS, type LobbySettings } from '@repo/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DeathManager } from '@/core/death-manager';
 import { Game } from '@/core/game';
@@ -189,7 +189,7 @@ describe('starting the game from the lobby', () => {
         expect.objectContaining({ name: 'P2', socketId: 'p2-sid' }),
       ],
       'p1-sid',
-      { expectedPlayers: null, werewolfCount: null, hasCaptain: true },
+      DEFAULT_LOBBY_SETTINGS,
       true
     );
   });
@@ -278,7 +278,7 @@ describe('starting the game from the lobby', () => {
         'lobby:players-list',
         expect.any(Array),
         'p1-sid',
-        { ...expecting(8), hasCaptain: true },
+        { ...DEFAULT_LOBBY_SETTINGS, ...expecting(8) },
         true
       );
     });

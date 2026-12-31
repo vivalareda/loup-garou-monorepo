@@ -28,6 +28,7 @@ import {
   type ModalState,
   useModalStore,
 } from '@/hooks/use-modal-store';
+import { togglePick } from '@/lib/picks';
 import { socket } from '@/utils/sockets';
 
 /**
@@ -170,17 +171,12 @@ function PromptSheet({
     }
 
     // From the latest picks, so two taps in one frame both count
-    setPicked((current) => {
-      if (current.includes(item)) {
-        return current.filter((other) => other !== item);
-      }
-
-      const isAtLimit =
-        data.selectionCount !== undefined &&
-        current.length >= data.selectionCount;
-
-      return isAtLimit ? current : [...current, item];
-    });
+    setPicked((current) =>
+      togglePick(current, item, {
+        choices: choices ?? [],
+        limit: data.selectionCount,
+      })
+    );
   };
 
   const isConfirmDisabled = () => {

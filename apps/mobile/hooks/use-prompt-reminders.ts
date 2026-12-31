@@ -1,8 +1,13 @@
 import { ImpactFeedbackStyle, impactAsync } from 'expo-haptics';
 import { useEffect } from 'react';
 import { callToPrompt } from '@/hooks/prompt-reminders';
-import { isBuzzOnTurn, useGameStore } from '@/hooks/use-game-store';
+import {
+  isBuzzOnTurn,
+  isNightWaitingFor,
+  useGameStore,
+} from '@/hooks/use-game-store';
 import { useModalStore } from '@/hooks/use-modal-store';
+import { usePlayerStore } from '@/hooks/use-player-store';
 
 const TAPS_PER_BUZZ = 3;
 const TAP_GAP_MS = 150;
@@ -21,7 +26,8 @@ function buzz() {
 /**
  * Vibrates the phone as a prompt opens, unless the room's creator turned that
  * off, then on the reminder schedule (prompt-reminders.ts) while it waits on this player. The store hands out a new modalState for
- * every prompt, so each one restarts the schedule from the beginning.
+ * every prompt, so each one restarts the schedule from the beginning. The end
+ * of the day, which waits for everyone, only buzzes as it comes.
  */
 export function usePromptReminders() {
   const modalState = useModalStore((state) => state.modalState);
@@ -39,4 +45,17 @@ export function usePromptReminders() {
       buzz
     );
   }, [modalState]);
+
+  const ownName = usePlayerStore((state) => state.player?.name);
+
+  const isNightWaiting = useGameStore((state) =>
+    isNightWaitingFor(state, ownName)
+  );
+
+  // Once, and never again: the village takes all the time it wants to talk
+  useEffect(() => {
+    if (isNightWaiting && isBuzzOnTurn(useGameStore.getState())) {
+      buzz();
+    }
+  }, [isNightWaiting]);
 }

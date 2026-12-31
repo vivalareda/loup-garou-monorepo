@@ -14,6 +14,7 @@ import { AudioManager } from '@/segments/audio-manager';
 import { SegmentsManager } from '@/segments/segments-manager';
 import { EventsActions } from '@/server/events-actions';
 import type { Broadcaster } from '@/server/broadcaster';
+import { endTheTalk } from './helpers/night-wait';
 import { enterSegment } from './helpers/segments';
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
@@ -125,7 +126,10 @@ describe('Post day-vote death scenarios (notes.md)', () => {
     eventsActions.handleDayVote('b-id', 'a-id');
     eventsActions.handleDayVote('c-id', 'a-id');
     eventsActions.handleDayVote('w-id', 'a-id');
-    await eventsActions.handleDayVote('a-id', 'w-id');
+    const resolution = eventsActions.handleDayVote('a-id', 'w-id');
+    await tick();
+    endTheTalk(game, eventsActions);
+    await resolution;
 
     expect(loverA.isAlive).toBe(false);
     expect(loverB.isAlive).toBe(false);
@@ -247,7 +251,10 @@ describe('Post day-vote death scenarios (notes.md)', () => {
     eventsActions.handleDayVote('a-id', 'w-id');
     eventsActions.handleDayVote('b-id', 'w-id');
     eventsActions.handleDayVote('c-id', 'a-id');
-    await eventsActions.handleDayVote('w-id', 'a-id');
+    const resolution = eventsActions.handleDayVote('w-id', 'a-id');
+    await tick();
+    endTheTalk(game, eventsActions);
+    await resolution;
 
     expect(villagerA.isAlive).toBe(true);
     expect(villagerB.isAlive).toBe(true);
@@ -287,6 +294,8 @@ describe('Post day-vote death scenarios (notes.md)', () => {
       expect(eventsActions.hasPendingHunterPick()).toBe(true);
 
       eventsActions.giveUpHunterPick();
+      await vi.advanceTimersByTimeAsync(0);
+      endTheTalk(game, eventsActions);
       await resolution;
 
       expect(hunter.isAlive).toBe(false);

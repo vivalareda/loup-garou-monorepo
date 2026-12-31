@@ -76,6 +76,22 @@ export class EventsActions {
     this.dayVoteResolution.refreshScapegoatChoice();
   }
 
+  setWaitBeforeNight(isOn: boolean) {
+    this.dayVoteResolution.waitsBeforeNight = isOn;
+  }
+
+  getNightWaitNames() {
+    return this.dayVoteResolution.getNightWaitNames();
+  }
+
+  submitReadyForNight(player: Player) {
+    this.dayVoteResolution.submitReadyForNight(player);
+  }
+
+  refreshNightWait() {
+    this.dayVoteResolution.refreshNightWait();
+  }
+
   /**
    * A player left for good (their death is already recorded) while the
    * village was debating or voting: their lover follows them, and the vote

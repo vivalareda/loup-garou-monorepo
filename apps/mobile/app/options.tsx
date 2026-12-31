@@ -191,6 +191,17 @@ export default function Options() {
             hint="Le téléphone vibre dès que c’est à vous, et pas seulement si vous tardez."
             label="Vibrer à chaque tour"
           />
+          <Option
+            control={
+              <EntrySwitch
+                accessibilityLabel="Attendre tout le monde avant la nuit"
+                onChange={(waitBeforeNight) => change({ waitBeforeNight })}
+                value={draft.waitBeforeNight}
+              />
+            }
+            hint="Après le vote, la nuit ne tombe que lorsque chaque joueur en vie se dit prêt. Sinon, elle tombe tout de suite."
+            label="Attendre avant la nuit"
+          />
           {OPTIONAL_ROLES.length > 0 && (
             <>
               <View>

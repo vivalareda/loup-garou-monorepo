@@ -7,6 +7,7 @@ import { AudioManager } from '@/segments/audio-manager';
 import { SegmentsManager } from '@/segments/segments-manager';
 import type { Broadcaster } from '@/server/broadcaster';
 import { EventsActions } from '@/server/events-actions';
+import { endTheTalk } from './helpers/night-wait';
 import { enterSegment } from './helpers/segments';
 
 /** Lets every promise continuation (and 0ms timer) run. */
@@ -102,6 +103,8 @@ describe('a DAY deadline expiring during a resolution', () => {
     expect(eventsActions.hasPendingHunterPick()).toBe(true);
 
     expect(eventsActions.submitHunterPick('v1-id')).toBe(true);
+    await flush();
+    endTheTalk(game, eventsActions);
     await flush();
 
     expect(first.isAlive).toBe(false);

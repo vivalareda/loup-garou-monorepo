@@ -232,6 +232,19 @@ describe('applyGameSnapshot', () => {
     });
   });
 
+  it('knows again whether the night waits for them', () => {
+    applyGameSnapshot(
+      { ...baseSnapshot, phase: 'DAY', nightWaitsFor: ['Wolf'] },
+      router,
+      sessions
+    );
+    expect(useGameStore.getState().nightWaitsFor).toEqual(['Wolf']);
+
+    // Night fell while they were away
+    applyGameSnapshot(baseSnapshot, router, sessions);
+    expect(useGameStore.getState().nightWaitsFor).toBeNull();
+  });
+
   it('knows again who the pardoned idiot is', () => {
     applyGameSnapshot(
       { ...baseSnapshot, pardonedIdiotName: 'Wolf' },

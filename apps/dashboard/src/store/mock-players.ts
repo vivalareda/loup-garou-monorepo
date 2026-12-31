@@ -33,6 +33,8 @@ export type MockPlayer = {
   showDayVoteModal: boolean;
   dayVoteTarget: string | null;
   canVote: boolean;
+  /** The day is over, and the night waits for this player to be ready. */
+  isNightWaiting: boolean;
   /** The village idiot, once pardoned: no longer votes nor is voted for. */
   pardonedIdiotName: string | null;
   // Hunter state
@@ -104,6 +106,8 @@ export type MockPlayerStore = MockPlayerState & {
   chooseTomorrowsVoters: (playerId: string, voterIds: string[]) => void;
   // Seer and werewolf actions
   pickSeerTarget: (playerId: string, targetPlayerId: string) => void;
+  /** Lets the night fall, once everyone does. */
+  getReadyForNight: (playerId: string) => void;
   voteWerewolf: (playerId: string, targetPlayerId: string) => void;
 };
 
@@ -123,6 +127,7 @@ const createGameState = () => ({
   showDayVoteModal: false,
   dayVoteTarget: null,
   canVote: false,
+  isNightWaiting: false,
   pardonedIdiotName: null,
   showHunterModal: false,
   hunterTargets: [],
@@ -205,6 +210,23 @@ function createPlayerSocket(
 ): RealtimeClient {
   const socket = createRealtimeClient(roomSocketUrl, { autoConnect: false });
 
+  const askIfReady = (playerNames: readonly string[]) => {
+    const isNightWaiting = playerNames.includes(name);
+    const wasWaiting = getState().players.get(id)?.isNightWaiting;
+    getState().updatePlayerData(id, { isNightWaiting });
+
+    if (isNightWaiting && !wasWaiting) {
+      getState().askPlayer(id, 'NIGHT');
+    }
+  };
+
+  socket.on('day:night-waits-for', askIfReady);
+
+  // The night fell, or the game ended: the next wait asks them anew
+  socket.on('game:phase-changed', () => askIfReady([]));
+  socket.on('alert:player-won', () => askIfReady([]));
+  socket.on('alert:player-lost', () => askIfReady([]));
+
   socket.on('connect', () => {
     console.log(`Player ${name} connected`);
     getState().updatePlayerData(id, {
@@ -226,6 +248,7 @@ function createPlayerSocket(
       guardTargets: [],
       scapegoatTargets: [],
     });
+    askIfReady(snapshot.nightWaitsFor ?? []);
 
     if (snapshot.pendingPrompt) {
       const { updates, kind } = restorePrompt(snapshot.pendingPrompt);
@@ -302,6 +325,8 @@ function createPlayerSocket(
     getState().updatePlayerData(id, {
       isConnected: false,
       status: 'disconnected',
+      // The snapshot they come back to says so again
+      isNightWaiting: false,
     });
   });
 
@@ -966,6 +991,10 @@ export const useMockPlayerStore = create<MockPlayerStore>((set, get) => ({
       .players.get(playerId)
       ?.socket.emit('scapegoat:picked-voters', voterIds);
     get().updatePlayerData(playerId, { scapegoatTargets: [] });
+  },
+
+  getReadyForNight: (playerId: string) => {
+    get().players.get(playerId)?.socket.emit('day:ready-for-night');
   },
 
   pickSeerTarget: (playerId: string, targetPlayerId: string) => {

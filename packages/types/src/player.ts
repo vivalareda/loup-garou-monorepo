@@ -127,6 +127,11 @@ export type LobbySettings = {
    * not only when they take long to answer. On by default.
    */
   buzzOnTurn?: boolean;
+  /**
+   * Whether the night, once the day is over, waits until every living player
+   * says they are ready. On by default; else it falls right away.
+   */
+  waitBeforeNight?: boolean;
   /** The optional roles (`OPTIONAL_ROLES`) to deal. None by default. */
   optionalRoles?: readonly Role[];
 };
@@ -139,6 +144,7 @@ export const DEFAULT_LOBBY_SETTINGS = {
   debateSeconds: null,
   werewolfSeconds: null,
   buzzOnTurn: true,
+  waitBeforeNight: true,
   optionalRoles: [],
 } as const satisfies Required<LobbySettings>;
 

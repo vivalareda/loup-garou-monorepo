@@ -1,6 +1,6 @@
 import type { DeathInfo } from '@repo/types';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { useGameStore } from '@/hooks/use-game-store';
+import { isNightWaitingFor, useGameStore } from '@/hooks/use-game-store';
 import { useModalStore } from '@/hooks/use-modal-store';
 import { usePlayerStore } from '@/hooks/use-player-store';
 import { createFakeGameServer, type FakeGameServer } from './fake-game-server';
@@ -39,6 +39,22 @@ describe('useGameStore socket listeners', () => {
     expect(useGameStore.getState().villagersList).toEqual([
       { name: 'Bob', socketId: 'bob-sid' },
     ]);
+  });
+
+  it('follows who the night waits for, until it falls', () => {
+    useGameStore.getState().resetGame();
+    useGameStore.getState().initializeSocketListeners(server.socket);
+    expect(useGameStore.getState().nightWaitsFor).toBeNull();
+
+    server.send('day:night-waits-for', ['Alice', 'Bob']);
+    expect(isNightWaitingFor(useGameStore.getState(), 'Alice')).toBe(true);
+
+    server.send('day:night-waits-for', ['Bob']);
+    expect(isNightWaitingFor(useGameStore.getState(), 'Alice')).toBe(false);
+    expect(useGameStore.getState().nightWaitsFor).toEqual(['Bob']);
+
+    server.send('game:phase-changed', 'SEER');
+    expect(useGameStore.getState().nightWaitsFor).toBeNull();
   });
 
   it('has a freshly dealt role to reveal, until its card is turned', () => {

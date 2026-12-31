@@ -67,6 +67,7 @@ export function PlayerView() {
     protectAsGuard,
     settleTieAsCaptain,
     chooseTomorrowsVoters,
+    getReadyForNight,
   } = useMockPlayerStore();
 
   const activePlayer = activePlayerId ? players.get(activePlayerId) : null;
@@ -389,6 +390,15 @@ export function PlayerView() {
                   }
                   targets={activePlayer.scapegoatTargets}
                 />
+              )}
+              {activePlayer.isNightWaiting && (
+                <Button
+                  onClick={() => getReadyForNight(activePlayer.id)}
+                  size="sm"
+                  variant="outline"
+                >
+                  🌙 Ready for the night
+                </Button>
               )}
               {activePlayer.seerVision && (
                 <div className="text-sm text-gray-800">

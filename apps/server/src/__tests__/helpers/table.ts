@@ -25,6 +25,8 @@ export class Phone {
   sid = '';
   /** Every event received, across reconnects. */
   readonly received: { event: ServerEvent; args: unknown[] }[] = [];
+  /** Says they are ready for the night as soon as it waits for them. */
+  sleepsAtOnce = true;
 
   constructor(name: string, host: ReturnType<typeof newHost>) {
     this.name = name;
@@ -34,9 +36,26 @@ export class Phone {
 
   connect() {
     const connection = fakeSocket();
-    connection.frames.push = (...frames) => this.received.push(...frames);
+    connection.frames.push = (...frames) => {
+      if (this.sleepsAtOnce && frames.some((frame) => this.isAwaited(frame))) {
+        void Promise.resolve().then(() => this.send('day:ready-for-night'));
+      }
+
+      return this.received.push(...frames);
+    };
+
     this.connection = connection;
     this.sid = this.host.accept(connection.socket).id;
+  }
+
+  private isAwaited({ event, args }: { event: ServerEvent; args: unknown[] }) {
+    const [names] = args;
+
+    return (
+      event === 'day:night-waits-for' &&
+      Array.isArray(names) &&
+      names.includes(this.name)
+    );
   }
 
   get isOnline() {

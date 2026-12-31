@@ -5,6 +5,7 @@ import type { Narrator } from '@/segments/narrator';
 import { SEGMENT_ORDER } from '@/segments/segments-manager';
 import { DashboardNarrator } from '@/server/dashboard-narrator';
 import { type FakeSocket, fakeSocket, newHost } from './helpers/fake-socket';
+import { endTheTalk } from './helpers/night-wait';
 
 /** Lets every promise continuation (and 0ms timer) run. */
 const flush = () => vi.advanceTimersByTimeAsync(0);
@@ -341,6 +342,7 @@ describe('a hunter pick pending across a reset', () => {
 
       for (let step = 0; step < 50 && !settled(); step++) {
         await narrator.finishAll();
+        endTheTalk(runtime.game, eventsActions);
         await vi.advanceTimersByTimeAsync(10);
       }
 

@@ -537,6 +537,7 @@ export class GameSimulator {
       const pending = this.io.eventsOfSince('hunter:pick-required', scanned);
       this.answerCaptainPrompt();
       this.answerScapegoatPrompt();
+      this.getReadyForNight();
 
       for (const record of pending) {
         scanned = this.io.emits.indexOf(record) + 1;
@@ -585,6 +586,15 @@ export class GameSimulator {
       this.eventsActions.submitScapegoatPick(
         targets.slice(first, first + count).map((target) => target.socketId)
       );
+    }
+  }
+
+  /** Nobody has anything to say about the day. */
+  private getReadyForNight() {
+    if (this.eventsActions.getNightWaitNames()) {
+      for (const player of this.game.getAlivePlayers()) {
+        this.eventsActions.submitReadyForNight(player);
+      }
     }
   }
 

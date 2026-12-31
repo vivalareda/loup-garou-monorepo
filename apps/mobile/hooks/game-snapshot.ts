@@ -123,6 +123,7 @@ export function applyGameSnapshot(
   }
 
   gameStore.setNews(snapshot.news ?? null);
+  gameStore.setNightWaitsFor(snapshot.nightWaitsFor ?? null);
   gameStore.setLoverPartnerName(snapshot.loverName ?? null);
   gameStore.setIsCaptain(snapshot.isCaptain ?? false);
   gameStore.setArePowersLost(snapshot.arePowersLost ?? false);

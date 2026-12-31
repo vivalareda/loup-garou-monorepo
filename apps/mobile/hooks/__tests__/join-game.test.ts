@@ -61,6 +61,7 @@ describe('parseLobbySettings', () => {
           ...DEFAULT_LOBBY_SETTINGS,
           debateSeconds: 300,
           buzzOnTurn: false,
+          waitBeforeNight: false,
         })
       ).toEqual({
         ok: true,
@@ -71,6 +72,7 @@ describe('parseLobbySettings', () => {
           debateSeconds: 300,
           werewolfSeconds: null,
           buzzOnTurn: false,
+          waitBeforeNight: false,
           optionalRoles: [],
         },
       });

@@ -361,9 +361,10 @@ Do not enable Seer assignment until the complete private server-to-mobile path e
 
 ### 14. Finalize victory rules
 
-- [ ] Decide whether werewolves win at parity (`werewolves >= other living players`) or
+- [x] Decide whether werewolves win at parity (`werewolves >= other living players`) or
       only under the current narrower conditions. Encode the chosen rule in a complete
-      table-driven test matrix.
+      table-driven test matrix. (Decided: they win only once no villager is left alive.
+      See `apps/server/src/core/win-conditions.ts`.)
 - [ ] Define the victory condition for cross-team lovers and same-team lovers.
 - [ ] Define an abandoned/no-active-player outcome.
 - [ ] Ensure an empty lobby cannot report a village victory.

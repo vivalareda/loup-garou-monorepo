@@ -93,6 +93,149 @@ describe('Night dawn death scenarios', () => {
     ]);
   });
 
+  /** p0 to p6, the last two of them in love, against a werewolf. */
+  const seatVillage = ({ hunter }: { hunter: boolean }) => {
+    addPlayer('p0', 'p0', hunter ? 'HUNTER' : 'VILLAGER');
+
+    for (let seat = 1; seat < 7; seat++) {
+      addPlayer(`p${seat}`, `p${seat}`, 'VILLAGER');
+    }
+
+    addPlayer('Werewolf', 'w-id', 'WEREWOLF');
+    game.setLovers(['p5', 'p6']);
+  };
+
+  it.each([
+    { dead: ['p1'], told: ['dawn/someone-died'] },
+    { dead: ['p1', 'p2'], told: ['dawn/two-died'] },
+    { dead: ['p1', 'p2', 'p3'], told: ['dawn/many-died'] },
+    // Hit once or both, the couple are the same two deaths
+    { dead: ['p5'], told: ['dawn/victim-had-a-lover'] },
+    { dead: ['p5', 'p6'], told: ['dawn/victim-had-a-lover'] },
+    {
+      dead: ['p5', 'p1'],
+      told: ['dawn/victim-had-a-lover', 'dawn/someone-else-died'],
+    },
+  ])('tells how many died: $dead', async ({ dead, told }) => {
+    seatVillage({ hunter: false });
+
+    for (const sid of dead) {
+      game.addPendingDeath(sid, 'WEREWOLVES');
+    }
+
+    jumpToDay();
+    segmentsManager.playSegment();
+    await tick();
+
+    expect(playedAudio()).toEqual([
+      'dawn/village-wakes-up',
+      ...told,
+      'day/debate-begins',
+    ]);
+  });
+
+  it.each([
+    { dead: ['p0', 'p1'], told: ['dawn/two-died'] },
+    {
+      dead: ['p0', 'p5'],
+      told: ['dawn/victim-had-a-lover', 'dawn/someone-else-died'],
+    },
+  ])('tells how many died with the hunter: $dead', async ({ dead, told }) => {
+    seatVillage({ hunter: true });
+
+    for (const sid of dead) {
+      game.addPendingDeath(sid, 'WEREWOLVES');
+    }
+
+    jumpToDay();
+    segmentsManager.playSegment();
+    await tick();
+
+    expect(playedAudio()).toEqual([
+      'dawn/village-wakes-up',
+      ...told,
+      'dawn/hunter-takes-last-shot',
+    ]);
+  });
+
+  it.each([
+    { dead: ['p0'], told: 'dawn/hunter-shot-a-lover' },
+    // That line counts three deaths
+    { dead: ['p0', 'p1'], told: 'day/victim-had-a-lover' },
+  ])(
+    'never tells a wrong count when the hunter shoots a lover: $dead',
+    async ({ dead, told }) => {
+      seatVillage({ hunter: true });
+
+      for (const sid of dead) {
+        game.addPendingDeath(sid, 'WEREWOLVES');
+      }
+
+      jumpToDay();
+      segmentsManager.playSegment();
+      await tick();
+      eventsActions.submitHunterPick('p5');
+      await tick();
+
+      expect(playedAudio().slice(-2)).toEqual([
+        told,
+        'day/debate-begins-after-hunter',
+      ]);
+    }
+  );
+
+  it('tells of another death besides the hunter and his lover', async () => {
+    seatVillage({ hunter: true });
+    game.setLovers(['p0', 'p2']);
+    game.addPendingDeath('p0', 'WEREWOLVES');
+    game.addPendingDeath('p1', 'WITCH_POISON');
+
+    jumpToDay();
+    segmentsManager.playSegment();
+    await tick();
+
+    expect(playedAudio()).toEqual([
+      'dawn/village-wakes-up',
+      'dawn/hunter-and-lover-died',
+      'dawn/someone-else-died',
+    ]);
+  });
+
+  it('tells of another death before the grieving hunter shoots', async () => {
+    seatVillage({ hunter: true });
+    game.setLovers(['p0', 'p2']);
+    game.addPendingDeath('p2', 'WEREWOLVES');
+    game.addPendingDeath('p1', 'WITCH_POISON');
+
+    jumpToDay();
+    segmentsManager.playSegment();
+    await tick();
+
+    expect(playedAudio()).toEqual([
+      'dawn/village-wakes-up',
+      'dawn/victim-had-a-lover',
+      'dawn/someone-else-died',
+      'dawn/grieving-lover-is-hunter',
+    ]);
+  });
+
+  it('counts a player who left during the night', async () => {
+    seatVillage({ hunter: false });
+    game.addPendingDeath('p1', 'WEREWOLVES');
+    const leaver = game.getPlayerBySocketId('p2');
+
+    if (leaver) {
+      game.handleDisconnect('p2');
+      game.recordNightDeparture(leaver);
+    }
+
+    jumpToDay();
+    segmentsManager.playSegment();
+    await tick();
+
+    expect(playedAudio()).toContain('dawn/two-died');
+  });
+
   it('no deaths at all (Branch D)', async () => {
     addPlayer('VillagerA', 'a-id', 'VILLAGER');
     addPlayer('VillagerB', 'b-id', 'VILLAGER');

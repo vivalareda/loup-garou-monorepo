@@ -5,10 +5,8 @@ import { Game } from '@/core/game';
 import type { Broadcaster } from '@/server/broadcaster';
 
 /**
- * Table-driven matrix for checkIfWinner (parity rule):
- * werewolves win as soon as they are at least as numerous as the living
- * villagers — they control every day vote from there — EXCEPT when a
- * living witch still holds a potion (she can swing the numbers at night).
+ * Table-driven matrix for checkIfWinner: each side wins once the other has
+ * nobody left alive, however outnumbered it was before that.
  */
 
 type Scenario = {
@@ -20,9 +18,6 @@ type Scenario = {
   /** Dead players to register on each team (still on the team lists). */
   deadVillagers?: Role[];
   deadWerewolves?: number;
-  /** Potion state (only meaningful when a WITCH is in play). */
-  healPotion?: boolean;
-  poisonPotion?: boolean;
   expected: 'villagers' | 'werewolves' | null;
 };
 
@@ -48,54 +43,22 @@ const scenarios: Scenario[] = [
     expected: null,
   },
   {
-    name: 'exact parity 2v2 without witch → werewolves win',
-    villagers: ['VILLAGER', 'CUPID'],
-    werewolves: 2,
-    expected: 'werewolves',
-  },
-  {
-    name: '1v1 without witch → werewolves win',
-    villagers: ['VILLAGER'],
-    werewolves: 1,
-    expected: 'werewolves',
-  },
-  {
-    name: 'parity but the witch still has her heal potion → game continues',
-    villagers: ['WITCH', 'VILLAGER'],
-    werewolves: 2,
-    healPotion: true,
-    poisonPotion: false,
+    name: 'as many wolves as villagers → game continues',
+    villagers: ['VILLAGER', 'HUNTER', 'CUPID'],
+    werewolves: 3,
     expected: null,
   },
   {
-    name: 'parity but the witch still has her poison potion → game continues',
-    villagers: ['WITCH'],
-    werewolves: 1,
-    healPotion: false,
-    poisonPotion: true,
-    expected: null,
-  },
-  {
-    name: 'parity with a potionless witch → werewolves win',
-    villagers: ['WITCH', 'VILLAGER'],
-    werewolves: 2,
-    healPotion: false,
-    poisonPotion: false,
-    expected: 'werewolves',
-  },
-  {
-    name: 'a DEAD witch with unspent potions does not save parity',
+    name: '2 wolves vs 1 villager → game continues',
     villagers: ['VILLAGER'],
-    werewolves: 1,
+    werewolves: 2,
     deadVillagers: ['WITCH'],
-    healPotion: true,
-    poisonPotion: true,
-    expected: 'werewolves',
+    expected: null,
   },
   {
-    name: 'wolves ahead but not at parity is impossible to reach without >=, still: 2 wolves vs 3 villagers → continues',
-    villagers: ['VILLAGER', 'VILLAGER', 'WITCH'],
-    werewolves: 2,
+    name: '1 wolf vs 1 villager → game continues',
+    villagers: ['VILLAGER'],
+    werewolves: 1,
     expected: null,
   },
 ];
@@ -141,19 +104,10 @@ function buildGame(scenario: Scenario) {
     add('WEREWOLF', false, 'W');
   }
 
-  if (scenario.healPotion === false) {
-    game.healWerewolfVictim();
-  }
-
-  if (scenario.poisonPotion === false) {
-    game.witchKill('sid-0');
-    deathManager.removePendingDeath('sid-0');
-  }
-
   return game;
 }
 
-describe('checkIfWinner victory matrix (parity rule)', () => {
+describe('checkIfWinner victory matrix', () => {
   it.each(scenarios)('$name', (scenario) => {
     const game = buildGame(scenario);
     expect(game.checkIfWinner()).toBe(scenario.expected);

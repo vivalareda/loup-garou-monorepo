@@ -104,9 +104,8 @@ describe('SegmentsManager', () => {
     const winAudio = vi.spyOn(audioManager, 'playWerewolvesWonAudio');
     enterSegment(segmentsManager, 'DAY');
 
-    // Both plain villagers die: the wolf against Cupid is wolf parity
     for (const player of game.getPlayerList().values()) {
-      if (player.getRole() === 'VILLAGER') {
+      if (player.getRole() !== 'WEREWOLF') {
         game.handlePlayerDeath(player);
       }
     }

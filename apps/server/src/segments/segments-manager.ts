@@ -377,6 +377,10 @@ export class SegmentsManager {
       return this.game.getSpecialRolePlayer('SEER')?.isAlive ?? false;
     }
 
+    if (segmentType === 'WEREWOLF') {
+      return this.game.canWerewolvesHunt();
+    }
+
     const witchAlive =
       this.game.getSpecialRolePlayer('WITCH')?.isAlive ?? false;
 

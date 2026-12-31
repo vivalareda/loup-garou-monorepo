@@ -123,12 +123,12 @@ describe('Post day-vote death scenarios (notes.md)', () => {
     expect(loverA.isAlive).toBe(false);
     expect(loverB.isAlive).toBe(false);
     expect(werewolf.isAlive).toBe(true);
-    // One villager vs one werewolf left → werewolves win
-    expect(playedAudio()).toEqual([
+    // One villager vs one werewolf left → the game goes on
+    expect(playedAudio().slice(0, 4)).toEqual([
       'day/village-has-voted',
       'day/someone-is-condemned',
       'day/victim-had-a-lover',
-      'end/werewolves-won',
+      'night/village-falls-asleep',
     ]);
   });
 

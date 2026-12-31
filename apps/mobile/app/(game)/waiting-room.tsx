@@ -6,7 +6,7 @@ import {
   werewolfCountFor,
 } from '@repo/types';
 import { useRouter } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -15,6 +15,7 @@ import {
   GROUND,
   VillageSky,
 } from '@/components/entry-screen';
+import { RolesGuide } from '@/components/roles-guide';
 import { Avatar, Banner } from '@/components/ui';
 import { formatRoomCode } from '@/hooks/room';
 import { useConnectionStore } from '@/hooks/use-connection-store';
@@ -227,6 +228,7 @@ export default function WaitingRoom() {
   const roomCode = useConnectionStore((state) => state.roomCode);
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const [isGuideOpen, setIsGuideOpen] = useState(false);
 
   useEffect(() => {
     if (roleAssigned) {
@@ -239,6 +241,11 @@ export default function WaitingRoom() {
     // router.replace('/join') unmounts this screen — render nothing for
     // that frame instead of crashing the whole app.
     return null;
+  }
+
+  // In this screen's place, so it goes with it once the game starts
+  if (isGuideOpen) {
+    return <RolesGuide onClose={() => setIsGuideOpen(false)} />;
   }
 
   // playersList excludes the local player
@@ -272,11 +279,18 @@ export default function WaitingRoom() {
               <Text selectable style={styles.code}>
                 {displayCode}
               </Text>
-              <EntryButton
-                label="Partager le code"
-                onPress={shareCode}
-                variant="text"
-              />
+              <View style={styles.codeActions}>
+                <EntryButton
+                  label="Partager le code"
+                  onPress={shareCode}
+                  variant="text"
+                />
+                <EntryButton
+                  label="Voir les rôles"
+                  onPress={() => setIsGuideOpen(true)}
+                  variant="text"
+                />
+              </View>
             </View>
           )}
         </VillageSky>
@@ -368,6 +382,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: GROUND },
   fill: { flex: 1 },
   codeBox: { alignItems: 'center', paddingTop: 20 },
+  codeActions: { flexDirection: 'row', gap: 28 },
   eyebrow: {
     fontFamily: 'BebasNeue_400Regular',
     fontSize: 16,

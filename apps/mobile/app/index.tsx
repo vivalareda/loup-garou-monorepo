@@ -6,6 +6,7 @@ import {
   EntryField,
   EntryScreen,
 } from '@/components/entry-screen';
+import { RolesGuide } from '@/components/roles-guide';
 import { Banner } from '@/components/ui';
 import type { RoomEntry } from '@/hooks/room';
 import { useConnectionStore } from '@/hooks/use-connection-store';
@@ -21,6 +22,7 @@ export default function RoomScreen() {
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<'create' | 'join' | null>(null);
+  const [isGuideOpen, setIsGuideOpen] = useState(false);
   const { recoveryFailed, setRecoveryFailed } = useConnectionStore();
 
   const enter = async (
@@ -47,6 +49,10 @@ export default function RoomScreen() {
   };
 
   const joinByCode = () => enter('join', () => rooms.joinByCode(code));
+
+  if (isGuideOpen) {
+    return <RolesGuide onClose={() => setIsGuideOpen(false)} />;
+  }
 
   return (
     <EntryScreen>
@@ -85,6 +91,15 @@ export default function RoomScreen() {
         label={busy === 'join' ? 'Connexion…' : 'Rejoindre'}
         onPress={joinByCode}
         variant="outline"
+      />
+      <EntryButton
+        disabled={busy !== null}
+        label="Voir les rôles"
+        onPress={() => {
+          Keyboard.dismiss();
+          setIsGuideOpen(true);
+        }}
+        variant="text"
       />
     </EntryScreen>
   );

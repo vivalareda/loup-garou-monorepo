@@ -284,6 +284,8 @@ An optional role (`GUARD`).
    protection stops neither poison, nor the hunter's shot, nor grief
 3. Nobody is told, not even the guard. The Witch hears of no victim, so she keeps
    her healing potion
+4. When they die alone, the narrator turns their card over with its own line
+   (`reveal/guard`). The card is `apps/tv/web/card-face-guard.jpg`
 
 #### Captain
 A title on top of the secret role, on unless the lobby's creator turns it off

@@ -57,6 +57,8 @@ export const CLIPS = [
   'reveal/hunter',
   'reveal/cupid',
   'reveal/witch',
+  // Only with the optional role
+  'reveal/guard',
   'reveal/lovers',
   'reveal/hunter-and-target',
   'reveal/hunter-lover-and-target',

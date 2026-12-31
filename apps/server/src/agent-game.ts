@@ -125,7 +125,7 @@ function startAgent(name: string) {
     setTimeout(() => {
       socket.emit('agent:get-state', (snapshot: PlayerGameSnapshot) => {
         process.stdout.write(
-          `${JSON.stringify({ agent: name, ...snapshot })}\\n`
+          `${JSON.stringify({ agent: name, ...snapshot })}\n`
         );
         act(client, snapshot);
       });
@@ -135,9 +135,7 @@ function startAgent(name: string) {
   const requestState = () =>
     socket.emit('agent:get-state', (snapshot: PlayerGameSnapshot) => {
       client.acted = '';
-      process.stdout.write(
-        `${JSON.stringify({ agent: name, ...snapshot })}\\n`
-      );
+      process.stdout.write(`${JSON.stringify({ agent: name, ...snapshot })}\n`);
 
       if (snapshot.phase === 'FINISHED') finished = true;
       else act(client, snapshot);

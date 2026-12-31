@@ -129,7 +129,8 @@ export function RoleCard({
     width * 0.81,
     height * 0.42,
     352,
-    (availableHeight - BELOW_GAP - BELOW_HEIGHT) / (CARD_RATIO + starReach)
+    Math.max(0, availableHeight - BELOW_GAP - BELOW_HEIGHT) /
+      (CARD_RATIO + starReach)
   );
 
   const cardHeight = cardWidth * CARD_RATIO;

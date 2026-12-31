@@ -741,6 +741,21 @@ describe('room logs', () => {
     expect((await requestLog(code, LOG_TOKEN)).status).toBe(404);
   });
 
+  it('stores a flood of lines in parts, as a value has a maximum size', async () => {
+    const code = await newRoom();
+    await runInDurableObject(roomStub(code), async (instance, state) => {
+      for (let sent = 0; sent < 3000; sent += 1) {
+        instance['log'].write('x'.repeat(1000));
+      }
+
+      const lines = (await instance.readLog()).split('\n');
+      expect(lines).toHaveLength(3000);
+      const parts = await state.storage.list<string>({ prefix: 'log:' });
+      const sizes = [...parts.values()].map((part) => part.length);
+      expect(Math.max(...sizes)).toBeLessThan(510_000);
+    });
+  });
+
   it('never stops a game when it cannot be stored', async () => {
     const code = await newRoom();
     const [player] = await startGame(code);

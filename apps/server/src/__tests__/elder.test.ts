@@ -632,6 +632,17 @@ describe('coming back after the first attack', () => {
     expect(elder.rejoin().isSpareLifeLost).toBe(true);
   });
 
+  it('says nothing to an Ancien who died while they were away', async () => {
+    const table = seatTable(ROLES);
+    const elder = table.phone(ELDER);
+    await playNight(table, { victim: ELDER });
+    elder.drop();
+    await vote(table, ELDER);
+    await untilNextNight(table);
+    expect(table.livingNames()).not.toContain(elder.name);
+    expect(elder.rejoin().isSpareLifeLost).toBeUndefined();
+  });
+
   it('says nothing before the dawn is told', async () => {
     const table = seatTable(ROLES);
     await playNight(table, { victim: CUPID });

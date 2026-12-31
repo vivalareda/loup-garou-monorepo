@@ -53,11 +53,12 @@ const LISTED_PLAYER = /\{"name":("(?:[^"\\]|\\.)*"),"socketId":"[^"]*"\}/g;
 const MAX_LINE_LENGTH = 1000;
 
 /**
- * Far more than an evening of games in one room. Beyond the first, only the
- * notes are kept: a client sending without end can't push them out.
+ * In characters, far more than an evening of games in one room. Beyond the
+ * first, only the notes are kept: a client sending without end can't push them
+ * out.
  */
-const MAX_EVENTS = 50_000;
-const MAX_LINES = 100_000;
+const MAX_EVENTS_LENGTH = 5_000_000;
+const MAX_LENGTH = 10_000_000;
 
 /**
  * The record of a room's games: one line of text for everything that players
@@ -73,7 +74,8 @@ export class GameRecord {
   private readonly write: ((line: string) => void) | undefined;
   /** By socket ID. Former IDs stay: a stale one may still turn up. */
   private readonly names = new Map<string, string>();
-  private lines = 0;
+  /** Of all the lines so far, in characters. */
+  private length = 0;
 
   constructor(write?: (line: string) => void) {
     this.write = write;
@@ -87,7 +89,7 @@ export class GameRecord {
 
   /** Something the game decided, or that only it knows. */
   note(what: string, detail?: Detail) {
-    this.add(MAX_LINES, () =>
+    this.add(MAX_LENGTH, () =>
       detail === undefined
         ? `* ${what}`
         : `* ${what}: ${JSON.stringify(detail)}`
@@ -97,13 +99,14 @@ export class GameRecord {
   /** Something broke: also logged, with its stack. */
   failed<Thrown>(what: string, error: Thrown) {
     console.error(`${what}:`, error);
-    this.note(`ERROR ${what}`, String(error));
+    // Anything may be thrown, even what has no text
+    this.add(MAX_LENGTH, () => `* ERROR ${what}: ${String(error)}`);
   }
 
   /** A client's event, before it is handled. */
   received(socketId: string, event: string, args: string) {
     if (!IGNORED_FROM_CLIENTS.has(event)) {
-      this.add(MAX_EVENTS, () => `${socketId} sends ${event} ${args}`);
+      this.add(MAX_EVENTS_LENGTH, () => `${socketId} sends ${event} ${args}`);
     }
   }
 
@@ -111,7 +114,7 @@ export class GameRecord {
   sent(to: string | null, event: string, args: string, isDelivered = true) {
     if (!IGNORED_FROM_SERVER.has(event)) {
       this.add(
-        MAX_EVENTS,
+        MAX_EVENTS_LENGTH,
         () =>
           `to ${to ?? 'everyone'}: ${event} ${args}${isDelivered ? '' : ' (NOT DELIVERED: disconnected)'}`
       );
@@ -119,18 +122,20 @@ export class GameRecord {
   }
 
   private add(limit: number, describe: () => string) {
-    if (!this.write || this.lines >= limit) {
+    if (!this.write || this.length >= limit) {
       return;
     }
 
     try {
+      // Cut last: IDs are long, and half of one could not be replaced
       const text = describe()
-        .slice(0, MAX_LINE_LENGTH)
         .replace(UUID, (id) => this.names.get(id) ?? `?${id.slice(0, 8)}`)
-        .replace(LISTED_PLAYER, '$1');
+        .replace(LISTED_PLAYER, '$1')
+        .slice(0, MAX_LINE_LENGTH);
 
-      this.lines += 1;
-      this.write(`${new Date().toISOString()} ${text}`);
+      const line = `${new Date().toISOString()} ${text}`;
+      this.length += line.length;
+      this.write(line);
     } catch (error) {
       console.error('Could not record a line:', error);
     }

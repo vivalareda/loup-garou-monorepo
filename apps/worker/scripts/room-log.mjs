@@ -17,8 +17,8 @@ import { parseArgs } from 'node:util';
 
 const CONFIG_FILE = join(homedir(), '.config/loup-garou/room-log.json');
 const NEW_SECTION = /^\S+ \* (?:ROOM OPENS|NEW LOBBY)/;
-const GAME_START = ' * GAME STARTS';
-const GAME_OVER = / \* GAME OVER: (.*)$/m;
+const GAME_START = /^\S+ \* GAME STARTS/m;
+const GAME_OVER = /^\S+ \* GAME OVER: (.*)$/m;
 const LINE_TIME = /^\S+Z(?= )/;
 
 const LEGEND = `How to read it. Times are local. One line per event:
@@ -93,7 +93,7 @@ const startOf = (section) =>
   new Date(section.slice(0, section.indexOf(' '))).toLocaleString('en-GB');
 
 function describeSection(section, index) {
-  const outcome = section.includes(GAME_START)
+  const outcome = GAME_START.test(section)
     ? (GAME_OVER.exec(section)?.[1] ?? 'not finished')
     : 'no game started';
 
@@ -116,8 +116,7 @@ function pickSections(sections, { all, game }) {
   }
 
   return [
-    sections.findLast((section) => section.includes(GAME_START)) ??
-      sections.at(-1),
+    sections.findLast((section) => GAME_START.test(section)) ?? sections.at(-1),
   ];
 }
 

@@ -222,13 +222,42 @@ describe('the record of a game', () => {
     const lines: string[] = [];
     const record = new GameRecord((line) => lines.push(line));
 
-    for (let sent = 0; sent < 60_000; sent += 1) {
+    for (let sent = 0; sent < 10_000; sent += 1) {
       record.received('spammer', 'day:player-voted', 'x'.repeat(2000));
     }
 
     record.note('GAME OVER');
-    expect(lines).toHaveLength(50_001);
+    expect(lines.join('').length).toBeLessThan(5_002_000);
     expect(lines[0]?.length).toBeLessThan(1100);
     expect(lines.at(-1)).toContain('GAME OVER');
+  });
+
+  it('names everyone in a long list, without a trace of their IDs', () => {
+    const lines: string[] = [];
+    const record = new GameRecord((line) => lines.push(line));
+
+    const targets = Array.from({ length: 32 }, (_, seat) => ({
+      name: `Player ${seat}`,
+      socketId: crypto.randomUUID(),
+    }));
+
+    for (const { name, socketId } of targets) {
+      record.seat(socketId, name);
+    }
+
+    record.sent(null, 'guard:pick-required', JSON.stringify([targets]));
+    expect(lines[0]?.slice(lines[0].indexOf('[['))).toBe(
+      JSON.stringify([targets.map(({ name }) => name)])
+    );
+  });
+
+  it('survives an error that has no text', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const lines: string[] = [];
+    const record = new GameRecord((line) => lines.push(line));
+    record.failed('voting', Object.create(null));
+    record.failed('voting', new Error('no such player'));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('* ERROR voting: Error: no such player');
   });
 });

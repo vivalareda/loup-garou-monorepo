@@ -1151,10 +1151,15 @@ export class Game {
     this.io.to(elder.getSocketId()).emit('elder:spare-life-lost');
   }
 
-  /** Whether `player` is the Ancien, and was told their spare life is gone. */
+  /**
+   * Whether `player` is the living Ancien, and was told their spare life is
+   * gone.
+   */
   knowsSpareLifeIsLost(player: Player) {
     return (
-      this.isSpareLifeLossTold && this.getSpecialRolePlayer('ELDER') === player
+      this.isSpareLifeLossTold &&
+      player.isAlive &&
+      this.getSpecialRolePlayer('ELDER') === player
     );
   }
 

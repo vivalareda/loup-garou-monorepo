@@ -8,6 +8,9 @@ const PREFIX = 'log:';
  */
 const FLUSH_MS = 3000;
 
+/** In characters. A stored value may hold 2 MB, and a character takes up to 3. */
+const MAX_PENDING_LENGTH = 500_000;
+
 /** Digits of a timestamp in ms, until the year 2286. */
 const TIME_DIGITS = 13;
 
@@ -18,6 +21,7 @@ const TIME_DIGITS = 13;
 export class RoomLog {
   private readonly storage: DurableObjectStorage;
   private pending: string[] = [];
+  private pendingLength = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private lastKeyAt = 0;
 
@@ -27,6 +31,14 @@ export class RoomLog {
 
   write(line: string) {
     this.pending.push(line);
+    this.pendingLength += line.length;
+
+    if (this.pendingLength >= MAX_PENDING_LENGTH) {
+      this.flush();
+
+      return;
+    }
+
     this.timer ??= setTimeout(() => this.flush(), FLUSH_MS);
   }
 
@@ -41,6 +53,7 @@ export class RoomLog {
 
     const text = this.pending.join('\n');
     this.pending = [];
+    this.pendingLength = 0;
     // Never twice the same key, even within a millisecond
     this.lastKeyAt = Math.max(Date.now(), this.lastKeyAt + 1);
     const key = `${PREFIX}${String(this.lastKeyAt).padStart(TIME_DIGITS, '0')}`;

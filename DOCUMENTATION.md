@@ -155,11 +155,16 @@ The game follows a structured sequence of segments that repeat each night/day cy
 - **`alert:player-is-lover`** `(loverName: string)` - Notifies player they are a lover
 - **`alert:lovers-can-close-alert`** `()` - Allows lover to close the alert notification
 
+#### Captain Events
+- **`day:vote-tie`** `(tiedPlayerNames: string[], captainName?: string)` - The day vote ended in a tie, which the captain settles; without a captain, nobody dies
+- **`captain:badge-changed`** `(isCaptain: boolean)` - Tells one player that they are the captain, or no longer
+- **`captain:pick-required`** `(targets: PlayerListItem[])` - Prompts the captain to eliminate one of the tied players
+
 ### Client to Server Events
 
 #### Lobby Events
 - **`lobby:get-players-list`** `()` - Requests current players list
-- **`player:join`** `(playerName: string, settings?: LobbySettings | null)` - Player joins the waiting room; the first one in may set how many players start the game and how many werewolves are dealt
+- **`player:join`** `(playerName: string, settings?: LobbySettings | null, abilities?: ClientAbilities)` - Player joins the waiting room; the first one in may set how many players start the game and how many werewolves are dealt, and whether there is a captain
 - **`lobby:start-game`** `(options?: { withoutNarrator?: boolean })` - The host starts the game; refused with no narrator connected unless `withoutNarrator` is set
 - **`lobby:leave`** `()` - Gives up the lobby seat (a mere disconnect keeps it for `LOBBY_GRACE_MS`)
 
@@ -172,6 +177,9 @@ The game follows a structured sequence of segments that repeat each night/day cy
 
 #### Alert Events  
 - **`alert:lover-closed-alert`** `()` - Lover confirms they've seen the alert
+
+#### Captain Events
+- **`captain:picked-player`** `(targetSid: string)` - The captain eliminates one of the tied players
 
 ## Roles & Game Mechanics
 
@@ -202,6 +210,24 @@ Based on player count (`apps/server/src/core/role-assignment.ts`), from 4 to
 1. Cupid selects two players on the first night
 2. If one lover dies, the other dies immediately  
 3. A werewolf and a villager in love win together, against everyone else
+
+#### Captain
+A title on top of the secret role, on unless the lobby's creator turns it off
+(`LobbySettings.hasCaptain`).
+
+1. The server draws the captain among the living players whose app supports it
+   (`canBeCaptain`, sent with `player:join`). Nobody is told but the captain,
+   by a star on their role card
+2. Their vote counts once, like the others'. When the day vote ends in a tie,
+   everyone is told who the captain is, and the captain chooses which of the
+   tied players is eliminated. There is no time limit
+3. A tied captain is spared: the only other tied player is eliminated at once,
+   or the captain chooses among the others
+4. When the captain leaves the game before choosing, nobody dies
+5. When the captain dies, another is drawn once every death that follows from it
+   is settled
+6. Without a captain (setting off, or no app that supports it), nobody dies of a
+   tie
 
 #### Team Victory Conditions
 - **Villagers**: Eliminate all werewolves

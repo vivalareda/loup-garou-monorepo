@@ -24,7 +24,8 @@ export type PendingPrompt =
   | { kind: 'WITCH-POISON' }
   | { kind: 'DAY-VOTE' }
   | { kind: 'HUNTER'; targets: PlayerListItem[] }
-  | { kind: 'CAPTAIN'; targets: PlayerListItem[] };
+  | { kind: 'CAPTAIN'; targets: PlayerListItem[] }
+  | { kind: 'SCAPEGOAT'; targets: PlayerListItem[] };
 
 /** Public roster entry: alive/dead is public knowledge once announced. */
 export type SnapshotPlayer = PlayerListItem & { isAlive: boolean };
@@ -81,6 +82,14 @@ export type PlayerGameSnapshot = {
   settings?: LobbySettings;
 };
 
+/** The only players who may vote, as the scapegoat chose before dying. */
+export type VoteLimit = {
+  /** The day it is for: the one after their death. */
+  day: 'today' | 'tomorrow';
+  /** Those of them still alive: maybe none, and then nobody votes. */
+  voterNames: string[];
+};
+
 /**
  * The day's public news: who died in the night, how the vote ended and who
  * died of it, never who voted for whom. The next night clears it.
@@ -96,6 +105,13 @@ export type VillageNews = {
    * its victim, if any.
    */
   tieCaptainName?: string;
+  /**
+   * The scapegoat, who dies in place of the tied players. They first choose
+   * tomorrow's voters: `voteLimit` then has them.
+   */
+  tieScapegoatName?: string;
+  /** Absent when everybody votes. */
+  voteLimit?: VoteLimit;
 };
 
 /**
@@ -179,11 +195,21 @@ export type ServerToClientEvents = EventMap<{
   'night:deaths-announced': (deaths: DeathInfo[]) => void;
 
   // Day phase events
+  // Sent to those who may vote: everyone, unless the scapegoat chose some
   'day:voting-phase-start': () => void;
   // `captainName` settles it (and is spared, when tied): someone will die of
   // it. Without one, nobody does. Sent again without one if the captain leaves
   // before choosing
   'day:vote-tie': (tiedPlayerNames: string[], captainName?: string) => void;
+  // Instead of `day:vote-tie`, while the scapegoat lives: they die in place of
+  // the tied players
+  'day:scapegoat-pays': (
+    tiedPlayerNames: string[],
+    scapegoatName: string
+  ) => void;
+  // The scapegoat chose tomorrow's voters. Sent again when one of them dies,
+  // and at the next dawn, for that day
+  'day:vote-limited': (limit: VoteLimit) => void;
   // Everyone who died since dawn, resent whole each time someone more does
   // (the vote's victim, then a lover, then the hunter's target)
   'day:deaths-announced': (deaths: DeathInfo[]) => void;
@@ -196,6 +222,10 @@ export type ServerToClientEvents = EventMap<{
   // Who the captain may eliminate: the tied players still alive, never
   // themself. Sent again when one of them leaves or reconnects
   'captain:pick-required': (targets: PlayerListItem[]) => void;
+
+  // Who the scapegoat may let vote tomorrow: every other living player. Sent
+  // again when one of them leaves or reconnects
+  'scapegoat:pick-required': (targets: PlayerListItem[]) => void;
 
   // TODO: remove this, temporary for testing
   'hunter:killed-player': (selectedPlayer: string) => void;
@@ -271,6 +301,7 @@ export type ClientToServerEvents = EventMap<{
   'alert:hunter-died': () => void;
   'hunter:killed-player': (selectedPlayer: string) => void;
   'captain:picked-player': (targetSid: string) => void;
+  'scapegoat:picked-voters': (voterSids: string[]) => void;
 
   //TODO: REMOVE THIS ONLY FOR TESTING
   'werewolf:current-votes': (currentvotes: WerewolvesVoteState) => void;
@@ -317,10 +348,13 @@ const serverEventNames: Record<keyof ServerToClientEvents, true> = {
   'night:deaths-announced': true,
   'day:voting-phase-start': true,
   'day:vote-tie': true,
+  'day:scapegoat-pays': true,
+  'day:vote-limited': true,
   'day:deaths-announced': true,
   'hunter:pick-required': true,
   'captain:badge-changed': true,
   'captain:pick-required': true,
+  'scapegoat:pick-required': true,
   'hunter:killed-player': true,
   'narrator:play': true,
 };
@@ -361,6 +395,7 @@ const clientEventNames: Record<keyof ClientToServerEvents, true> = {
   'alert:hunter-died': true,
   'hunter:killed-player': true,
   'captain:picked-player': true,
+  'scapegoat:picked-voters': true,
   'werewolf:current-votes': true,
   'werewolf:player-update-vote': true,
 };

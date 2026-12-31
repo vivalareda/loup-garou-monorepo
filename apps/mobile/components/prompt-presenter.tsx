@@ -77,6 +77,7 @@ type PromptContext = {
   villagers: PlayerListItem[];
   hunterTargets: PlayerListItem[];
   captainTargets: PlayerListItem[];
+  scapegoatTargets: PlayerListItem[];
   werewolvesVictim: string | null;
   seerVision: { playerName: string; role: Role } | null;
   loverPartnerName: string | null;
@@ -185,6 +186,18 @@ function buildPrompt(type: PromptType, context: PromptContext): ModalData {
         confirmLabel: 'Trancher',
         onConfirm: (pick: string) => socket.emit('captain:picked-player', pick),
       };
+    case 'SCAPEGOAT':
+      return {
+        type: 'selection',
+        title: 'Choisissez ceux qui voteront demain',
+        icon: 'SCAPEGOAT',
+        // As many as they like
+        data: socketIds(context.scapegoatTargets),
+        disableButtonCondition: (picks: string[]) => picks.length === 0,
+        confirmLabel: 'Désigner',
+        onConfirm: (picks: string[]) =>
+          socket.emit('scapegoat:picked-voters', picks),
+      };
     case 'DAY-VOTE':
       return {
         type: 'selection',
@@ -215,6 +228,7 @@ export function PromptPresenter() {
     villagersList,
     hunterTargets,
     captainTargets,
+    scapegoatTargets,
     werewolvesVictim,
     seerVision,
     loverPartnerName,
@@ -239,6 +253,7 @@ export function PromptPresenter() {
         villagers: villagersList,
         hunterTargets,
         captainTargets,
+        scapegoatTargets,
         werewolvesVictim,
         seerVision,
         loverPartnerName,
@@ -253,6 +268,7 @@ export function PromptPresenter() {
     villagersList,
     hunterTargets,
     captainTargets,
+    scapegoatTargets,
     werewolvesVictim,
     seerVision,
     loverPartnerName,

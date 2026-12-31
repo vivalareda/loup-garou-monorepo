@@ -13,6 +13,7 @@ export type ModalState =
   | { type: 'HUNTER'; open: true }
   | { type: 'DAY-VOTE'; open: true }
   | { type: 'CAPTAIN'; open: true }
+  | { type: 'SCAPEGOAT'; open: true }
   | { open: false };
 
 type ModalType = 'confirm' | 'selection' | 'yes-no';

@@ -166,6 +166,11 @@ What every phone is told, living or dead, until the next night. It only shows ho
 - **`captain:badge-changed`** `(isCaptain: boolean)` - Tells one player that they are the captain, or no longer
 - **`captain:pick-required`** `(targets: PlayerListItem[])` - Prompts the captain to eliminate one of the tied players
 
+#### Scapegoat Events
+- **`day:scapegoat-pays`** `(tiedPlayerNames: string[], scapegoatName: string)` - The day vote ended in a tie, and the living scapegoat dies for it
+- **`scapegoat:pick-required`** `(targets: PlayerListItem[])` - Prompts the scapegoat to choose who may vote the next day
+- **`day:vote-limited`** `(limit: VoteLimit)` - Who may vote, today or tomorrow, among the living; sent again when one of them dies
+
 ### Client to Server Events
 
 #### Lobby Events
@@ -191,6 +196,9 @@ What every phone is told, living or dead, until the next night. It only shows ho
 #### Captain Events
 - **`captain:picked-player`** `(targetSid: string)` - The captain eliminates one of the tied players
 
+#### Scapegoat Events
+- **`scapegoat:picked-voters`** `(voterSids: string[])` - The scapegoat names everyone who may vote the next day
+
 ## Roles & Game Mechanics
 
 ### Available Roles
@@ -201,6 +209,7 @@ What every phone is told, living or dead, until the next night. It only shows ho
 - **HUNTER** - Can eliminate another player upon death  
 - **CUPID** - Selects two lovers, other than themself, on the first night
 - **WITCH** - Has healing and poison potions (one-time use each)
+- **SCAPEGOAT** (optional) - Dies instead of the tied players, then chooses who votes the next day
 
 #### Werewolf Team  
 - **WEREWOLF** - Eliminates villagers each night
@@ -216,7 +225,7 @@ Based on player count (`apps/server/src/core/role-assignment.ts`), from 4 to
 - The remaining players are Villagers
 
 ### Optional Roles
-Roles the creator may turn on, listed in `OPTIONAL_ROLES` (`packages/types/src/role.ts`), which is empty for now. An entry there, with the role in `roles`, its description and its label (`apps/mobile/lib/game-labels.ts`), is enough for its switch to appear in the options, for the waiting room to name it, and for it to be dealt. What the role does is up to the server's segments. The type checker lists the other places that need it: its icon, its animation and the dashboard's badge.
+Roles the creator may turn on, listed in `OPTIONAL_ROLES` (`packages/types/src/role.ts`). An entry there, with the role in `roles`, its description and its label (`apps/mobile/lib/game-labels.ts`), is enough for its switch to appear in the options, for the waiting room to name it, and for it to be dealt. What the role does is up to the server's segments. The type checker lists the other places that need it: its icon, its animation and the dashboard's badge.
 
 ### Lobby Settings
 The creator's options (`LobbySettings`), all optional. The server checks them, and a missing one has its default:
@@ -257,6 +266,20 @@ A title on top of the secret role, on unless the lobby's creator turns it off
    is settled
 6. Without a captain (setting off, or no app that supports it), nobody dies of a
    tie
+
+#### Scapegoat
+An optional role.
+
+1. While they are alive, a tied day vote kills them, tied or not, and spares the
+   tied players. The captain settles nothing. Everyone is told
+2. Before dying, they choose at least one living player, other than themself:
+   only those may vote the next day. There is no time limit
+3. When they leave the game before choosing, everyone votes the next day
+4. The choice is public and lasts one day. Players without the vote still take
+   part in the debate and can still be voted for
+5. When none of the chosen players is left to vote, nobody is executed
+6. Two chosen players can tie: the captain settles it, even without the right to
+   vote
 
 #### Team Victory Conditions
 - **Villagers**: Eliminate all werewolves

@@ -10,20 +10,28 @@ export function listNames(names: readonly string[]) {
 /**
  * What a phone says of the day's tied vote, as a game may have no narrator to
  * say it; null when there was no tie, or once someone was eliminated: they tell
- * the table themself. The captain is only named until the tie is settled.
+ * the table themself. The captain or the scapegoat is only named until then.
  */
 export function describeTie({
   dayVoteTie,
   dayDeaths,
   tieCaptainName,
+  tieScapegoatName,
 }: VillageNews) {
-  const hasVictim = dayDeaths.some((death) => death.cause === 'DAY_VOTE');
+  const hasVictim = dayDeaths.some(
+    ({ cause, playerName }) =>
+      cause === 'DAY_VOTE' || playerName === tieScapegoatName
+  );
 
   if (dayVoteTie.length === 0 || hasVictim) {
     return null;
   }
 
   const tie = `Égalité entre ${listNames(dayVoteTie)}`;
+
+  if (tieScapegoatName !== undefined) {
+    return `${tie}. ${tieScapegoatName}, le bouc émissaire, paie pour tout le monde et choisit qui votera demain.`;
+  }
 
   if (tieCaptainName === undefined) {
     return `${tie} : personne n’est éliminé.`;

@@ -185,9 +185,18 @@ export class NightDawnResolution {
         return;
       }
 
-      yield* this.segmentsManager.audioManager.playAudio(
-        gameActions.hasDebate() ? debateClip : 'day/vote-begins'
-      );
+      if (gameActions.hasDebate()) {
+        yield* this.segmentsManager.audioManager.playAudio(debateClip);
+      } else if (!this.game.isNobodyLeftToVote()) {
+        yield* this.segmentsManager.audioManager.playAudio('day/vote-begins');
+      }
+
+      if (this.game.isVoteLimited() && !this.game.isNobodyLeftToVote()) {
+        yield* this.segmentsManager.audioManager.playAudio(
+          'day/only-the-chosen-vote'
+        );
+      }
+
       gameActions.openDay();
     });
   }

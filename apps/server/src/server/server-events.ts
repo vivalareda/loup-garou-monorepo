@@ -180,6 +180,7 @@ export class GameEvents {
       this.setupDayVoteEvents(socket);
       this.setupHunterEvents(socket);
       this.setupCaptainEvents(socket);
+      this.setupScapegoatEvents(socket);
 
       if (adminEvents) {
         this.setupAdminEvents(socket);
@@ -537,8 +538,10 @@ export class GameEvents {
       this.sendWerewolfTargets();
     }
 
-    // The captain may be choosing them, by the ID they had until now
+    // The captain or the scapegoat may be choosing them, by the ID they had
+    // until now
     this.eventsActions.refreshCaptainDecision();
+    this.eventsActions.refreshScapegoatChoice();
 
     // A wolf coming back mid-vote needs the current votes, and the pack those
     // against whoever came back, by their new ID
@@ -861,6 +864,14 @@ export class GameEvents {
         return;
       }
 
+      const voter = this.game.getPlayerBySocketId(socket.id);
+
+      if (voter?.isAlive && !this.game.mayVote(voter)) {
+        socket.emit('alert:action-error', 'Not one of the chosen voters');
+
+        return;
+      }
+
       this.handleDayVote(socket, targetPlayer).catch((error) => {
         console.error('day vote failed:', error);
       });
@@ -933,6 +944,33 @@ export class GameEvents {
           `captain:picked-player rejected: invalid target ${targetSid}`
         );
         socket.emit('captain:pick-required', targets);
+      }
+    });
+  }
+
+  setupScapegoatEvents(socket: Connection) {
+    socket.on('scapegoat:picked-voters', (voterSids) => {
+      const scapegoat = this.game.getPlayerBySocketId(socket.id);
+
+      const targets =
+        scapegoat && this.eventsActions.getScapegoatTargets(scapegoat);
+
+      if (!targets) {
+        socket.emit('alert:action-error', 'Scapegoat pick is not allowed now');
+        console.warn(`scapegoat:picked-voters rejected from ${socket.id}`);
+
+        return;
+      }
+
+      if (
+        !isTextList(voterSids) ||
+        !this.eventsActions.submitScapegoatPick(voterSids)
+      ) {
+        socket.emit('alert:action-error', 'Invalid Scapegoat pick');
+        console.warn(
+          `scapegoat:picked-voters rejected from ${socket.id} (bad payload)`
+        );
+        socket.emit('scapegoat:pick-required', targets);
       }
     });
   }
@@ -1178,16 +1216,18 @@ export class GameEvents {
     this.game.removePendingDeath(player.getSocketId());
     this.game.announceDayDeath(player, 'LEFT_GAME');
 
-    // The captain takes their time: they need not choose for a village that
-    // has just won or lost without it
+    // The captain and the scapegoat take their time: they need not choose for
+    // a village that has just won or lost without it
     if (
-      this.eventsActions.isCaptainDeciding() &&
+      (this.eventsActions.isCaptainDeciding() ||
+        this.eventsActions.isScapegoatChoosing()) &&
       this.segmentsManager.isGameOver()
     ) {
       return;
     }
 
     this.eventsActions.refreshCaptainDecision();
+    this.eventsActions.refreshScapegoatChoice();
     this.askVotersAgain(player, 'day:voting-phase-start');
     this.eventsActions.resolveDayDeparture(player).catch((error) => {
       console.error('resolving a departure failed:', error);
@@ -1469,7 +1509,16 @@ export class GameEvents {
       return { kind: 'CAPTAIN', targets: captainTargets };
     }
 
-    if (!this.segmentsManager.getGameActions().isDayVotingOpen()) {
+    const scapegoatTargets = this.eventsActions.getScapegoatTargets(player);
+
+    if (scapegoatTargets) {
+      return { kind: 'SCAPEGOAT', targets: scapegoatTargets };
+    }
+
+    if (
+      !this.segmentsManager.getGameActions().isDayVotingOpen() ||
+      !this.game.mayVote(player)
+    ) {
       return;
     }
 

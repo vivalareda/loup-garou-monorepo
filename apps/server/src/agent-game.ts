@@ -96,6 +96,11 @@ const act = (
 
     if (condemned)
       client.socket.emit('captain:picked-player', condemned.socketId);
+  } else if (prompt.kind === 'SCAPEGOAT') {
+    client.socket.emit(
+      'scapegoat:picked-voters',
+      prompt.targets.slice(0, 2).map((voter) => voter.socketId)
+    );
   } else if (prompt.kind === 'LOVERS') {
     client.socket.emit('alert:lover-closed-alert');
   }
@@ -146,6 +151,7 @@ function startAgent(name: string) {
     'witch:pick-poison-player',
     'hunter:pick-required',
     'captain:pick-required',
+    'scapegoat:pick-required',
     'day:voting-phase-start',
   ];
 

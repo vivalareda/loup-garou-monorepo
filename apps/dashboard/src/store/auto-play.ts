@@ -12,6 +12,7 @@ export type MockPrompt = {
     | 'WITCH-POISON'
     | 'HUNTER'
     | 'CAPTAIN'
+    | 'SCAPEGOAT'
     | 'DAY-VOTE';
 };
 
@@ -132,6 +133,20 @@ function answer(player: MockPlayer, store: MockPlayerStore) {
 
       if (target) {
         store.settleTieAsCaptain(id, target);
+      }
+
+      break;
+    }
+
+    case 'SCAPEGOAT': {
+      const voters = player.scapegoatTargets.filter(() => Math.random() < 0.5);
+      const fallback = pickOne(player.scapegoatTargets);
+
+      if (fallback) {
+        store.chooseTomorrowsVoters(
+          id,
+          voters.length > 0 ? voters.map((p) => p.socketId) : [fallback]
+        );
       }
 
       break;

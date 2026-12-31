@@ -2,20 +2,20 @@ import { isGamePlayer } from '@repo/types';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { RoleCard } from '@/components/role-card';
-import { TieNotice } from '@/components/tie-notice';
 import { Backdrop, Banner } from '@/components/ui';
+import { VillageNotice } from '@/components/village-notice';
 import { useGameStore } from '@/hooks/use-game-store';
 import { usePlayerStore } from '@/hooks/use-player-store';
+import { describeNews } from '@/lib/day-news';
 import { palette } from '@/lib/palette';
-import { describeTie } from '@/lib/tie-line';
 import { socket } from '@/utils/sockets';
 
 /**
- * The screen a living player keeps through the game: their role card, and how
- * a tied vote ends. Prompts, the vote included, open above it.
+ * The screen a living player keeps through the game: their role card, and what
+ * the day changes for the village. Prompts, the vote included, open above it.
  */
 export default function GameInterface() {
-  const { player } = usePlayerStore();
+  const { player, isAlive } = usePlayerStore();
 
   const {
     actionError,
@@ -27,7 +27,7 @@ export default function GameInterface() {
     news,
   } = useGameStore();
 
-  /** The height the tie leaves to the card, once measured. */
+  /** The height the news leaves to the card, once measured. */
   const [cardRoom, setCardRoom] = useState<number>();
 
   // Socket listeners (game events + store listeners) are mounted once in
@@ -61,7 +61,7 @@ export default function GameInterface() {
     return null;
   }
 
-  const tie = news && describeTie(news);
+  const notices = describeNews(news, isAlive ? player : undefined);
 
   return (
     <Backdrop variant="moonlit">
@@ -79,10 +79,10 @@ export default function GameInterface() {
         />
       </View>
 
-      {(actionError || tie) && (
+      {(actionError || notices.length > 0) && (
         <View className="gap-3 px-6 pb-4">
           {actionError && <Banner tone="error">{actionError}</Banner>}
-          {tie && <TieNotice tie={tie} />}
+          {notices.length > 0 && <VillageNotice lines={notices} />}
         </View>
       )}
     </Backdrop>

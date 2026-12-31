@@ -252,11 +252,14 @@ export class SegmentsManager {
    */
   callVote(): Promise<void> {
     return this.runResolution(
-      this.audioManager
-        .playAudio('day/vote-begins')
-        .pipe(
-          Effect.andThen(Effect.sync(() => this.gameActions.startDayVote()))
-        )
+      Effect.gen({ self: this }, function* () {
+        // The narrator goes straight to the end of a vote without voters
+        if (!this.game.isNobodyLeftToVote()) {
+          yield* this.audioManager.playAudio('day/vote-begins');
+        }
+
+        this.gameActions.startDayVote();
+      })
     );
   }
 

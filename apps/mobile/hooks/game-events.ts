@@ -20,6 +20,10 @@ const ACTION_ERROR_MESSAGES = new Map([
   ['Game is not finished', "La partie n'est pas terminée."],
   ['A player is reconnecting', 'Un joueur est en train de se reconnecter.'],
   ['No narrator connected', 'Aucun narrateur connecté.'],
+  [
+    'Not one of the chosen voters',
+    'Vous n’avez pas le droit de vote aujourd’hui.',
+  ],
   ['Not enough players', "Il n'y a pas assez de joueurs."],
   ['Only the host can start the game', "Seul l'hôte peut lancer la partie."],
   [
@@ -29,11 +33,16 @@ const ACTION_ERROR_MESSAGES = new Map([
   ['Invalid Captain target', 'Choisissez un des joueurs à égalité.'],
   ['Invalid Cupid selection', 'Sélection de Cupidon invalide.'],
   ['Invalid Hunter target', 'Cible du chasseur invalide.'],
+  ['Invalid Scapegoat pick', 'Choisissez au moins un joueur en vie.'],
   ['Invalid Seer target', 'Cible de la voyante invalide.'],
   ['Invalid vote target', 'Vote invalide : choisissez un joueur en vie.'],
   ['Invalid Witch target', 'Cible de la sorcière invalide.'],
   ['Invalid werewolf target', 'Cible des loups-garous invalide.'],
   ['Lover acknowledgement is not allowed now', 'Action impossible maintenant.'],
+  [
+    'Scapegoat pick is not allowed now',
+    'Le bouc émissaire ne peut pas choisir maintenant.',
+  ],
   ['Seer action is not allowed now', 'La voyante ne peut pas agir maintenant.'],
   ['Vote is out of date', 'Ce vote est obsolète.'],
   ['Werewolf vote is not allowed now', 'Le vote des loups-garous est fermé.'],
@@ -159,6 +168,17 @@ export function registerGameEventListeners(
     }
   });
 
+  socket.on('scapegoat:pick-required', (targets) => {
+    useGameStore.getState().setScapegoatTargets(targets);
+    const { modalState } = useModalStore.getState();
+
+    // Sent again when a player leaves or reconnects: what they already picked
+    // in the open prompt stays
+    if (!(modalState.open && modalState.type === 'SCAPEGOAT')) {
+      setModalState({ type: 'SCAPEGOAT', open: true });
+    }
+  });
+
   socket.on('day:voting-phase-start', () => {
     // Announced to the whole room, even to those on the join screen; the
     // dead only watch
@@ -229,6 +249,7 @@ export function registerGameEventListeners(
     socket.off('witch:pick-poison-player');
     socket.off('hunter:pick-required');
     socket.off('captain:pick-required');
+    socket.off('scapegoat:pick-required');
     socket.off('day:voting-phase-start');
     socket.off('alert:player-is-dead');
     socket.off('alert:player-won');

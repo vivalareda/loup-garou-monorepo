@@ -1,3 +1,4 @@
+import type { Role } from '@repo/types';
 import { describe, expect, it } from 'vitest';
 
 import { GameSimulator } from '@/simulation/game-simulator';
@@ -23,7 +24,7 @@ function mulberry32(seed: number) {
 
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-const GAMES = 40;
+const GAMES = 80;
 
 /**
  * Broad, reproducible coverage: runs many random games (half with a forced
@@ -43,11 +44,15 @@ describe('random game audio invariants', () => {
         seed: 1000 + i,
         forceHunter: withHunter ? 'Player2' : null,
         lovers,
+        // The second half deals a scapegoat, who takes at least 7 players
+        ...(i < GAMES / 2
+          ? { playerCount: 6, optionalRoles: [] satisfies Role[] }
+          : { playerCount: 8, optionalRoles: ['SCAPEGOAT'] satisfies Role[] }),
       };
     })
   )(
     'game $seed (forceHunter=$forceHunter, lovers=$lovers) satisfies the audio invariants',
-    async ({ seed, forceHunter, lovers }) => {
+    async ({ seed, forceHunter, lovers, playerCount, optionalRoles }) => {
       // The assert* helpers assert through expect
       expect.hasAssertions();
 
@@ -55,6 +60,8 @@ describe('random game audio invariants', () => {
         flush,
         rng: mulberry32(seed),
         forceHunterName: forceHunter,
+        playerCount,
+        optionalRoles,
         lovers,
       });
 

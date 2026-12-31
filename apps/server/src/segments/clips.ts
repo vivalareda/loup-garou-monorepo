@@ -54,6 +54,7 @@ export const CLIPS = [
   'reveal/hunter',
   'reveal/cupid',
   'reveal/witch',
+  'reveal/scapegoat',
   'reveal/lovers',
   'reveal/hunter-and-target',
   'reveal/hunter-lover-and-target',
@@ -75,7 +76,12 @@ export const CLIPS = [
   // The same when they are tied themself. Then either the only other tied
   // player dies, or they choose among the others
   'day/captain-is-spared',
-  // Instead of all of these, when nobody settles a tie
+  // Instead of all of these, when the scapegoat dies for the tied players: his
+  // card turns over meanwhile, and he chooses who votes tomorrow
+  'day/scapegoat-pays',
+  // The day after, once `debate-begins` or `vote-begins` was said
+  'day/only-the-chosen-vote',
+  // Instead of all of these, when nobody settles a tie or nobody may vote
   'day/nobody-is-executed',
   // After the vote, or someone leaving: their lover dies of grief
   'day/victim-had-a-lover',

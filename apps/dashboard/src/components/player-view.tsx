@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { useMockPlayerStore } from '@/store/mock-players';
 import { DayVoteModal } from './day-vote-modal';
 import { HunterVoteModal } from './hunter-vote-modal';
+import { ScapegoatChoice } from './scapegoat-choice';
 import { WerewolfSimulationModal } from './werewolf-simulation-modal';
 import { WerewolfVotingModal } from './werewolf-voting-modal';
 import { WitchHealModal } from './witch-heal-modal';
@@ -14,6 +15,7 @@ const ROLE_BADGE_CLASSES: Record<Role, string> = {
   WITCH: 'bg-purple-100 text-purple-800',
   SEER: 'bg-blue-100 text-blue-800',
   HUNTER: 'bg-orange-100 text-orange-800',
+  SCAPEGOAT: 'bg-lime-100 text-lime-800',
   CUPID: 'bg-pink-100 text-pink-800',
   VILLAGER: 'bg-green-100 text-green-800',
 };
@@ -60,6 +62,7 @@ export function PlayerView() {
     simulateAllDayVotes,
     pickSeerTarget,
     settleTieAsCaptain,
+    chooseTomorrowsVoters,
   } = useMockPlayerStore();
 
   const activePlayer = activePlayerId ? players.get(activePlayerId) : null;
@@ -352,6 +355,15 @@ export function PlayerView() {
                     ))}
                   </div>
                 </div>
+              )}
+              {activePlayer.scapegoatTargets.length > 0 && (
+                <ScapegoatChoice
+                  key={activePlayer.id}
+                  onChoose={(voterIds) =>
+                    chooseTomorrowsVoters(activePlayer.id, voterIds)
+                  }
+                  targets={activePlayer.scapegoatTargets}
+                />
               )}
               {activePlayer.seerVision && (
                 <div className="text-sm text-gray-800">

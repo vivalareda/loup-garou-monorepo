@@ -11,6 +11,7 @@ export type MockPrompt = {
     | 'WITCH-HEAL'
     | 'WITCH-POISON'
     | 'HUNTER'
+    | 'CAPTAIN'
     | 'DAY-VOTE';
 };
 
@@ -121,6 +122,16 @@ function answer(player: MockPlayer, store: MockPlayerStore) {
 
       if (target) {
         store.killPlayerAsHunter(id, target);
+      }
+
+      break;
+    }
+
+    case 'CAPTAIN': {
+      const target = pickOne(player.captainTargets);
+
+      if (target) {
+        store.settleTieAsCaptain(id, target);
       }
 
       break;

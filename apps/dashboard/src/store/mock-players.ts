@@ -36,6 +36,10 @@ export type MockPlayer = {
   // Hunter state
   showHunterModal: boolean;
   hunterTargets: PlayerListItem[];
+  // Captain state
+  isCaptain: boolean;
+  /** The tied players this captain must choose among; empty when not asked. */
+  captainTargets: PlayerListItem[];
   // Seer state
   canPickSeerTarget: boolean;
   seerVision: { playerName: string; role: Role } | null;
@@ -83,6 +87,8 @@ export type MockPlayerStore = MockPlayerState & {
   // Hunter actions
   killPlayerAsHunter: (playerId: string, targetPlayerId: string) => void;
   closeHunterModal: (playerId: string) => void;
+  // Captain action
+  settleTieAsCaptain: (playerId: string, targetPlayerId: string) => void;
   // Seer and werewolf actions
   pickSeerTarget: (playerId: string, targetPlayerId: string) => void;
   voteWerewolf: (playerId: string, targetPlayerId: string) => void;
@@ -106,6 +112,8 @@ const createGameState = () => ({
   canVote: false,
   showHunterModal: false,
   hunterTargets: [],
+  isCaptain: false,
+  captainTargets: [],
   canPickSeerTarget: false,
   seerVision: null,
   werewolfVotes: {},
@@ -160,6 +168,8 @@ function restorePrompt(prompt: PendingPrompt): RestoredPrompt {
         kind: 'HUNTER',
         updates: { showHunterModal: true, hunterTargets: prompt.targets },
       };
+    case 'CAPTAIN':
+      return { kind: 'CAPTAIN', updates: { captainTargets: prompt.targets } };
     default:
       throw new Error(`Unknown prompt: ${prompt satisfies never}`);
   }
@@ -179,7 +189,7 @@ function createPlayerSocket(
       status: 'waiting',
     });
     // Also after a dropped connection: the same name takes its seat back
-    socket.emit('player:join', name);
+    socket.emit('player:join', name, null, { canBeCaptain: true });
     socket.emit('lobby:get-players-list');
   });
 
@@ -187,6 +197,8 @@ function createPlayerSocket(
     getState().updatePlayerData(id, {
       player: snapshot.self,
       status: isGamePlayer(snapshot.self) ? 'in-game' : 'waiting',
+      isCaptain: snapshot.isCaptain ?? false,
+      captainTargets: [],
     });
 
     if (snapshot.pendingPrompt) {
@@ -438,6 +450,22 @@ function createPlayerSocket(
       console.log(
         '🎯 [HUNTER] Skipping hunter modal - player is not a hunter or not found'
       );
+    }
+  });
+
+  socket.on('captain:badge-changed', (isCaptain) => {
+    getState().updatePlayerData(id, { isCaptain });
+  });
+
+  socket.on('captain:pick-required', (captainTargets) => {
+    getState().updatePlayerData(id, { captainTargets });
+    getState().askPlayer(id, 'CAPTAIN');
+  });
+
+  // Nobody settles the tie (any more)
+  socket.on('day:vote-tie', (_, captainName) => {
+    if (!captainName) {
+      getState().updatePlayerData(id, { captainTargets: [] });
     }
   });
 
@@ -876,6 +904,13 @@ export const useMockPlayerStore = create<MockPlayerStore>((set, get) => ({
     get().updatePlayerData(playerId, {
       showHunterModal: false,
     });
+  },
+
+  settleTieAsCaptain: (playerId: string, targetPlayerId: string) => {
+    get()
+      .players.get(playerId)
+      ?.socket.emit('captain:picked-player', targetPlayerId);
+    get().updatePlayerData(playerId, { captainTargets: [] });
   },
 
   pickSeerTarget: (playerId: string, targetPlayerId: string) => {

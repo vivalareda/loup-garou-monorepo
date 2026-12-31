@@ -59,6 +59,7 @@ export function PlayerView() {
     // Day vote actions from store
     simulateAllDayVotes,
     pickSeerTarget,
+    settleTieAsCaptain,
   } = useMockPlayerStore();
 
   const activePlayer = activePlayerId ? players.get(activePlayerId) : null;
@@ -102,6 +103,11 @@ export function PlayerView() {
                 {activePlayer.isLover && (
                   <span className="rounded bg-red-100 px-2 py-1 text-xs font-medium text-red-800">
                     💕 Lover
+                  </span>
+                )}
+                {activePlayer.isCaptain && (
+                  <span className="rounded bg-amber-100 px-2 py-1 text-xs font-medium text-amber-800">
+                    ⭐ Captain
                   </span>
                 )}
                 {activePlayer.isCupid && (
@@ -323,6 +329,27 @@ export function PlayerView() {
                           🔮 {player.name}
                         </Button>
                       ))}
+                  </div>
+                </div>
+              )}
+              {activePlayer.captainTargets.length > 0 && (
+                <div>
+                  <div className="mb-2 text-xs font-medium text-gray-500">
+                    Captain - Settle the tie
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {activePlayer.captainTargets.map((target) => (
+                      <Button
+                        key={target.socketId}
+                        onClick={() =>
+                          settleTieAsCaptain(activePlayer.id, target.socketId)
+                        }
+                        size="sm"
+                        variant="outline"
+                      >
+                        ⭐ {target.name}
+                      </Button>
+                    ))}
                   </div>
                 </div>
               )}

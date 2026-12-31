@@ -23,11 +23,16 @@ const ACTION_ERROR_MESSAGES = new Map([
   ['Not enough players', "Il n'y a pas assez de joueurs."],
   ['Only the host can start the game', "Seul l'hôte peut lancer la partie."],
   [
+    'Guard action is not allowed now',
+    'Le salvateur ne peut pas agir maintenant.',
+  ],
+  [
     'Hunter pick is not allowed now',
     'Le chasseur ne peut pas tirer maintenant.',
   ],
   ['Invalid Captain target', 'Choisissez un des joueurs à égalité.'],
   ['Invalid Cupid selection', 'Sélection de Cupidon invalide.'],
+  ['Invalid Guard target', 'Choisissez un autre joueur à protéger.'],
   ['Invalid Hunter target', 'Cible du chasseur invalide.'],
   ['Invalid Seer target', 'Cible de la voyante invalide.'],
   ['Invalid vote target', 'Vote invalide : choisissez un joueur en vie.'],
@@ -106,6 +111,17 @@ export function registerGameEventListeners(
       type: 'SEER-RESULT',
       open: true,
     });
+  });
+
+  socket.on('guard:pick-required', (targets) => {
+    useGameStore.getState().setGuardTargets(targets);
+    const { modalState } = useModalStore.getState();
+
+    // Sent again when one of them leaves or reconnects: the open prompt
+    // follows the new targets
+    if (!(modalState.open && modalState.type === 'GUARD')) {
+      setModalState({ type: 'GUARD', open: true });
+    }
   });
 
   socket.on('werewolf:pick-required', () => {
@@ -224,6 +240,7 @@ export function registerGameEventListeners(
     socket.off('alert:player-is-lover');
     socket.off('seer:pick-required');
     socket.off('seer:vision-result');
+    socket.off('guard:pick-required');
     socket.off('werewolf:pick-required');
     socket.off('witch:can-heal');
     socket.off('witch:pick-poison-player');

@@ -68,6 +68,7 @@ describe('callToPrompt', () => {
     'CUPID',
     'LOVER',
     'SEER',
+    'GUARD',
     'WEREWOLVES',
     'WITCH-HEAL',
     'WITCH-POISON',

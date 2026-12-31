@@ -76,6 +76,7 @@ type PromptContext = {
   others: PlayerListItem[];
   villagers: PlayerListItem[];
   hunterTargets: PlayerListItem[];
+  guardTargets: PlayerListItem[];
   captainTargets: PlayerListItem[];
   werewolvesVictim: string | null;
   seerVision: { playerName: string; role: Role } | null;
@@ -128,6 +129,17 @@ function buildPrompt(type: PromptType, context: PromptContext): ModalData {
         confirmLabel: 'Compris',
         // The night waits for it, for a few seconds
         onConfirm: () => socket.emit('seer:closed-vision'),
+      };
+    case 'GUARD':
+      return {
+        type: 'selection',
+        title: 'Qui voulez-vous protéger ?',
+        icon: 'GUARD',
+        // Themself included, but not last night's
+        data: socketIds(context.guardTargets),
+        selectionCount: 1,
+        confirmLabel: 'Protéger',
+        onConfirm: (pick: string) => socket.emit('guard:picked-player', pick),
       };
     case 'WEREWOLVES':
       return {
@@ -214,6 +226,7 @@ export function PromptPresenter() {
     playersList,
     villagersList,
     hunterTargets,
+    guardTargets,
     captainTargets,
     werewolvesVictim,
     seerVision,
@@ -238,6 +251,7 @@ export function PromptPresenter() {
         others: playersList,
         villagers: villagersList,
         hunterTargets,
+        guardTargets,
         captainTargets,
         werewolvesVictim,
         seerVision,
@@ -252,6 +266,7 @@ export function PromptPresenter() {
     playersList,
     villagersList,
     hunterTargets,
+    guardTargets,
     captainTargets,
     werewolvesVictim,
     seerVision,

@@ -47,6 +47,10 @@ export class Game {
   /** Whether this game is played with a captain (see `nameCaptain`). */
   private isCaptainWanted = false;
   private captain: Player | null = null;
+  /** Whom the guard protects from the werewolves tonight. */
+  private protectedPlayer: Player | null = null;
+  /** Whom they protected last night, and may not protect tonight. */
+  private lastProtectedPlayer: Player | null = null;
   private witchHasHealPotion = true;
   private witchHasPoisonPotion = true;
   /** The reveal payload of the finished game, kept for reconnect snapshots. */
@@ -95,6 +99,8 @@ export class Game {
     this.isCaptainWanted = false;
     this.captain = null;
     this.availableRoles = [];
+    this.protectedPlayer = null;
+    this.lastProtectedPlayer = null;
     this.witchHasHealPotion = true;
     this.witchHasPoisonPotion = true;
     this.lastGameResult = null;
@@ -1024,6 +1030,29 @@ export class Game {
     this.handlePlayerDeath(player);
   }
 
+  /**
+   * Who the guard may protect tonight: the living, themself included, but not
+   * the same player two nights running.
+   */
+  getGuardTargets(): PlayerListItem[] {
+    return this.getAlivePlayers()
+      .filter((player) => player !== this.lastProtectedPlayer)
+      .map((player) => player.getPlayerForClient());
+  }
+
+  protectPlayer(player: Player) {
+    this.protectedPlayer = player;
+  }
+
+  /**
+   * The night is over, and the protection with it. A night without one leaves
+   * the guard free to protect anybody the next.
+   */
+  endProtection() {
+    this.lastProtectedPlayer = this.protectedPlayer;
+    this.protectedPlayer = null;
+  }
+
   addPendingDeath(sid: string, cause: DeathCause) {
     const player = this.players.get(sid);
 
@@ -1031,6 +1060,11 @@ export class Game {
       throw new Error(
         `Player with sid ${sid} not found, can't add to pending deaths`
       );
+    }
+
+    // Nobody is told, the guard and the witch included
+    if (cause === 'WEREWOLVES' && player === this.protectedPlayer) {
+      return;
     }
 
     this.deathManager.addPendingDeath(player, cause);

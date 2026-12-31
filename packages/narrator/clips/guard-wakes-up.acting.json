@@ -1,0 +1,52 @@
+{
+  "sky": [{ "sun": 0, "stars": 0, "over": 1.5 }],
+  "effects": [
+    { "name": "shield", "cues": { "show": 5.75, "ward": 6.6 }, "lingers": true }
+  ],
+  "beats": [
+    {
+      "from": 0.1,
+      "to": 2.0,
+      "gaze": [0, 0],
+      "head": [2, 0, 0],
+      "gesture": 0.7,
+      "browOuterUp": 0.3
+    },
+    {
+      "from": 2.8,
+      "to": 3.7,
+      "gaze": [14, 4],
+      "head": [-2, 4, 12],
+      "browDown": 0.3,
+      "eyeSquint": 0.25
+    },
+    {
+      "from": 3.9,
+      "to": 5.4,
+      "gaze": [0, -10],
+      "head": [7, 0, 4],
+      "browInnerUp": 0.45,
+      "lids": 0.3
+    },
+    { "from": 5.4, "to": 11, "in": 0.6, "out": 0.6, "palm": 1 },
+    {
+      "from": 5.8,
+      "to": 7.3,
+      "gaze": [-33, -14],
+      "head": [6, -4, -16],
+      "browOuterUp": 0.35,
+      "eyeWide": 0.2
+    },
+    {
+      "from": 7.7,
+      "to": 9.0,
+      "gaze": [0, 0],
+      "head": [2, 0, 0],
+      "lean": 0.9,
+      "browDown": 0.35,
+      "eyeSquint": 0.35,
+      "mouthSmile": 0.25
+    },
+    { "from": 2.8, "to": 5.6, "in": 0.8, "out": 0.8, "flame": -0.35 }
+  ]
+}

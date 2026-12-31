@@ -81,6 +81,18 @@ export class GameActions {
     this.io.to(seer.getSocketId()).emit('seer:pick-required');
   }
 
+  guardAction() {
+    const guard = this.game.getSpecialRolePlayer('GUARD');
+
+    if (!guard) {
+      return;
+    }
+
+    this.io
+      .to(guard.getSocketId())
+      .emit('guard:pick-required', this.game.getGuardTargets());
+  }
+
   werewolfAction() {
     // Clear last night's votes so a werewolf that has since died doesn't
     // leave a stale entry that makes hasAllWerewolvesAgreed() return false
@@ -147,6 +159,7 @@ export class GameActions {
   /** A new day dawns: nothing of the night has been told yet. */
   beginDawn() {
     this.nightRevealed = false;
+    this.game.endProtection();
   }
 
   isNightRevealed() {

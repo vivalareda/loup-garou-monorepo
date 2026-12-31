@@ -5,6 +5,7 @@ export const roles = [
   'hunter',
   'cupid',
   'witch',
+  'guard',
 ] as const;
 
 export type Role = Uppercase<(typeof roles)[number]>;
@@ -21,6 +22,8 @@ export const roleDescriptions: Record<Role, string> = {
     'La première nuit, vous unissez deux joueurs par l’amour. Si l’un meurt, l’autre meurt aussi.',
   WITCH:
     'Vous avez deux potions : une de guérison pour sauver un joueur attaqué par un loup-garou, et une de poison pour éliminer un joueur. Utilisez-les judicieusement.',
+  GUARD:
+    'Chaque nuit, avant les loups-garous, vous protégez un joueur de leurs crocs : un autre ou vous-même, mais jamais le même deux nuits de suite.',
 };
 
 /** A role the lobby's creator may add to the game. */
@@ -35,7 +38,12 @@ export type OptionalRole = {
  * the server's check of the settings and the dealing all read this list. Each
  * one that is on is dealt once and takes a villager's place.
  */
-export const OPTIONAL_ROLES: readonly OptionalRole[] = [];
+export const OPTIONAL_ROLES: readonly OptionalRole[] = [
+  {
+    role: 'GUARD',
+    rule: 'Chaque nuit, il protège un joueur des loups-garous, jamais le même deux fois de suite.',
+  },
+];
 
 /** The `chosen` roles that are optional ones, each once. */
 export function knownOptionalRoles(

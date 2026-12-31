@@ -78,6 +78,10 @@ describe('SegmentsManager', () => {
     await segmentsManager.finishSegment();
     expect(segmentsManager.getCurrentSegmentType()).toBe('SEER');
 
+    // Passed over when played, as nobody here is the guard
+    await segmentsManager.finishSegment();
+    expect(segmentsManager.getCurrentSegmentType()).toBe('GUARD');
+
     await segmentsManager.finishSegment();
     expect(segmentsManager.getCurrentSegmentType()).toBe('WEREWOLF');
 

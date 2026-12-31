@@ -6,6 +6,9 @@ describe('isPromptAllowed', () => {
     expect(isPromptAllowed('SEER', 'SEER', true)).toBe(true);
     expect(isPromptAllowed('SEER', 'VILLAGER', true)).toBe(false);
     expect(isPromptAllowed('WEREWOLVES', 'WITCH', true)).toBe(false);
+    expect(isPromptAllowed('GUARD', 'GUARD', true)).toBe(true);
+    expect(isPromptAllowed('GUARD', 'GUARD', false)).toBe(false);
+    expect(isPromptAllowed('GUARD', 'SEER', true)).toBe(false);
   });
 
   it('asks a living captain to settle a tie, whatever their role', () => {

@@ -40,6 +40,9 @@ export type MockPlayer = {
   isCaptain: boolean;
   /** The tied players this captain must choose among; empty when not asked. */
   captainTargets: PlayerListItem[];
+  // Guard state
+  /** Who this guard may protect tonight; empty when not asked. */
+  guardTargets: PlayerListItem[];
   // Seer state
   canPickSeerTarget: boolean;
   seerVision: { playerName: string; role: Role } | null;
@@ -89,6 +92,8 @@ export type MockPlayerStore = MockPlayerState & {
   closeHunterModal: (playerId: string) => void;
   // Captain action
   settleTieAsCaptain: (playerId: string, targetPlayerId: string) => void;
+  // Guard action
+  protectAsGuard: (playerId: string, targetPlayerId: string) => void;
   // Seer and werewolf actions
   pickSeerTarget: (playerId: string, targetPlayerId: string) => void;
   voteWerewolf: (playerId: string, targetPlayerId: string) => void;
@@ -114,6 +119,7 @@ const createGameState = () => ({
   hunterTargets: [],
   isCaptain: false,
   captainTargets: [],
+  guardTargets: [],
   canPickSeerTarget: false,
   seerVision: null,
   werewolfVotes: {},
@@ -146,6 +152,8 @@ function restorePrompt(prompt: PendingPrompt): RestoredPrompt {
       };
     case 'SEER':
       return { kind: 'SEER', updates: { canPickSeerTarget: true } };
+    case 'GUARD':
+      return { kind: 'GUARD', updates: { guardTargets: prompt.targets } };
     case 'WEREWOLF':
       return {
         kind: 'WEREWOLF',
@@ -199,6 +207,7 @@ function createPlayerSocket(
       status: isGamePlayer(snapshot.self) ? 'in-game' : 'waiting',
       isCaptain: snapshot.isCaptain ?? false,
       captainTargets: [],
+      guardTargets: [],
     });
 
     if (snapshot.pendingPrompt) {
@@ -212,6 +221,10 @@ function createPlayerSocket(
   socket.on('game:phase-timed-out', (phase) => {
     if (phase === 'HUNTER') {
       getState().updatePlayerData(id, { showHunterModal: false, prompt: null });
+    }
+
+    if (phase === 'GUARD') {
+      getState().updatePlayerData(id, { guardTargets: [] });
     }
   });
 
@@ -245,6 +258,11 @@ function createPlayerSocket(
     getState().updatePlayerData(id, { seerVision: { playerName, role } });
     // It stays on the player's panel: the night need not wait for it
     socket.emit('seer:closed-vision');
+  });
+
+  socket.on('guard:pick-required', (guardTargets) => {
+    getState().updatePlayerData(id, { guardTargets });
+    getState().askPlayer(id, 'GUARD');
   });
 
   socket.on('werewolf:pick-required', () => {
@@ -920,6 +938,13 @@ export const useMockPlayerStore = create<MockPlayerStore>((set, get) => ({
       .players.get(playerId)
       ?.socket.emit('seer:picked-player', targetPlayerId);
     get().updatePlayerData(playerId, { canPickSeerTarget: false });
+  },
+
+  protectAsGuard: (playerId: string, targetPlayerId: string) => {
+    get()
+      .players.get(playerId)
+      ?.socket.emit('guard:picked-player', targetPlayerId);
+    get().updatePlayerData(playerId, { guardTargets: [] });
   },
 
   voteWerewolf: (playerId: string, targetPlayerId: string) => {

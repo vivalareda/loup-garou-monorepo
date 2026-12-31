@@ -36,6 +36,8 @@ export class AudioManager {
         return 'lovers/wake-up';
       case 'SEER':
         return 'seer/wakes-up';
+      case 'GUARD':
+        return 'guard/wakes-up';
       case 'WEREWOLF':
         return 'werewolves/wake-up';
       case 'WITCH-HEAL':
@@ -59,6 +61,8 @@ export class AudioManager {
         return 'lovers/fall-asleep';
       case 'SEER':
         return 'seer/falls-asleep';
+      case 'GUARD':
+        return 'guard/falls-asleep';
       case 'WEREWOLF':
         return 'werewolves/fall-asleep';
       case 'WITCH-HEAL':

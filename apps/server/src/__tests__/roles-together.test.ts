@@ -36,13 +36,20 @@ const NO_DEBATE: LobbySettings = {
   debateSeconds: null,
 };
 
-const seat = (captains: number[] = []) =>
-  seatTable(ROLES, CLIP_MS, { captains, settings: NO_DEBATE });
+const seat = (captains: number[] = [], roles = ROLES) =>
+  seatTable(roles, CLIP_MS, { captains, settings: NO_DEBATE });
+
+type Night = {
+  victim: number;
+  /** Whom the Salvateur protects. */
+  ward?: number;
+  lovers?: readonly [number, number];
+};
 
 /** Plays a night, everyone answering at once, until the village votes. */
 async function sleepUntilVote(
   table: Table,
-  { victim, ward = GUARD }: { victim: number; ward?: number }
+  { victim, ward = GUARD, lovers = [ANN, BOB] }: Night
 ) {
   const sid = (index: number) => table.phone(index).sid;
   const read = new Map(table.phones.map((p) => [p, p.received.length]));
@@ -52,7 +59,7 @@ async function sleepUntilVote(
   const answers = new Map<string, (phone: Phone) => void>(
     Object.entries({
       'cupid:pick-required': (phone) =>
-        phone.send('cupid:lovers-pick', [sid(ANN), sid(BOB)]),
+        phone.send('cupid:lovers-pick', lovers.map(sid)),
       'alert:player-is-lover': (phone) =>
         phone.send('alert:lover-closed-alert'),
       'seer:pick-required': (phone) =>
@@ -136,6 +143,24 @@ async function pardonIdiot(table: Table) {
   await vote(table, [IDIOT]);
   await sleepUntilVote(table, { victim: CARL, ward: DAN });
   expect(table.runtime.game.getPardonedIdiot()?.getName()).toBe('p7');
+}
+
+/** CARL is the hunter here. */
+const WITH_HUNTER = ROLES.with(CARL, 'HUNTER');
+
+/** What the narrator says from `clip` on, once night has fallen. */
+const toldFrom = async (table: Table, clip: string) => {
+  await table.untilPhase('SEER');
+
+  return table.clips.slice(table.clips.lastIndexOf(clip));
+};
+
+/** A tie: the Bouc émissaire pays, and lets the werewolf vote tomorrow. */
+async function sacrifice(table: Table) {
+  const scapegoat = table.phone(SCAPEGOAT);
+  await vote(table, [WOLF, DAN, SEER]);
+  await table.untilPrompted(scapegoat, 'scapegoat:pick-required');
+  scapegoat.send('scapegoat:picked-voters', [table.phone(WOLF).sid]);
 }
 
 beforeEach(() => {
@@ -273,5 +298,81 @@ describe('the Idiot and the Bouc émissaire', () => {
     await vote(table, [SEER], [DAN]);
     await vi.advanceTimersByTimeAsync(2 * CLIP_MS);
     expect(dayDeaths(table)).toEqual([['p3', 'DAY_VOTE']]);
+  });
+});
+
+describe('the cards of the dead', () => {
+  it('turn over for the Ancien who dies of grief for the Bouc émissaire', async () => {
+    const table = seat();
+    await sleepUntilVote(table, { victim: CUPID, lovers: [SCAPEGOAT, ELDER] });
+    await sacrifice(table);
+
+    expect(await toldFrom(table, 'day/scapegoat-pays')).toEqual([
+      'day/scapegoat-pays',
+      'day/victim-had-a-lover',
+      'reveal/elder',
+      'night/village-falls-asleep-short',
+    ]);
+    // Grief costs the villagers nothing
+    expect(table.runtime.game.arePowersLost()).toBe(false);
+  });
+
+  it('come before the loss when the hunter, grieving, shoots the Ancien', async () => {
+    const table = seat([DAN], WITH_HUNTER);
+    const hunter = table.phone(CARL);
+    await sleepUntilVote(table, { victim: CUPID, lovers: [SCAPEGOAT, CARL] });
+    await sacrifice(table);
+    await table.untilPrompted(hunter, 'hunter:pick-required');
+    hunter.send('hunter:killed-player', table.phone(ELDER).sid);
+    await table.untilPhase('WEREWOLF');
+
+    expect(table.phone(DAN).count('captain:pick-required')).toBe(0);
+    expect(
+      table.clips.slice(table.clips.indexOf('day/scapegoat-pays'))
+    ).toEqual([
+      'day/scapegoat-pays',
+      'day/victim-had-a-lover',
+      'day/grieving-lover-is-hunter',
+      'hunter/fires',
+      'reveal/hunter-and-target',
+      'elder/powers-are-lost',
+      'night/village-falls-asleep-short',
+    ]);
+
+    // The choice made before the loss stands
+    await sleepUntilVote(table, { victim: DAN });
+    expect(table.clips.slice(-2)).toEqual([
+      'day/vote-begins',
+      'day/only-the-chosen-vote',
+    ]);
+  });
+
+  it('include that of the pardoned idiot, with the one they loved', async () => {
+    const table = seat();
+    await sleepUntilVote(table, { victim: CUPID, lovers: [IDIOT, ANN] });
+    await vote(table, [IDIOT]);
+    await sleepUntilVote(table, { victim: CARL, ward: DAN });
+    await vote(table, [ANN], but(IDIOT, CUPID, CARL));
+
+    expect(await toldFrom(table, 'day/someone-is-condemned')).toEqual([
+      'day/someone-is-condemned',
+      'day/victim-had-a-lover',
+      'reveal/lovers',
+      'night/village-falls-asleep-short',
+    ]);
+    expect(table.livingNames()).not.toContain('p7');
+  });
+
+  it('know the idiot pardoned before the powers were lost', async () => {
+    const table = seat();
+    await pardonIdiot(table);
+    await vote(table, [ELDER], but(IDIOT, CUPID, CARL));
+    await sleepUntilVote(table, { victim: IDIOT });
+
+    expect(nightDeaths(table)).toEqual(['p7']);
+    expect(table.clips.slice(-2)).toEqual([
+      'reveal/pardoned-idiot',
+      'day/vote-begins',
+    ]);
   });
 });

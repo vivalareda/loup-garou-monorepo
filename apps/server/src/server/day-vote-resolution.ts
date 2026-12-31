@@ -2,9 +2,17 @@ import type { DeathCause } from '@repo/types';
 import { Deferred, Effect } from 'effect';
 import type { Game } from '@/core/game';
 import type { Player } from '@/core/player';
+import { resolveMs } from '@/resolve-ms';
 import type { Clip } from '@/segments/clips';
+import { pause } from '@/segments/pause';
 import type { SegmentsManager } from '@/segments/segments-manager';
 import type { Broadcaster } from '@/server/broadcaster';
+
+/**
+ * Silence after the narrator asks for the name of whoever was voted out: a
+ * recording can't say it, so the table does.
+ */
+const resolveVerdictPauseMs = () => resolveMs('VERDICT_PAUSE_MS', 4000);
 
 /**
  * Resolves everything that follows a day-vote elimination as one linear
@@ -95,6 +103,7 @@ export class DayVoteResolution {
       Effect.gen({ self: this }, function* () {
         this.game.clearDayVotes();
         this.game.announceDayVoteTie(tiedPlayerNames);
+        yield* this.play('day/nobody-is-executed');
         yield* this.endDay();
       })
     );
@@ -141,6 +150,8 @@ export class DayVoteResolution {
       // They may have left for good, or died of grief, since the vote
       if (votedPlayer.isAlive) {
         this.killPlayer(votedPlayer, 'DAY_VOTE');
+        yield* this.play('day/someone-is-condemned');
+        yield* pause(resolveVerdictPauseMs());
         yield* this.resolveConsequences(votedPlayer);
       }
 

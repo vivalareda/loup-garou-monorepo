@@ -1,0 +1,54 @@
+{
+  "sky": [
+    { "at": 0, "sun": 0.9, "over": 1.5 },
+    { "at": 4.8, "sun": 0.6, "over": 3 }
+  ],
+  "effects": [{ "name": "scales", "cues": { "show": 0.6 } }],
+  "beats": [
+    { "from": 0.5, "to": 7.4, "in": 0.3, "out": 0.6, "palm": 1 },
+    {
+      "from": 0,
+      "to": 1.1,
+      "gaze": [0, -12],
+      "head": [8, 0, 0],
+      "in": 0.3,
+      "lids": 0.55,
+      "browInnerUp": 0.5,
+      "mouthFrown": 0.45
+    },
+    {
+      "from": 1.3,
+      "to": 2.5,
+      "gaze": [-33, -14],
+      "head": [6, -4, -16],
+      "browInnerUp": 0.4,
+      "mouthFrown": 0.35
+    },
+    {
+      "from": 2.7,
+      "to": 4.0,
+      "gaze": [0, 0],
+      "head": [2, 5, 0],
+      "browOuterUp": 0.45,
+      "mouthFrown": 0.3
+    },
+    {
+      "from": 4.9,
+      "to": 6.4,
+      "gaze": [0, 0],
+      "head": [2, 0, 0],
+      "lean": 0.8,
+      "browDown": 0.5,
+      "eyeSquint": 0.3
+    },
+    {
+      "from": 6.7,
+      "to": 7.6,
+      "gaze": [0, 0],
+      "head": [2, -5, 0],
+      "browDown": 0.3,
+      "browOuterUp": 0.35,
+      "mouthSmile": 0.5
+    }
+  ]
+}

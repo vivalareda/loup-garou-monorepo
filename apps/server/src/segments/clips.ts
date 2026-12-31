@@ -43,6 +43,10 @@ export const CLIPS = [
   // Instead of `debate-begins`, when the hunter died at night
   'day/debate-begins-after-hunter',
   'day/village-has-voted',
+  // After `village-has-voted`: the table says who was voted out
+  'day/someone-is-condemned',
+  // Instead of both, when the vote ended in a tie
+  'day/nobody-is-executed',
   // After the vote, or someone leaving: their lover dies of grief
   'day/victim-had-a-lover',
   // The hunter is dead and may shoot: voted out, or dying of grief

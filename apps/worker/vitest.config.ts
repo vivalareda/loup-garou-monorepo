@@ -13,6 +13,7 @@ export default defineConfig({
           MAX_CONNECTIONS_PER_ROOM: '6',
           NIGHTFALL_PAUSE_MS: '0',
           SLEEP_PAUSE_MS: '0',
+          VERDICT_PAUSE_MS: '0',
         },
       },
     }),

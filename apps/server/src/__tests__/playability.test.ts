@@ -378,8 +378,9 @@ describe('a table that plays through its phones locking', () => {
       voteOut(table, lover);
       await table.untilPrompted(hunter, 'hunter:pick-required');
 
-      expect(table.clips.slice(-3)).toEqual([
+      expect(table.clips.slice(-4)).toEqual([
         'day/village-has-voted',
+        'day/someone-is-condemned',
         'day/victim-had-a-lover',
         'day/grieving-lover-is-hunter',
       ]);
@@ -551,8 +552,9 @@ describe('a table that plays through its phones locking', () => {
       'night/village-falls-asleep',
       'cupid/wakes-up',
     ]);
-    expect(table.clips.slice(-3)).toEqual([
+    expect(table.clips.slice(-4)).toEqual([
       'day/village-has-voted',
+      'day/someone-is-condemned',
       'night/village-falls-asleep-short',
       'seer/wakes-up-short',
     ]);

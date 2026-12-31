@@ -93,7 +93,8 @@ pnpm --filter worker dev --var SEGMENT_TIMEOUT_MS:5000 \
 ```
 
 The silences that let people close their eyes, `NIGHTFALL_PAUSE_MS` (4000)
-and `SLEEP_PAUSE_MS` (3000), are set the same way; see
+and `SLEEP_PAUSE_MS` (3000), and the one that lets them name who was voted
+out, `VERDICT_PAUSE_MS` (4000), are set the same way; see
 `apps/server/.env.example`.
 
 Worker-only vars:

@@ -6,7 +6,11 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
-    // Tests about the night's silences set their own
-    env: { NIGHTFALL_PAUSE_MS: '0', SLEEP_PAUSE_MS: '0' },
+    // Tests about the silences set their own
+    env: {
+      NIGHTFALL_PAUSE_MS: '0',
+      SLEEP_PAUSE_MS: '0',
+      VERDICT_PAUSE_MS: '0',
+    },
   },
 });

@@ -5,6 +5,7 @@ import { GameActions } from '@/core/game-actions';
 import type { SpecialScenarios } from '@/core/special-scenarios';
 import { resolveMs } from '@/resolve-ms';
 import type { AudioManager } from '@/segments/audio-manager';
+import { pause } from '@/segments/pause';
 import type { Broadcaster } from '@/server/broadcaster';
 import { NightDawnResolution } from '@/server/night-dawn-resolution';
 
@@ -47,10 +48,6 @@ const resolveNightfallPauseMs = () => resolveMs('NIGHTFALL_PAUSE_MS', 4000);
  * village) wakes.
  */
 const resolveSleepPauseMs = () => resolveMs('SLEEP_PAUSE_MS', 3000);
-
-/** Stays silent for `ms`; not at all when it is 0, negative or no number. */
-const pause = (ms: number) =>
-  Number.isFinite(ms) && ms > 0 ? Effect.sleep(ms) : Effect.void;
 
 /**
  * The order segments play in, one night-and-day cycle after another.

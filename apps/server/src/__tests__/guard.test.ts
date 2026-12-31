@@ -269,6 +269,8 @@ describe('the turn of the guard', () => {
     await witchPlays(table);
     expect(await dawnDeaths(table)).toEqual([`p${GUARD}`]);
     await voteForNobody(table);
+    // The narrator turned their card over before the vote
+    expect(table.clips).toContain('reveal/guard');
     await seerLooks(table);
     await devour(table, ANNA);
     expect(table.clips).not.toContain('guard/wakes-up-short');

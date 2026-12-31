@@ -106,6 +106,7 @@ describe('what the creator chose', () => {
       debateSeconds: 300,
       werewolfSeconds: 120,
       buzzOnTurn: false,
+      waitBeforeNight: false,
       optionalRoles: [],
     };
 

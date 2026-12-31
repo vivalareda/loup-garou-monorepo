@@ -30,6 +30,14 @@ type ScapegoatChoice = {
   pick: Deferred.Deferred<readonly Player[]>;
 };
 
+/** The day is over, but the living may still be talking about it. */
+type NightWait = {
+  /** Those who said they are ready to sleep. */
+  ready: Set<Player>;
+  /** Ends the wait: everyone is ready, or someone left for good. */
+  over: Deferred.Deferred<void>;
+};
+
 /** Who fell since the vote, and whom the hunter shot. */
 type Fallen = { cast: Player[]; target: Player | null };
 
@@ -47,6 +55,9 @@ export class DayVoteResolution {
   private pendingHunterPick: Deferred.Deferred<string | null> | null = null;
   private captainDecision: CaptainDecision | null = null;
   private scapegoatChoice: ScapegoatChoice | null = null;
+  private nightWait: NightWait | null = null;
+  /** Whether the room lets everyone talk until they are ready for the night. */
+  waitsBeforeNight = true;
   /** Players gone for good today whose death is still to be followed up. */
   private departed: Player[] = [];
 
@@ -235,6 +246,90 @@ export class DayVoteResolution {
   }
 
   /**
+   * The names of those the night waits for, or null when it doesn't wait. As
+   * for a vote, not for whoever is disconnected, until they come back.
+   */
+  getNightWaitNames() {
+    return this.nightWait
+      ? this.unready(this.nightWait).map((player) => player.getName())
+      : null;
+  }
+
+  /** `player` is ready for the night. Ignored unless it waits for them. */
+  submitReadyForNight(player: Player) {
+    if (this.nightWait && player.isAlive) {
+      this.nightWait.ready.add(player);
+      this.refreshNightWait();
+    }
+  }
+
+  /** Someone got ready, dropped or came back: tells everyone who is left. */
+  refreshNightWait() {
+    const wait = this.nightWait;
+
+    if (!wait) {
+      return;
+    }
+
+    const unready = this.unready(wait);
+
+    this.io.emit(
+      'day:night-waits-for',
+      unready.map((player) => player.getName())
+    );
+
+    // With every phone away, wait for one to come back
+    const isAnyoneThere = this.game
+      .getAlivePlayers()
+      .some((player) => player.isConnected);
+
+    if (unready.length === 0 && isAnyoneThere) {
+      Deferred.doneUnsafe(wait.over, Effect.void);
+    }
+  }
+
+  private unready({ ready }: NightWait) {
+    return this.game
+      .getAlivePlayers()
+      .filter((player) => player.isConnected && !ready.has(player));
+  }
+
+  /**
+   * Leaves the village all the time it wants to talk about its day: the night
+   * begins once every living player is ready. Whoever leaves for good meanwhile
+   * is followed up at once, without asking the others again. Where the room
+   * turned that off, the night doesn't wait.
+   */
+  private awaitVillageReady(): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      const ready = new Set<Player>();
+
+      do {
+        yield* this.resolveDepartures();
+
+        if (!this.waitsBeforeNight || this.segmentsManager.isGameOver()) {
+          return;
+        }
+
+        const over = yield* Deferred.make<void>();
+        const wait = { ready, over };
+        this.nightWait = wait;
+        this.refreshNightWait();
+
+        yield* Deferred.await(over).pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              if (this.nightWait === wait) {
+                this.nightWait = null;
+              }
+            })
+          )
+        );
+      } while (this.departed.length > 0);
+    });
+  }
+
+  /**
    * The village voted `votedPlayer` out — run the full death chain. It
    * runs as part of the current segment: a reset or the game ending
    * interrupts it, pending pick included, while the DAY deadline waits
@@ -253,6 +348,11 @@ export class DayVoteResolution {
    */
   async runDeparture(player: Player) {
     this.departed.push(player);
+
+    // Whoever loved them must not wait for the village to be ready
+    if (this.nightWait) {
+      Deferred.doneUnsafe(this.nightWait.over, Effect.void);
+    }
 
     try {
       await this.segmentsManager.runResolution(
@@ -455,7 +555,7 @@ export class DayVoteResolution {
 
   private endDay(): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
-      yield* this.resolveDepartures();
+      yield* this.awaitVillageReady();
 
       if (!this.segmentsManager.isGameOver()) {
         this.game.renewCaptain();

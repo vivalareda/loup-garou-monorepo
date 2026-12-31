@@ -35,6 +35,7 @@ const isLobbySettings = Schema.is(
     debateSeconds: Schema.optional(Schema.NullOr(Schema.Number)),
     werewolfSeconds: Schema.optional(Schema.NullOr(Schema.Number)),
     buzzOnTurn: Schema.optional(Schema.Boolean),
+    waitBeforeNight: Schema.optional(Schema.Boolean),
     optionalRoles: Schema.optional(Schema.Array(Schema.String)),
   })
 );
@@ -63,6 +64,7 @@ function sanitizeSettings(settings: LobbySettings): Settings {
     debateSeconds,
     werewolfSeconds,
     buzzOnTurn,
+    waitBeforeNight,
     optionalRoles,
   } = { ...DEFAULT_LOBBY_SETTINGS, ...settings };
 
@@ -71,6 +73,7 @@ function sanitizeSettings(settings: LobbySettings): Settings {
     debateSeconds: sanitizeTimeLimit(debateSeconds),
     werewolfSeconds: sanitizeTimeLimit(werewolfSeconds),
     buzzOnTurn,
+    waitBeforeNight,
     optionalRoles: knownOptionalRoles(optionalRoles),
     expectedPlayers:
       expectedPlayers !== null && isPlayerCount(expectedPlayers)
@@ -419,6 +422,8 @@ export class GameEvents {
       this.game.startCaptaincy();
     }
 
+    this.eventsActions.setWaitBeforeNight(this.settings.waitBeforeNight);
+
     this.segmentsManager.startGame({
       debateMs: toMs(this.settings.debateSeconds),
       werewolfMs: toMs(this.settings.werewolfSeconds),
@@ -544,6 +549,7 @@ export class GameEvents {
     this.eventsActions.refreshCaptainDecision();
     this.refreshGuardTargets();
     this.eventsActions.refreshScapegoatChoice();
+    this.eventsActions.refreshNightWait();
 
     // A wolf coming back mid-vote needs the current votes, and the pack those
     // against whoever came back, by their new ID
@@ -927,6 +933,14 @@ export class GameEvents {
       this.handleDayVote(socket, targetPlayer).catch((error) => {
         console.error('day vote failed:', error);
       });
+    });
+
+    socket.on('day:ready-for-night', () => {
+      const player = this.game.getPlayerBySocketId(socket.id);
+
+      if (player) {
+        this.eventsActions.submitReadyForNight(player);
+      }
     });
   }
 
@@ -1345,6 +1359,7 @@ export class GameEvents {
         break;
 
       case 'DAY':
+        this.eventsActions.refreshNightWait();
         this.eventsActions.tryCompleteDayVote().catch((error) => {
           console.error('day vote completion after disconnect failed:', error);
         });
@@ -1447,6 +1462,12 @@ export class GameEvents {
 
     if (pardonedIdiot) {
       snapshot.pardonedIdiotName = pardonedIdiot.getName();
+    }
+
+    const nightWaitsFor = this.eventsActions.getNightWaitNames();
+
+    if (nightWaitsFor) {
+      snapshot.nightWaitsFor = nightWaitsFor;
     }
 
     const countdown = this.buildCountdown(phase);

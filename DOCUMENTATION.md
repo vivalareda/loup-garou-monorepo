@@ -151,6 +151,7 @@ What every phone is told, living or dead, until the next night. It only shows wh
 - **`night:deaths-announced`** `(deaths: DeathInfo[])` - Who died in the night (empty: nobody), once the narrator has said it. Without the cause, which only the dead player's own phone gets
 - **`day:deaths-announced`** `(deaths: DeathInfo[])` - Who died during the day so far: the vote, then the deaths that follow from it. Who voted for whom never leaves the server
 - **`day:idiot-pardoned`** `(playerName: string)` - The village condemned its idiot, who lives on without a vote
+- **`day:night-waits-for`** `(playerNames: string[])` - The day is told: night falls once each of these living players is ready (see [The End of the Day](#the-end-of-the-day)). Sent again when they change; `nightWaitsFor` in `game:snapshot`
 
 #### Cupid Events
 - **`cupid:pick-required`** `()` - Prompts Cupid to select lovers
@@ -180,6 +181,9 @@ What every phone is told, living or dead, until the next night. It only shows wh
 - **`day:vote-limited`** `(limit: VoteLimit)` - Who may vote, today or tomorrow, among the living; sent again when one of them dies
 
 ### Client to Server Events
+
+#### Day Events
+- **`day:ready-for-night`** `()` - This player has talked enough about the day; ignored unless the night waits for them
 
 #### Lobby Events
 - **`lobby:get-players-list`** `()` - Requests current players list
@@ -268,11 +272,20 @@ The creator's options (`LobbySettings`), all optional. The server checks them, a
 | `debateSeconds` | none | Time to talk before the vote opens. Without it, the vote opens as soon as the narrator calls it |
 | `werewolfSeconds` | none | Without an agreement by then, the most voted victim dies (nobody on a tie) |
 | `buzzOnTurn` | `true` | Phones buzz as soon as their player has something to answer |
+| `waitBeforeNight` | `true` | After the vote, night falls once every living player is ready (see [The End of the Day](#the-end-of-the-day)) |
 | `optionalRoles` | none | Those of `OPTIONAL_ROLES` to deal |
 
 The two time limits are kept between 30 seconds and an hour. The day vote has no time limit: it closes once every connected living player has voted.
 
 ### Special Mechanics
+
+#### The End of the Day
+Once the vote and everything that follows from it is told, whether or not
+someone died, the village keeps talking for as long as it likes. Night falls when
+every living player has tapped "Aller dormir" on their phone. There is no time
+limit; the phones show who is still awaited. As for the vote, nobody waits for a
+player whose phone is disconnected, until it comes back. A vote that ends the
+game waits for nobody. With `waitBeforeNight` off, night falls right away.
 
 #### Lovers System
 1. Cupid selects two players on the first night

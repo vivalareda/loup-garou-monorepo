@@ -1,6 +1,7 @@
 import { isGamePlayer } from '@repo/types';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
+import { NightWait } from '@/components/night-wait';
 import { RoleCard } from '@/components/role-card';
 import { Backdrop, Banner } from '@/components/ui';
 import { VillageNotice } from '@/components/village-notice';
@@ -11,8 +12,9 @@ import { palette } from '@/lib/palette';
 import { socket } from '@/utils/sockets';
 
 /**
- * The screen a living player keeps through the game: their role card, and what
- * the day changes for the village. Prompts, the vote included, open above it.
+ * The screen a living player keeps through the game: their role card, what the
+ * day changes for the village and, once it is over, the button that lets the
+ * night fall. Prompts, the vote included, open above it.
  */
 export default function GameInterface() {
   const { player, isAlive } = usePlayerStore();
@@ -27,6 +29,7 @@ export default function GameInterface() {
     isRoleUnseen,
     markRoleSeen,
     news,
+    nightWaitsFor,
   } = useGameStore();
 
   /** The height the news leaves to the card, once measured. */
@@ -88,10 +91,17 @@ export default function GameInterface() {
         />
       </View>
 
-      {(actionError || notices.length > 0) && (
+      {(actionError || notices.length > 0 || nightWaitsFor) && (
         <View className="gap-3 px-6 pb-4">
           {actionError && <Banner tone="error">{actionError}</Banner>}
           {notices.length > 0 && <VillageNotice lines={notices} />}
+          {nightWaitsFor && (
+            <NightWait
+              onReady={() => socket.emit('day:ready-for-night')}
+              ownName={player.name}
+              waitsFor={nightWaitsFor}
+            />
+          )}
         </View>
       )}
     </Backdrop>

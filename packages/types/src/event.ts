@@ -85,6 +85,8 @@ export type PlayerGameSnapshot = {
   settings?: LobbySettings;
   /** Everyone was told that the villagers lost their powers, for good. */
   arePowersLost?: true;
+  /** As in `day:night-waits-for`; absent unless the night waits. */
+  nightWaitsFor?: string[];
 };
 
 /** The only players who may vote, as the scapegoat chose before dying. */
@@ -230,6 +232,9 @@ export type ServerToClientEvents = EventMap<{
   // Everyone who died since dawn, resent whole each time someone more does
   // (the vote's victim, then a lover, then the hunter's target)
   'day:deaths-announced': (deaths: DeathInfo[]) => void;
+  // The day is told in full. Night falls once each of these players, all living,
+  // says `day:ready-for-night`. Sent again each time they change
+  'day:night-waits-for': (playerNames: string[]) => void;
 
   // Who the hunter may take along: the living who are not already doomed
   'hunter:pick-required': (targets: PlayerListItem[]) => void;
@@ -319,6 +324,8 @@ export type ClientToServerEvents = EventMap<{
   'witch:skipped-poison': () => void;
 
   'day:player-voted': (targetPlayer: string) => void;
+  // Enough said about the day: this player is ready to close their eyes
+  'day:ready-for-night': () => void;
   // Any living player may end the day discussion and open the vote
   'alert:hunter-died': () => void;
   'hunter:killed-player': (selectedPlayer: string) => void;
@@ -375,6 +382,7 @@ const serverEventNames: Record<keyof ServerToClientEvents, true> = {
   'day:vote-limited': true,
   'day:idiot-pardoned': true,
   'day:deaths-announced': true,
+  'day:night-waits-for': true,
   'hunter:pick-required': true,
   'captain:badge-changed': true,
   'captain:pick-required': true,
@@ -418,6 +426,7 @@ const clientEventNames: Record<keyof ClientToServerEvents, true> = {
   'witch:skipped-heal': true,
   'witch:skipped-poison': true,
   'day:player-voted': true,
+  'day:ready-for-night': true,
   'alert:hunter-died': true,
   'hunter:killed-player': true,
   'captain:picked-player': true,

@@ -152,6 +152,10 @@ function startAgent(name: string) {
     socket.emit('seer:closed-vision');
   });
 
+  socket.on('day:night-waits-for', (playerNames) => {
+    if (playerNames.includes(name)) socket.emit('day:ready-for-night');
+  });
+
   const promptEvents: (keyof ServerToClientEvents)[] = [
     'cupid:pick-required',
     'alert:player-is-lover',

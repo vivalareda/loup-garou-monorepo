@@ -14,7 +14,8 @@ export type MockPrompt = {
     | 'HUNTER'
     | 'CAPTAIN'
     | 'SCAPEGOAT'
-    | 'DAY-VOTE';
+    | 'DAY-VOTE'
+    | 'NIGHT';
 };
 
 /** Seconds a person might take, so the game stays watchable. */
@@ -175,6 +176,9 @@ function answer(player: MockPlayer, store: MockPlayerStore) {
       break;
     }
 
+    case 'NIGHT':
+      store.getReadyForNight(id);
+      break;
     default:
       throw new Error(`Unknown prompt: ${prompt.kind satisfies never}`);
   }

@@ -66,6 +66,11 @@ type GameData = {
   currentPhase: GamePhase;
   /** What the village was told today: null at night. */
   news: VillageNews | null;
+  /**
+   * The day is over, and the night waits for these living players to be ready
+   * (from the server). Null when it doesn't wait.
+   */
+  nightWaitsFor: string[] | null;
   /** The lobby's host, who starts the game (from the server). */
   hostSocketId: string | null;
   /** What the lobby's creator chose (from the server). */
@@ -124,6 +129,7 @@ type GameState = GameData & {
   ) => void;
   setCurrentPhase: (phase: GamePhase) => void;
   setNews: (news: VillageNews | null) => void;
+  setNightWaitsFor: (playerNames: string[] | null) => void;
   setWerewolvesVictim: (victimName: string | null) => void;
   setHunterTargets: (targets: PlayerListItem[]) => void;
   setGuardTargets: (targets: PlayerListItem[]) => void;
@@ -163,6 +169,7 @@ const createInitialGameState = (): GameData => ({
   werewolfVoters: {},
   currentPhase: 'LOBBY',
   news: null,
+  nightWaitsFor: null,
   hostSocketId: null,
   lobbySettings: DEFAULT_LOBBY_SETTINGS,
   hasNarrator: null,
@@ -210,6 +217,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     set({ werewolfVotes: votes, werewolfVoters: voters }),
   setCurrentPhase: (phase) => set({ currentPhase: phase }),
   setNews: (news) => set({ news }),
+  setNightWaitsFor: (playerNames) => set({ nightWaitsFor: playerNames }),
   setWerewolvesVictim: (victimName) => set({ werewolvesVictim: victimName }),
   setHunterTargets: (targets) => set({ hunterTargets: targets }),
   setGuardTargets: (targets) => set({ guardTargets: targets }),
@@ -297,7 +305,12 @@ export const useGameStore = create<GameState>((set, get) => ({
         currentPhase: phase,
         countdown: null,
         news: null,
+        nightWaitsFor: null,
       });
+    });
+
+    socket.on('day:night-waits-for', (nightWaitsFor) => {
+      set({ nightWaitsFor });
     });
 
     socket.on('game:countdown', (phase, remainingMs) => {
@@ -386,6 +399,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     socket.off('werewolf:current-votes');
     socket.off('werewolf:voting-complete');
     socket.off('game:phase-changed');
+    socket.off('day:night-waits-for');
     socket.off('game:countdown');
     socket.off('game:phase-timed-out');
     socket.off('night:deaths-announced');
@@ -419,6 +433,12 @@ export const useGameStore = create<GameState>((set, get) => ({
     return foundPlayer.name;
   },
 }));
+
+/** Whether the night waits for the living player `name` to be ready. */
+export const isNightWaitingFor = (
+  { nightWaitsFor }: GameData,
+  name: string | undefined
+) => name !== undefined && (nightWaitsFor?.includes(name) ?? false);
 
 /** On unless the creator turned it off. */
 export const isBuzzOnTurn = ({ lobbySettings }: GameData) =>

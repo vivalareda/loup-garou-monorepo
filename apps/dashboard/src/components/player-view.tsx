@@ -58,6 +58,7 @@ export function PlayerView() {
     closePoisonModal,
     // Day vote actions from store
     simulateAllDayVotes,
+    startDayVote,
     pickSeerTarget,
     settleTieAsCaptain,
   } = useMockPlayerStore();
@@ -125,6 +126,11 @@ export function PlayerView() {
               </div>
             </div>
             <div className="flex gap-2">
+              {activePlayer.isConnected && activePlayer.debate && (
+                <Button onClick={() => startDayVote(activePlayer.id)}>
+                  Start the vote
+                </Button>
+              )}
               {activePlayer.isConnected ? (
                 <Button
                   onClick={() => disconnectPlayer(activePlayer.id)}

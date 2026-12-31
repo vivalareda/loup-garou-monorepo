@@ -18,6 +18,12 @@ export type MockPrompt = {
 /** Seconds a person might take, so the game stays watchable. */
 const thinkingTimeMs = () => 1500 + Math.random() * 2500;
 
+/**
+ * How long a debate without a time limit is left to the people at the table,
+ * a few seconds apart so that one mock player opens the vote and not all.
+ */
+const debateTimeMs = () => 120_000 + Math.random() * 20_000;
+
 const HEAL_CHANCE = 0.5;
 const POISON_CHANCE = 0.25;
 
@@ -150,6 +156,27 @@ function answer(player: MockPlayer, store: MockPlayerStore) {
     default:
       throw new Error(`Unknown prompt: ${prompt.kind satisfies never}`);
   }
+}
+
+/**
+ * Opens the vote for player `id`, if auto-play is on and the debate they are
+ * in would otherwise never end.
+ */
+export function autoEndDebate(id: string, getState: () => MockPlayerStore) {
+  const debate = getState().players.get(id)?.debate;
+
+  if (!debate?.isOpenEnded || !getState().autoPlay) {
+    return;
+  }
+
+  setTimeout(() => {
+    const store = getState();
+    const player = store.players.get(id);
+
+    if (store.autoPlay && player?.isConnected && player.debate === debate) {
+      store.startDayVote(id);
+    }
+  }, debateTimeMs());
 }
 
 /**

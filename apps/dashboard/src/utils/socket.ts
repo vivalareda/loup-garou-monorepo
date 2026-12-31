@@ -1,5 +1,5 @@
 import { createRealtimeClient } from '@repo/realtime';
-import type { DeathInfo } from '@repo/types';
+import type { DayVote, DeathInfo } from '@repo/types';
 import { roomSocketUrl } from './room-url';
 
 // Nothing is buffered before the first connection: the controls send
@@ -21,4 +21,8 @@ socket.on('night:deaths-announced', (deaths: DeathInfo[]) => {
 
 socket.on('day:voting-phase-start', () => {
   console.log('🌅 Day voting phase started');
+});
+
+socket.on('day:votes-revealed', (votes: DayVote[]) => {
+  console.log('🗳️ Day votes:', votes);
 });

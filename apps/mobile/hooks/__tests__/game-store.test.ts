@@ -146,6 +146,44 @@ describe('useGameStore socket listeners', () => {
     });
   });
 
+  it('keeps who the scapegoat lets vote, until the day after', () => {
+    useGameStore.getState().initializeSocketListeners(server.socket);
+    server.send('day:scapegoat-pays', ['Carl', 'Bob'], 'Alice');
+    server.send('day:vote-limited', { day: 'tomorrow', voterNames: ['Bob'] });
+
+    expect(useGameStore.getState().news).toEqual({
+      nightDeaths: [],
+      dayDeaths: [],
+      dayVoteTie: ['Carl', 'Bob'],
+      tieScapegoatName: 'Alice',
+      voteLimit: { day: 'tomorrow', voterNames: ['Bob'] },
+    });
+
+    // Sent again at dawn, after the night's deaths
+    server.send('night:deaths-announced', []);
+    expect(useGameStore.getState().news?.voteLimit).toBeUndefined();
+    server.send('day:vote-limited', { day: 'today', voterNames: ['Bob'] });
+    expect(useGameStore.getState().news?.voteLimit?.day).toBe('today');
+  });
+
+  it('knows the pardoned idiot until the end, but tells it that day only', () => {
+    useGameStore.getState().initializeSocketListeners(server.socket);
+    server.send('day:vote-tie', ['Carl', 'Bob'], 'Alice');
+    server.send('day:idiot-pardoned', 'Bob');
+
+    // The captain has decided: their name goes, the tie stays
+    expect(useGameStore.getState().news).toEqual({
+      nightDeaths: [],
+      dayDeaths: [],
+      dayVoteTie: ['Carl', 'Bob'],
+      pardonedIdiotName: 'Bob',
+    });
+
+    server.send('night:deaths-announced', []);
+    expect(useGameStore.getState().news?.pardonedIdiotName).toBeUndefined();
+    expect(useGameStore.getState().pardonedIdiotName).toBe('Bob');
+  });
+
   it('gives and takes back the captain’s star', () => {
     useGameStore.getState().initializeSocketListeners(server.socket);
     server.send('captain:badge-changed', true);
@@ -153,6 +191,28 @@ describe('useGameStore socket listeners', () => {
 
     server.send('captain:badge-changed', false);
     expect(useGameStore.getState().isCaptain).toBe(false);
+  });
+
+  it('says that the powers are lost, and no longer who the Ancien was at night', () => {
+    useGameStore.getState().initializeSocketListeners(server.socket);
+    server.send('night:deaths-announced', []);
+    expect(useGameStore.getState().arePowersLost).toBe(false);
+
+    server.send('elder:powers-lost', 'Carl');
+    expect(useGameStore.getState().arePowersLost).toBe(true);
+    expect(useGameStore.getState().news).toEqual({
+      nightDeaths: [],
+      dayDeaths: [],
+      dayVoteTie: [],
+      fallenElderName: 'Carl',
+    });
+
+    server.send('game:phase-changed', 'WEREWOLF');
+    expect(useGameStore.getState().arePowersLost).toBe(true);
+    expect(useGameStore.getState().news).toBeNull();
+
+    useGameStore.getState().resetGame();
+    expect(useGameStore.getState().arePowersLost).toBe(false);
   });
 
   it('returns a placeholder instead of throwing for an unknown socketId', () => {
@@ -165,6 +225,21 @@ describe('useGameStore socket listeners', () => {
     );
     expect(useGameStore.getState().getPlayerNameFromSid('gone-sid')).toBe(
       'Joueur inconnu'
+    );
+  });
+
+  it('knows this player, whom the roster leaves out', () => {
+    usePlayerStore.getState().setPlayer({
+      type: 'game',
+      name: 'Alice',
+      socketId: 'alice-sid',
+      role: 'GUARD',
+      isAlive: true,
+    });
+    useGameStore.setState({ playersList: [] });
+
+    expect(useGameStore.getState().getPlayerNameFromSid('alice-sid')).toBe(
+      'Alice'
     );
   });
 

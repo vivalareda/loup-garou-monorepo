@@ -7,11 +7,13 @@ export type MockPrompt = {
     | 'CUPID'
     | 'LOVER'
     | 'SEER'
+    | 'GUARD'
     | 'WEREWOLF'
     | 'WITCH-HEAL'
     | 'WITCH-POISON'
     | 'HUNTER'
     | 'CAPTAIN'
+    | 'SCAPEGOAT'
     | 'DAY-VOTE';
 };
 
@@ -87,6 +89,16 @@ function answer(player: MockPlayer, store: MockPlayerStore) {
       break;
     }
 
+    case 'GUARD': {
+      const target = pickOne(player.guardTargets);
+
+      if (target) {
+        store.protectAsGuard(id, target);
+      }
+
+      break;
+    }
+
     case 'WEREWOLF': {
       const target = chooseWerewolfTarget(player);
 
@@ -137,8 +149,24 @@ function answer(player: MockPlayer, store: MockPlayerStore) {
       break;
     }
 
+    case 'SCAPEGOAT': {
+      const voters = player.scapegoatTargets.filter(() => Math.random() < 0.5);
+      const fallback = pickOne(player.scapegoatTargets);
+
+      if (fallback) {
+        store.chooseTomorrowsVoters(
+          id,
+          voters.length > 0 ? voters.map((p) => p.socketId) : [fallback]
+        );
+      }
+
+      break;
+    }
+
     case 'DAY-VOTE': {
-      const target = pickOne(others);
+      const target = pickOne(
+        others.filter(({ name }) => name !== player.pardonedIdiotName)
+      );
 
       if (target) {
         store.voteDayPlayer(id, target);

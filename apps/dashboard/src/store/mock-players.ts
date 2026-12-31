@@ -33,6 +33,8 @@ export type MockPlayer = {
   showDayVoteModal: boolean;
   dayVoteTarget: string | null;
   canVote: boolean;
+  /** The village idiot, once pardoned: no longer votes nor is voted for. */
+  pardonedIdiotName: string | null;
   // Hunter state
   showHunterModal: boolean;
   hunterTargets: PlayerListItem[];
@@ -40,6 +42,12 @@ export type MockPlayer = {
   isCaptain: boolean;
   /** The tied players this captain must choose among; empty when not asked. */
   captainTargets: PlayerListItem[];
+  // Guard state
+  /** Who this guard may protect tonight; empty when not asked. */
+  guardTargets: PlayerListItem[];
+
+  /** Who this scapegoat may let vote tomorrow; empty when not asked. */
+  scapegoatTargets: PlayerListItem[];
   // Seer state
   canPickSeerTarget: boolean;
   seerVision: { playerName: string; role: Role } | null;
@@ -89,6 +97,11 @@ export type MockPlayerStore = MockPlayerState & {
   closeHunterModal: (playerId: string) => void;
   // Captain action
   settleTieAsCaptain: (playerId: string, targetPlayerId: string) => void;
+  // Guard action
+  protectAsGuard: (playerId: string, targetPlayerId: string) => void;
+
+  // Scapegoat action
+  chooseTomorrowsVoters: (playerId: string, voterIds: string[]) => void;
   // Seer and werewolf actions
   pickSeerTarget: (playerId: string, targetPlayerId: string) => void;
   voteWerewolf: (playerId: string, targetPlayerId: string) => void;
@@ -110,10 +123,13 @@ const createGameState = () => ({
   showDayVoteModal: false,
   dayVoteTarget: null,
   canVote: false,
+  pardonedIdiotName: null,
   showHunterModal: false,
   hunterTargets: [],
   isCaptain: false,
   captainTargets: [],
+  guardTargets: [],
+  scapegoatTargets: [],
   canPickSeerTarget: false,
   seerVision: null,
   werewolfVotes: {},
@@ -146,6 +162,8 @@ function restorePrompt(prompt: PendingPrompt): RestoredPrompt {
       };
     case 'SEER':
       return { kind: 'SEER', updates: { canPickSeerTarget: true } };
+    case 'GUARD':
+      return { kind: 'GUARD', updates: { guardTargets: prompt.targets } };
     case 'WEREWOLF':
       return {
         kind: 'WEREWOLF',
@@ -170,6 +188,11 @@ function restorePrompt(prompt: PendingPrompt): RestoredPrompt {
       };
     case 'CAPTAIN':
       return { kind: 'CAPTAIN', updates: { captainTargets: prompt.targets } };
+    case 'SCAPEGOAT':
+      return {
+        kind: 'SCAPEGOAT',
+        updates: { scapegoatTargets: prompt.targets },
+      };
     default:
       throw new Error(`Unknown prompt: ${prompt satisfies never}`);
   }
@@ -198,7 +221,10 @@ function createPlayerSocket(
       player: snapshot.self,
       status: isGamePlayer(snapshot.self) ? 'in-game' : 'waiting',
       isCaptain: snapshot.isCaptain ?? false,
+      pardonedIdiotName: snapshot.pardonedIdiotName ?? null,
       captainTargets: [],
+      guardTargets: [],
+      scapegoatTargets: [],
     });
 
     if (snapshot.pendingPrompt) {
@@ -212,6 +238,10 @@ function createPlayerSocket(
   socket.on('game:phase-timed-out', (phase) => {
     if (phase === 'HUNTER') {
       getState().updatePlayerData(id, { showHunterModal: false, prompt: null });
+    }
+
+    if (phase === 'GUARD') {
+      getState().updatePlayerData(id, { guardTargets: [] });
     }
   });
 
@@ -245,6 +275,11 @@ function createPlayerSocket(
     getState().updatePlayerData(id, { seerVision: { playerName, role } });
     // It stays on the player's panel: the night need not wait for it
     socket.emit('seer:closed-vision');
+  });
+
+  socket.on('guard:pick-required', (guardTargets) => {
+    getState().updatePlayerData(id, { guardTargets });
+    getState().askPlayer(id, 'GUARD');
   });
 
   socket.on('werewolf:pick-required', () => {
@@ -397,7 +432,8 @@ function createPlayerSocket(
     if (
       currentPlayer?.player &&
       isGamePlayer(currentPlayer.player) &&
-      currentPlayer.player.isAlive
+      currentPlayer.player.isAlive &&
+      currentPlayer.pardonedIdiotName !== name
     ) {
       getState().updatePlayerData(id, {
         showDayVoteModal: true,
@@ -406,7 +442,7 @@ function createPlayerSocket(
       getState().askPlayer(id, 'DAY-VOTE');
     } else {
       console.log(
-        `☀️ [DAY VOTE] Skipping day vote modal for dead player ${name}`
+        `☀️ [DAY VOTE] Skipping day vote modal for dead or pardoned player ${name}`
       );
     }
   });
@@ -455,6 +491,10 @@ function createPlayerSocket(
     }
   });
 
+  socket.on('day:idiot-pardoned', (pardonedIdiotName) => {
+    getState().updatePlayerData(id, { pardonedIdiotName });
+  });
+
   socket.on('captain:badge-changed', (isCaptain) => {
     getState().updatePlayerData(id, { isCaptain });
   });
@@ -462,6 +502,11 @@ function createPlayerSocket(
   socket.on('captain:pick-required', (captainTargets) => {
     getState().updatePlayerData(id, { captainTargets });
     getState().askPlayer(id, 'CAPTAIN');
+  });
+
+  socket.on('scapegoat:pick-required', (scapegoatTargets) => {
+    getState().updatePlayerData(id, { scapegoatTargets });
+    getState().askPlayer(id, 'SCAPEGOAT');
   });
 
   // Nobody settles the tie (any more)
@@ -859,7 +904,8 @@ export const useMockPlayerStore = create<MockPlayerStore>((set, get) => ({
         player.status === 'in-game' &&
         player.player &&
         isGamePlayer(player.player) &&
-        player.player.isAlive
+        player.player.isAlive &&
+        player.name !== player.pardonedIdiotName
     );
 
     if (alivePlayers.length === 0) {
@@ -915,11 +961,25 @@ export const useMockPlayerStore = create<MockPlayerStore>((set, get) => ({
     get().updatePlayerData(playerId, { captainTargets: [] });
   },
 
+  chooseTomorrowsVoters: (playerId: string, voterIds: string[]) => {
+    get()
+      .players.get(playerId)
+      ?.socket.emit('scapegoat:picked-voters', voterIds);
+    get().updatePlayerData(playerId, { scapegoatTargets: [] });
+  },
+
   pickSeerTarget: (playerId: string, targetPlayerId: string) => {
     get()
       .players.get(playerId)
       ?.socket.emit('seer:picked-player', targetPlayerId);
     get().updatePlayerData(playerId, { canPickSeerTarget: false });
+  },
+
+  protectAsGuard: (playerId: string, targetPlayerId: string) => {
+    get()
+      .players.get(playerId)
+      ?.socket.emit('guard:picked-player', targetPlayerId);
+    get().updatePlayerData(playerId, { guardTargets: [] });
   },
 
   voteWerewolf: (playerId: string, targetPlayerId: string) => {

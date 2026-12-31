@@ -80,7 +80,7 @@ export class NightDawnResolution {
       const specialScenarios = this.segmentsManager.specialScenarios;
 
       // Branch A — hunter is in the death queue
-      if (this.game.hunterIsInDeathQueue()) {
+      if (this.isHunterToShoot()) {
         const hunter = this.game.getSpecialRolePlayer('HUNTER');
 
         if (!hunter) {
@@ -120,7 +120,7 @@ export class NightDawnResolution {
 
       // Branch B/C — a lover is in the death queue
       if (this.game.isOneOfLoversInDeathQueue()) {
-        if (this.game.isPartnerHunter()) {
+        if (this.game.isPartnerHunter() && !this.game.arePowersLost()) {
           // Branch B — surviving partner is the hunter
           yield* specialScenarios.partnerIsHunter();
           yield* this.hunterPickAndContinue();
@@ -142,6 +142,11 @@ export class NightDawnResolution {
     });
   }
 
+  /** The night doomed the hunter, and he still has his last shot. */
+  private isHunterToShoot() {
+    return !this.game.arePowersLost() && this.game.hunterIsInDeathQueue();
+  }
+
   private findUnrevealed() {
     return this.game
       .getNightDead()
@@ -160,7 +165,7 @@ export class NightDawnResolution {
 
       // Someone may leave for good while the narrator talks
       while (true) {
-        if (!this.hunterHadHisShot && this.game.hunterIsInDeathQueue()) {
+        if (!this.hunterHadHisShot && this.isHunterToShoot()) {
           yield* this.segmentsManager.audioManager.playSecondLoverIsHunterAudio();
           yield* this.hunterPickAndContinue();
 
@@ -185,9 +190,29 @@ export class NightDawnResolution {
         return;
       }
 
+      if (this.game.announcePowerLoss()) {
+        yield* this.segmentsManager.audioManager.playAudio(
+          'elder/powers-are-lost'
+        );
+      }
+
+      // Nobody has anyone to vote for: nothing to debate or to call for
+      if (this.game.isVotePointless()) {
+        gameActions.startDayVote();
+
+        return;
+      }
+
       yield* this.segmentsManager.audioManager.playAudio(
         gameActions.hasDebate() ? debateClip : 'day/vote-begins'
       );
+
+      if (this.game.isVoteLimited()) {
+        yield* this.segmentsManager.audioManager.playAudio(
+          'day/only-the-chosen-vote'
+        );
+      }
+
       gameActions.openDay();
     });
   }

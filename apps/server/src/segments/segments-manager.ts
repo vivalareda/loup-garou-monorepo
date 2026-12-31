@@ -29,6 +29,7 @@ const SEGMENT_TIMEOUTS = {
   CUPID: { defaultMs: 120_000, envVar: 'CUPID_TIMEOUT_MS' },
   LOVERS: { defaultMs: 60_000, envVar: 'LOVERS_TIMEOUT_MS' },
   SEER: { defaultMs: 60_000, envVar: 'SEER_TIMEOUT_MS' },
+  GUARD: { defaultMs: 60_000, envVar: 'GUARD_TIMEOUT_MS' },
   // None unless the room sets one (see TimeLimits)
   WEREWOLF: { defaultMs: 0, envVar: 'WEREWOLF_TIMEOUT_MS' },
   'WITCH-HEAL': { defaultMs: 60_000, envVar: 'WITCH_HEAL_TIMEOUT_MS' },
@@ -82,6 +83,7 @@ export const SEGMENT_ORDER = [
   'CUPID',
   'LOVERS',
   'SEER',
+  'GUARD',
   'WEREWOLF',
   'WITCH-HEAL',
   'WITCH-POISON',
@@ -120,6 +122,7 @@ export class SegmentsManager {
     CUPID: () => this.gameActions.cupidAction(),
     LOVERS: () => this.gameActions.loversAction(),
     SEER: () => this.gameActions.seerAction(),
+    GUARD: () => this.gameActions.guardAction(),
     WEREWOLF: () => this.gameActions.werewolfAction(),
     'WITCH-HEAL': () => this.gameActions.witchHealAction(),
     'WITCH-POISON': () => this.gameActions.witchPoisonAction(),
@@ -248,15 +251,18 @@ export class SegmentsManager {
 
   /**
    * The debate's time is up: the narrator says so, then the vote opens on every
-   * phone. After whatever is being told, like the grief of a lover.
+   * phone. After whatever is being told, like the grief of a lover. Without
+   * anybody to vote, the day just ends.
    */
   callVote(): Promise<void> {
     return this.runResolution(
-      this.audioManager
-        .playAudio('day/vote-begins')
-        .pipe(
-          Effect.andThen(Effect.sync(() => this.gameActions.startDayVote()))
-        )
+      Effect.gen({ self: this }, function* () {
+        if (!this.game.isVotePointless()) {
+          yield* this.audioManager.playAudio('day/vote-begins');
+        }
+
+        this.gameActions.startDayVote();
+      })
     );
   }
 
@@ -388,7 +394,17 @@ export class SegmentsManager {
     }
 
     if (segmentType === 'SEER') {
-      return this.game.getSpecialRolePlayer('SEER')?.isAlive ?? false;
+      return (
+        !this.game.arePowersLost() &&
+        (this.game.getSpecialRolePlayer('SEER')?.isAlive ?? false)
+      );
+    }
+
+    if (segmentType === 'GUARD') {
+      return (
+        !this.game.arePowersLost() &&
+        (this.game.getSpecialRolePlayer('GUARD')?.isAlive ?? false)
+      );
     }
 
     if (segmentType === 'WEREWOLF') {

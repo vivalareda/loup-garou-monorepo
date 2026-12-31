@@ -10,6 +10,10 @@ const ALONE = {
   HUNTER: 'reveal/hunter',
   CUPID: 'reveal/cupid',
   WITCH: 'reveal/witch',
+  ELDER: 'reveal/elder',
+  GUARD: 'reveal/guard',
+  SCAPEGOAT: 'reveal/scapegoat',
+  VILLAGE_IDIOT: 'reveal/village-idiot',
 } satisfies Record<Role, Clip>;
 
 export type DeathStory = {
@@ -35,7 +39,10 @@ export function tellDeaths(
   }
 
   if (!second) {
-    return { clip: ALONE[first.getRole()], cast: dead };
+    return {
+      clip: first.isPardoned ? 'reveal/pardoned-idiot' : ALONE[first.getRole()],
+      cast: dead,
+    };
   }
 
   const loverOf = (player: Player) =>

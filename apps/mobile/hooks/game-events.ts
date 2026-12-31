@@ -20,20 +20,34 @@ const ACTION_ERROR_MESSAGES = new Map([
   ['Game is not finished', "La partie n'est pas terminée."],
   ['A player is reconnecting', 'Un joueur est en train de se reconnecter.'],
   ['No narrator connected', 'Aucun narrateur connecté.'],
+  [
+    'Not one of the chosen voters',
+    'Vous n’avez pas le droit de vote aujourd’hui.',
+  ],
   ['Not enough players', "Il n'y a pas assez de joueurs."],
   ['Only the host can start the game', "Seul l'hôte peut lancer la partie."],
+  [
+    'Guard action is not allowed now',
+    'Le salvateur ne peut pas agir maintenant.',
+  ],
   [
     'Hunter pick is not allowed now',
     'Le chasseur ne peut pas tirer maintenant.',
   ],
   ['Invalid Captain target', 'Choisissez un des joueurs à égalité.'],
   ['Invalid Cupid selection', 'Sélection de Cupidon invalide.'],
+  ['Invalid Guard target', 'Choisissez un autre joueur à protéger.'],
   ['Invalid Hunter target', 'Cible du chasseur invalide.'],
+  ['Invalid Scapegoat pick', 'Choisissez au moins un joueur en vie.'],
   ['Invalid Seer target', 'Cible de la voyante invalide.'],
   ['Invalid vote target', 'Vote invalide : choisissez un joueur en vie.'],
   ['Invalid Witch target', 'Cible de la sorcière invalide.'],
   ['Invalid werewolf target', 'Cible des loups-garous invalide.'],
   ['Lover acknowledgement is not allowed now', 'Action impossible maintenant.'],
+  [
+    'Scapegoat pick is not allowed now',
+    'Le bouc émissaire ne peut pas choisir maintenant.',
+  ],
   ['Seer action is not allowed now', 'La voyante ne peut pas agir maintenant.'],
   ['Vote is out of date', 'Ce vote est obsolète.'],
   ['Werewolf vote is not allowed now', 'Le vote des loups-garous est fermé.'],
@@ -108,6 +122,17 @@ export function registerGameEventListeners(
     });
   });
 
+  socket.on('guard:pick-required', (targets) => {
+    useGameStore.getState().setGuardTargets(targets);
+    const { modalState } = useModalStore.getState();
+
+    // Sent again when one of them leaves or reconnects: the open prompt
+    // follows the new targets
+    if (!(modalState.open && modalState.type === 'GUARD')) {
+      setModalState({ type: 'GUARD', open: true });
+    }
+  });
+
   socket.on('werewolf:pick-required', () => {
     // A new vote: last night's tallies mean nothing any more
     useGameStore.getState().setWerewolfVotes({});
@@ -159,12 +184,24 @@ export function registerGameEventListeners(
     }
   });
 
+  socket.on('scapegoat:pick-required', (targets) => {
+    useGameStore.getState().setScapegoatTargets(targets);
+    const { modalState } = useModalStore.getState();
+
+    // Sent again when a player leaves or reconnects: what they already picked
+    // in the open prompt stays
+    if (!(modalState.open && modalState.type === 'SCAPEGOAT')) {
+      setModalState({ type: 'SCAPEGOAT', open: true });
+    }
+  });
+
   socket.on('day:voting-phase-start', () => {
     // Announced to the whole room, even to those on the join screen; the
-    // dead only watch
+    // dead only watch, as does the idiot the village pardoned
     const { player, isAlive } = usePlayerStore.getState();
+    const { pardonedIdiotName } = useGameStore.getState();
 
-    if (player && isAlive) {
+    if (player && isAlive && player.name !== pardonedIdiotName) {
       setModalState({ type: 'DAY-VOTE', open: true });
     }
   });
@@ -224,11 +261,13 @@ export function registerGameEventListeners(
     socket.off('alert:player-is-lover');
     socket.off('seer:pick-required');
     socket.off('seer:vision-result');
+    socket.off('guard:pick-required');
     socket.off('werewolf:pick-required');
     socket.off('witch:can-heal');
     socket.off('witch:pick-poison-player');
     socket.off('hunter:pick-required');
     socket.off('captain:pick-required');
+    socket.off('scapegoat:pick-required');
     socket.off('day:voting-phase-start');
     socket.off('alert:player-is-dead');
     socket.off('alert:player-won');

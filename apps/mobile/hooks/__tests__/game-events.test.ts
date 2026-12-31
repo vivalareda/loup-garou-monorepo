@@ -95,6 +95,21 @@ describe('registerGameEventListeners', () => {
     expect(useModalStore.getState().modalState.open).toBe(false);
   });
 
+  it('no longer asks the idiot the village pardoned to vote', () => {
+    register();
+    useGameStore.getState().initializeSocketListeners(server.socket);
+    usePlayerStore.getState().setPlayer(alice);
+
+    server.send('day:idiot-pardoned', 'Bob');
+    server.send('day:voting-phase-start');
+    expect(useModalStore.getState().modalState.open).toBe(true);
+
+    useModalStore.getState().closeModal();
+    server.send('day:idiot-pardoned', 'Alice');
+    server.send('day:voting-phase-start');
+    expect(useModalStore.getState().modalState.open).toBe(false);
+  });
+
   it('never asks someone who has not joined to vote', () => {
     register();
 
@@ -114,6 +129,43 @@ describe('registerGameEventListeners', () => {
     expect(useModalStore.getState().modalState).toMatchObject({
       type: 'HUNTER',
     });
+  });
+
+  it('asks the guard whom to protect, as those they may choose change', () => {
+    register();
+    useGameStore.getState().initializeSocketListeners(server.socket);
+    usePlayerStore.getState().setPlayer(alice);
+    const bob = { name: 'Bob', socketId: 'bob-sid' };
+    const self = { name: alice.name, socketId: alice.socketId };
+
+    server.send('guard:pick-required', [bob, self]);
+    const { modalState } = useModalStore.getState();
+    expect(modalState).toMatchObject({ type: 'GUARD' });
+    expect(useGameStore.getState().guardTargets).toEqual([bob, self]);
+
+    // Bob left: the same prompt stays open, without him
+    server.send('guard:pick-required', [self]);
+    expect(useModalStore.getState().modalState).toBe(modalState);
+    expect(useGameStore.getState().guardTargets).toEqual([self]);
+
+    server.send('game:phase-timed-out', 'GUARD');
+    expect(useModalStore.getState().modalState.open).toBe(false);
+  });
+
+  it('asks the scapegoat who votes tomorrow, as the living change', () => {
+    register();
+    const ann = { name: 'Ann', socketId: 'ann-sid' };
+    const bob = { name: 'Bob', socketId: 'bob-sid' };
+
+    server.send('scapegoat:pick-required', [ann, bob]);
+    const { modalState } = useModalStore.getState();
+    expect(modalState).toMatchObject({ type: 'SCAPEGOAT' });
+    expect(useGameStore.getState().scapegoatTargets).toEqual([ann, bob]);
+
+    // Ann left: the same prompt stays open, without her
+    server.send('scapegoat:pick-required', [bob]);
+    expect(useModalStore.getState().modalState).toBe(modalState);
+    expect(useGameStore.getState().scapegoatTargets).toEqual([bob]);
   });
 
   it('asks the captain to choose among the tied players, as they change', () => {
@@ -216,6 +268,7 @@ describe('registerGameEventListeners', () => {
       pendingRedirect: true,
       gameResult: gameEndResult,
       isCaptain: true,
+      pardonedIdiotName: 'Bob',
     });
     useModalStore.getState().setModalState({ type: 'DAY-VOTE', open: true });
 
@@ -231,6 +284,7 @@ describe('registerGameEventListeners', () => {
     expect(gameState.pendingRedirect).toBe(false);
     expect(gameState.gameResult).toBeNull();
     expect(gameState.isCaptain).toBe(false);
+    expect(gameState.pardonedIdiotName).toBeNull();
 
     expect(usePlayerStore.getState().player).toBeNull();
     expect(usePlayerStore.getState().isAlive).toBe(true);

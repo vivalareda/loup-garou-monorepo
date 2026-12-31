@@ -25,11 +25,12 @@ const PHASE_PROMPT_MODALS: Partial<Record<GamePhase, string[]>> = {
   CUPID: ['CUPID'],
   LOVERS: ['LOVER'],
   SEER: ['SEER', 'SEER-RESULT'],
+  GUARD: ['GUARD'],
   WEREWOLF: ['WEREWOLVES'],
   'WITCH-HEAL': ['WITCH-HEAL'],
   'WITCH-POISON': ['WITCH-POISON'],
   HUNTER: ['HUNTER'],
-  DAY: ['DAY-VOTE', 'CAPTAIN'],
+  DAY: ['DAY-VOTE', 'CAPTAIN', 'SCAPEGOAT'],
 };
 
 /** What the game waits for, and when it stops: null when it never does. */
@@ -81,10 +82,18 @@ type GameData = {
   werewolvesVictim: string | null;
   /** Who the hunter may take along (from the server). */
   hunterTargets: PlayerListItem[];
+  /** Who the guard may protect tonight (from the server). */
+  guardTargets: PlayerListItem[];
   /** This player is the captain: only their own phone knows. */
   isCaptain: boolean;
+  /** The village idiot, once everyone knows them: they no longer vote. */
+  pardonedIdiotName: string | null;
   /** The tied players the captain chooses among (from the server). */
   captainTargets: PlayerListItem[];
+  /** The villagers lost their powers for good (the Ancien was killed). */
+  arePowersLost: boolean;
+  /** Who the scapegoat may let vote tomorrow (from the server). */
+  scapegoatTargets: PlayerListItem[];
   /** The Seer's latest vision (from seer:vision-result). */
   seerVision: { playerName: string; role: Role } | null;
   countdown: LocalCountdown | null;
@@ -117,8 +126,12 @@ type GameState = GameData & {
   setNews: (news: VillageNews | null) => void;
   setWerewolvesVictim: (victimName: string | null) => void;
   setHunterTargets: (targets: PlayerListItem[]) => void;
+  setGuardTargets: (targets: PlayerListItem[]) => void;
   setIsCaptain: (isCaptain: boolean) => void;
+  setPardonedIdiotName: (name: string | null) => void;
   setCaptainTargets: (targets: PlayerListItem[]) => void;
+  setArePowersLost: (arePowersLost: boolean) => void;
+  setScapegoatTargets: (targets: PlayerListItem[]) => void;
   setSeerVision: (vision: { playerName: string; role: Role } | null) => void;
   setCountdown: (countdown: LocalCountdown | null) => void;
   setLobbySettings: (settings: LobbySettings) => void;
@@ -155,8 +168,12 @@ const createInitialGameState = (): GameData => ({
   hasNarrator: null,
   werewolvesVictim: null,
   hunterTargets: [],
+  guardTargets: [],
   isCaptain: false,
+  pardonedIdiotName: null,
   captainTargets: [],
+  arePowersLost: false,
+  scapegoatTargets: [],
   seerVision: null,
   countdown: null,
   phaseTimedOut: null,
@@ -195,8 +212,12 @@ export const useGameStore = create<GameState>((set, get) => ({
   setNews: (news) => set({ news }),
   setWerewolvesVictim: (victimName) => set({ werewolvesVictim: victimName }),
   setHunterTargets: (targets) => set({ hunterTargets: targets }),
+  setGuardTargets: (targets) => set({ guardTargets: targets }),
   setIsCaptain: (isCaptain) => set({ isCaptain }),
+  setPardonedIdiotName: (name) => set({ pardonedIdiotName: name }),
   setCaptainTargets: (targets) => set({ captainTargets: targets }),
+  setArePowersLost: (arePowersLost) => set({ arePowersLost }),
+  setScapegoatTargets: (targets) => set({ scapegoatTargets: targets }),
   setSeerVision: (vision) => set({ seerVision: vision }),
   setCountdown: (countdown) => set({ countdown }),
   setLobbySettings: (lobbySettings) => set({ lobbySettings }),
@@ -322,8 +343,37 @@ export const useGameStore = create<GameState>((set, get) => ({
       }
     });
 
+    socket.on('day:scapegoat-pays', (dayVoteTie, tieScapegoatName) => {
+      set((state) => ({
+        news: { ...(state.news ?? NO_NEWS), dayVoteTie, tieScapegoatName },
+      }));
+    });
+
+    socket.on('day:vote-limited', (voteLimit) => {
+      set((state) => ({ news: { ...(state.news ?? NO_NEWS), voteLimit } }));
+    });
+
+    // The outcome of the vote, and of the captain's choice if there was a tie
+    socket.on('day:idiot-pardoned', (pardonedIdiotName) => {
+      set((state) => ({
+        pardonedIdiotName,
+        news: {
+          ...(state.news ?? NO_NEWS),
+          pardonedIdiotName,
+          tieCaptainName: undefined,
+        },
+      }));
+    });
+
     socket.on('captain:badge-changed', (isCaptain) => {
       set({ isCaptain });
+    });
+
+    socket.on('elder:powers-lost', (fallenElderName) => {
+      set((state) => ({
+        arePowersLost: true,
+        news: { ...(state.news ?? NO_NEWS), fallenElderName },
+      }));
     });
   },
 
@@ -341,11 +391,22 @@ export const useGameStore = create<GameState>((set, get) => ({
     socket.off('night:deaths-announced');
     socket.off('day:deaths-announced');
     socket.off('day:vote-tie');
+    socket.off('day:scapegoat-pays');
+    socket.off('day:vote-limited');
+    socket.off('day:idiot-pardoned');
     socket.off('captain:badge-changed');
+    socket.off('elder:powers-lost');
   },
 
   getPlayerNameFromSid: (socketId: string) => {
     const { playersList } = get();
+    const self = usePlayerStore.getState().player;
+
+    // The roster leaves this player out, but the guard may protect themself
+    if (self?.socketId === socketId) {
+      return self.name;
+    }
+
     const foundPlayer = playersList.find((p) => p.socketId === socketId);
 
     if (!foundPlayer) {

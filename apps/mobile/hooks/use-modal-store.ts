@@ -7,12 +7,14 @@ export type ModalState =
   | { type: 'LOVER'; open: true }
   | { type: 'SEER'; open: true }
   | { type: 'SEER-RESULT'; open: true }
+  | { type: 'GUARD'; open: true }
   | { type: 'WEREWOLVES'; open: true }
   | { type: 'WITCH-HEAL'; open: true }
   | { type: 'WITCH-POISON'; open: true }
   | { type: 'HUNTER'; open: true }
   | { type: 'DAY-VOTE'; open: true }
   | { type: 'CAPTAIN'; open: true }
+  | { type: 'SCAPEGOAT'; open: true }
   | { open: false };
 
 type ModalType = 'confirm' | 'selection' | 'yes-no';

@@ -19,12 +19,14 @@ export type PendingPrompt =
   | { kind: 'CUPID' }
   | { kind: 'LOVERS'; partnerName: string }
   | { kind: 'SEER' }
+  | { kind: 'GUARD'; targets: PlayerListItem[] }
   | { kind: 'WEREWOLF'; targets: PlayerListItem[] }
   | { kind: 'WITCH-HEAL'; victimSid: string; victimName: string }
   | { kind: 'WITCH-POISON' }
   | { kind: 'DAY-VOTE' }
   | { kind: 'HUNTER'; targets: PlayerListItem[] }
-  | { kind: 'CAPTAIN'; targets: PlayerListItem[] };
+  | { kind: 'CAPTAIN'; targets: PlayerListItem[] }
+  | { kind: 'SCAPEGOAT'; targets: PlayerListItem[] };
 
 /** Public roster entry: alive/dead is public knowledge once announced. */
 export type SnapshotPlayer = PlayerListItem & { isAlive: boolean };
@@ -77,8 +79,20 @@ export type PlayerGameSnapshot = {
   news?: VillageNews;
   /** This player is the captain. */
   isCaptain?: true;
+  /** The village idiot, once pardoned: everyone knows them until the end. */
+  pardonedIdiotName?: string;
   /** What the lobby's creator chose. */
   settings?: LobbySettings;
+  /** Everyone was told that the villagers lost their powers, for good. */
+  arePowersLost?: true;
+};
+
+/** The only players who may vote, as the scapegoat chose before dying. */
+export type VoteLimit = {
+  /** The day it is for: the one after their death. */
+  day: 'today' | 'tomorrow';
+  /** Those of them still alive: maybe none, and then nobody votes. */
+  voterNames: string[];
 };
 
 /**
@@ -96,6 +110,17 @@ export type VillageNews = {
    * its victim, if any.
    */
   tieCaptainName?: string;
+  /** The Ancien, whose death today cost the villagers their powers. */
+  fallenElderName?: string;
+  /**
+   * The scapegoat, who dies in place of the tied players. They first choose
+   * tomorrow's voters: `voteLimit` then has them.
+   */
+  tieScapegoatName?: string;
+  /** Absent when everybody votes. */
+  voteLimit?: VoteLimit;
+  /** Whom today's vote was about to kill: the village idiot, who lives on. */
+  pardonedIdiotName?: string;
 };
 
 /**
@@ -157,6 +182,11 @@ export type ServerToClientEvents = EventMap<{
   'seer:pick-required': () => void;
   'seer:vision-result': (playerName: string, role: Role) => void;
 
+  // Who the guard may protect: the living, themself included, but not whoever
+  // they protected last night. Sent again when one of them leaves or
+  // reconnects
+  'guard:pick-required': (targets: PlayerListItem[]) => void;
+
   'werewolf:pick-required': () => void;
   // Living werewolves only, on every change: the votes that count, and whose
   // they are. Servers from before `voters` leave it out
@@ -179,11 +209,24 @@ export type ServerToClientEvents = EventMap<{
   'night:deaths-announced': (deaths: DeathInfo[]) => void;
 
   // Day phase events
+  // Sent to those who may vote: everyone, unless the scapegoat chose some
   'day:voting-phase-start': () => void;
   // `captainName` settles it (and is spared, when tied): someone will die of
   // it. Without one, nobody does. Sent again without one if the captain leaves
   // before choosing
   'day:vote-tie': (tiedPlayerNames: string[], captainName?: string) => void;
+  // Instead of `day:vote-tie`, while the scapegoat lives: they die in place of
+  // the tied players
+  'day:scapegoat-pays': (
+    tiedPlayerNames: string[],
+    scapegoatName: string
+  ) => void;
+  // The scapegoat chose tomorrow's voters. Sent again when one of them dies,
+  // and at the next dawn, for that day
+  'day:vote-limited': (limit: VoteLimit) => void;
+  // The vote or the captain condemned the village idiot: they live on, but no
+  // longer vote and can't be voted for
+  'day:idiot-pardoned': (playerName: string) => void;
   // Everyone who died since dawn, resent whole each time someone more does
   // (the vote's victim, then a lover, then the hunter's target)
   'day:deaths-announced': (deaths: DeathInfo[]) => void;
@@ -196,6 +239,13 @@ export type ServerToClientEvents = EventMap<{
   // Who the captain may eliminate: the tied players still alive, never
   // themself. Sent again when one of them leaves or reconnects
   'captain:pick-required': (targets: PlayerListItem[]) => void;
+
+  // The villagers have lost their powers for good, `elderName` having been
+  // killed by their own side. Never says how
+  'elder:powers-lost': (elderName: string) => void;
+  // Who the scapegoat may let vote tomorrow: every other living player. Sent
+  // again when one of them leaves or reconnects
+  'scapegoat:pick-required': (targets: PlayerListItem[]) => void;
 
   // TODO: remove this, temporary for testing
   'hunter:killed-player': (selectedPlayer: string) => void;
@@ -259,6 +309,8 @@ export type ClientToServerEvents = EventMap<{
   // before it, a phone put down), it does a few seconds later by itself
   'seer:closed-vision': () => void;
 
+  'guard:picked-player': (targetSid: string) => void;
+
   'werewolf:player-voted': (targetPlayer: string) => void;
 
   'witch:healed-player': () => void;
@@ -271,6 +323,7 @@ export type ClientToServerEvents = EventMap<{
   'alert:hunter-died': () => void;
   'hunter:killed-player': (selectedPlayer: string) => void;
   'captain:picked-player': (targetSid: string) => void;
+  'scapegoat:picked-voters': (voterSids: string[]) => void;
 
   //TODO: REMOVE THIS ONLY FOR TESTING
   'werewolf:current-votes': (currentvotes: WerewolvesVoteState) => void;
@@ -308,6 +361,7 @@ const serverEventNames: Record<keyof ServerToClientEvents, true> = {
   'alert:action-error': true,
   'seer:pick-required': true,
   'seer:vision-result': true,
+  'guard:pick-required': true,
   'werewolf:pick-required': true,
   'werewolf:current-votes': true,
   'werewolf:voting-complete': true,
@@ -317,10 +371,15 @@ const serverEventNames: Record<keyof ServerToClientEvents, true> = {
   'night:deaths-announced': true,
   'day:voting-phase-start': true,
   'day:vote-tie': true,
+  'day:scapegoat-pays': true,
+  'day:vote-limited': true,
+  'day:idiot-pardoned': true,
   'day:deaths-announced': true,
   'hunter:pick-required': true,
   'captain:badge-changed': true,
   'captain:pick-required': true,
+  'elder:powers-lost': true,
+  'scapegoat:pick-required': true,
   'hunter:killed-player': true,
   'narrator:play': true,
 };
@@ -352,6 +411,7 @@ const clientEventNames: Record<keyof ClientToServerEvents, true> = {
   'alert:lover-closed-alert': true,
   'seer:picked-player': true,
   'seer:closed-vision': true,
+  'guard:picked-player': true,
   'werewolf:player-voted': true,
   'witch:healed-player': true,
   'witch:poisoned-player': true,
@@ -361,6 +421,7 @@ const clientEventNames: Record<keyof ClientToServerEvents, true> = {
   'alert:hunter-died': true,
   'hunter:killed-player': true,
   'captain:picked-player': true,
+  'scapegoat:picked-voters': true,
   'werewolf:current-votes': true,
   'werewolf:player-update-vote': true,
 };

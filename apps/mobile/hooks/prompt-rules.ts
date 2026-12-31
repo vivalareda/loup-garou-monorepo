@@ -34,6 +34,8 @@ export function isPromptAllowed(
     case 'SEER':
     case 'SEER-RESULT':
       return role === 'SEER';
+    case 'GUARD':
+      return role === 'GUARD';
     case 'WEREWOLVES':
       return role === 'WEREWOLF';
     case 'WITCH-HEAL':
@@ -41,6 +43,8 @@ export function isPromptAllowed(
       return role === 'WITCH';
     case 'HUNTER':
       return role === 'HUNTER';
+    case 'SCAPEGOAT':
+      return role === 'SCAPEGOAT';
     default:
       throw new Error(`Unknown modal type: ${type satisfies never}`);
   }

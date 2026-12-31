@@ -14,8 +14,10 @@ export const DayVoteModal = ({ playerId }: DayVoteModalProps) => {
     return null;
   }
 
-  // The room's living players, real phones included
-  const alivePlayers = player.playersList.filter((p) => p.name !== player.name);
+  // The room's living players, real phones included, but the pardoned idiot
+  const alivePlayers = player.playersList.filter(
+    (p) => p.name !== player.name && p.name !== player.pardonedIdiotName
+  );
 
   return (
     <Modal isOpen onClose={() => closeDayVoteModal(playerId)}>

@@ -20,6 +20,8 @@ export class Player implements PlayerGetters, PlayerSetters {
   isConnected: boolean;
   /** Their grace period ran out: they died of leaving the game. */
   hasLeft = false;
+  /** The village idiot, whom a vote condemned: they live on without a vote. */
+  isPardoned = false;
   /** Their app can show the captain's badge and prompt. */
   canBeCaptain = false;
 
@@ -31,6 +33,11 @@ export class Player implements PlayerGetters, PlayerSetters {
     this.socketId = sid;
     this.sessionToken = randomUUID();
     this.io = io;
+  }
+
+  /** Whether they vote by day, and may be voted for. */
+  get canVoteByDay() {
+    return this.isAlive && !this.isPardoned;
   }
 
   getPlayerForClient() {

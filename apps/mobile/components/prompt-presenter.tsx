@@ -74,9 +74,13 @@ const body = StyleSheet.create({
 type PromptContext = {
   /** The other living players, who most prompts choose among. */
   others: PlayerListItem[];
+  /** The village idiot, once pardoned: can't be voted for. */
+  pardonedIdiotName: string | null;
   villagers: PlayerListItem[];
   hunterTargets: PlayerListItem[];
+  guardTargets: PlayerListItem[];
   captainTargets: PlayerListItem[];
+  scapegoatTargets: PlayerListItem[];
   werewolvesVictim: string | null;
   seerVision: { playerName: string; role: Role } | null;
   loverPartnerName: string | null;
@@ -128,6 +132,17 @@ function buildPrompt(type: PromptType, context: PromptContext): ModalData {
         confirmLabel: 'Compris',
         // The night waits for it, for a few seconds
         onConfirm: () => socket.emit('seer:closed-vision'),
+      };
+    case 'GUARD':
+      return {
+        type: 'selection',
+        title: 'Qui voulez-vous protéger ?',
+        icon: 'GUARD',
+        // Themself included, but not last night's
+        data: socketIds(context.guardTargets),
+        selectionCount: 1,
+        confirmLabel: 'Protéger',
+        onConfirm: (pick: string) => socket.emit('guard:picked-player', pick),
       };
     case 'WEREWOLVES':
       return {
@@ -185,12 +200,29 @@ function buildPrompt(type: PromptType, context: PromptContext): ModalData {
         confirmLabel: 'Trancher',
         onConfirm: (pick: string) => socket.emit('captain:picked-player', pick),
       };
+    case 'SCAPEGOAT':
+      return {
+        type: 'selection',
+        title: 'Choisissez ceux qui voteront demain',
+        icon: 'SCAPEGOAT',
+        // As many as they like
+        data: socketIds(context.scapegoatTargets),
+        disableButtonCondition: (picks: string[]) => picks.length === 0,
+        confirmLabel: 'Désigner',
+        onConfirm: (picks: string[]) =>
+          socket.emit('scapegoat:picked-voters', picks),
+      };
     case 'DAY-VOTE':
       return {
         type: 'selection',
         title: 'Qui voulez-vous éliminer ?',
         icon: 'VILLAGER',
-        data: socketIds(context.others), // No self-votes
+        // No self-votes
+        data: socketIds(
+          context.others.filter(
+            ({ name }) => name !== context.pardonedIdiotName
+          )
+        ),
         selectionCount: 1,
         confirmLabel: 'Voter',
         onConfirm: (pick: string) => socket.emit('day:player-voted', pick),
@@ -212,9 +244,12 @@ export function PromptPresenter() {
 
   const {
     playersList,
+    pardonedIdiotName,
     villagersList,
     hunterTargets,
+    guardTargets,
     captainTargets,
+    scapegoatTargets,
     werewolvesVictim,
     seerVision,
     loverPartnerName,
@@ -236,9 +271,12 @@ export function PromptPresenter() {
     openModal(
       buildPrompt(modalState.type, {
         others: playersList,
+        pardonedIdiotName,
         villagers: villagersList,
         hunterTargets,
+        guardTargets,
         captainTargets,
+        scapegoatTargets,
         werewolvesVictim,
         seerVision,
         loverPartnerName,
@@ -250,9 +288,12 @@ export function PromptPresenter() {
     role,
     isAlive,
     playersList,
+    pardonedIdiotName,
     villagersList,
     hunterTargets,
+    guardTargets,
     captainTargets,
+    scapegoatTargets,
     werewolvesVictim,
     seerVision,
     loverPartnerName,

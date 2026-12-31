@@ -6,6 +6,7 @@ import type {
   PlayerListItem,
   Role,
   VillageNews,
+  VoteLimit,
   WerewolvesVoters,
   WerewolvesVoteState,
   WinningFaction,
@@ -35,6 +36,17 @@ const noNews = (): VillageNews => ({
   dayVoteTie: [],
 });
 
+/** The deaths of the Ancien that cost the villagers their powers. */
+const COSTS_POWERS: Record<DeathCause, boolean> = {
+  DAY_VOTE: true,
+  WITCH_POISON: true,
+  HUNTER_REVENGE: true,
+  WEREWOLVES: false,
+  PARTNER_SUICIDE: false,
+  LEFT_GAME: false,
+  SCAPEGOAT: false,
+};
+
 export class Game {
   private readonly io: Broadcaster;
   /** Keyed by socket ID, in join order (see `rekeyPlayer`). */
@@ -47,8 +59,20 @@ export class Game {
   /** Whether this game is played with a captain (see `nameCaptain`). */
   private isCaptainWanted = false;
   private captain: Player | null = null;
+  /** Whom the guard protects from the werewolves tonight. */
+  private protectedPlayer: Player | null = null;
+  /** Whom they protected last night, and may not protect tonight. */
+  private lastProtectedPlayer: Player | null = null;
+  /** Who alone may vote on `day`, as the scapegoat chose. */
+  private chosenVoters: { day: VoteLimit['day']; voters: Player[] } | null =
+    null;
   private witchHasHealPotion = true;
   private witchHasPoisonPotion = true;
+  /** The Ancien's one spare life against the werewolves. */
+  private elderHasSpareLife = true;
+  /** The Ancien whose death cost the villagers their powers (see `arePowersLost`). */
+  private fallenElder: Player | null = null;
+  private isPowerLossAnnounced = false;
   /** The reveal payload of the finished game, kept for reconnect snapshots. */
   private lastGameResult: GameEndResult | null = null;
   /** What the village was told since the last dawn; none at night. */
@@ -94,9 +118,15 @@ export class Game {
     this.dayVotes.clear();
     this.isCaptainWanted = false;
     this.captain = null;
+    this.chosenVoters = null;
     this.availableRoles = [];
+    this.protectedPlayer = null;
+    this.lastProtectedPlayer = null;
     this.witchHasHealPotion = true;
     this.witchHasPoisonPotion = true;
+    this.elderHasSpareLife = true;
+    this.fallenElder = null;
+    this.isPowerLossAnnounced = false;
     this.lastGameResult = null;
     this.news = null;
 
@@ -104,6 +134,7 @@ export class Game {
       player.role = null;
       player.isAlive = true;
       player.hasLeft = false;
+      player.isPardoned = false;
     }
   }
 
@@ -313,6 +344,7 @@ export class Game {
     const candidates = this.getAlivePlayers().filter(
       (player) =>
         player.canBeCaptain &&
+        !player.isPardoned &&
         !this.deathManager.isInDeathQueue(player.getSocketId())
     );
 
@@ -327,9 +359,96 @@ export class Game {
 
   /** The living captain, if their phone can still ask them to settle a tie. */
   getCaptain() {
-    return this.captain?.isAlive && this.captain.canBeCaptain
+    return this.captain?.isAlive &&
+      this.captain.canBeCaptain &&
+      !this.captain.isPardoned
       ? this.captain
       : null;
+  }
+
+  /**
+   * The living scapegoat, who pays for a tied vote, unless the villagers lost
+   * their powers.
+   */
+  getScapegoat() {
+    const scapegoat = this.getSpecialRolePlayer('SCAPEGOAT');
+
+    return scapegoat?.isAlive && !this.arePowersLost() ? scapegoat : null;
+  }
+
+  /** The dying scapegoat chose who may vote tomorrow: everyone is told. */
+  limitTomorrowsVote(voters: readonly Player[]) {
+    this.chosenVoters = { day: 'tomorrow', voters: [...voters] };
+    this.announceVoteLimit();
+  }
+
+  /** A new day: yesterday's choice of voters counts now, and no longer than
+   * that. */
+  beginDay() {
+    this.chosenVoters =
+      this.chosenVoters?.day === 'tomorrow'
+        ? { ...this.chosenVoters, day: 'today' }
+        : null;
+  }
+
+  /** Whether `player` may take part in today's vote. */
+  mayVote(player: Player) {
+    return (
+      player.canVoteByDay &&
+      (this.chosenVoters?.day !== 'today' ||
+        this.chosenVoters.voters.includes(player))
+    );
+  }
+
+  /** Those who may vote today, connected or not. */
+  getVoters() {
+    return this.getAlivePlayers().filter((player) => this.mayVote(player));
+  }
+
+  /**
+   * Whether the scapegoat's choice keeps some of the living from voting today.
+   * The pardoned idiot, who never votes again, doesn't count.
+   */
+  isVoteLimited() {
+    return this.getAlivePlayers().some(
+      (player) => player.canVoteByDay && !this.mayVote(player)
+    );
+  }
+
+  /**
+   * Whether those kept from voting leave nobody to vote today: whoever may is
+   * dead or gone, or has nobody to vote for, like a werewolf alone with the
+   * pardoned idiot.
+   */
+  isVotePointless() {
+    const living = this.getAlivePlayers();
+    const targets = living.filter((player) => player.canVoteByDay);
+
+    return (
+      living.some((player) => !this.mayVote(player)) &&
+      !this.getVoters().some((voter) =>
+        targets.some((target) => target !== voter)
+      )
+    );
+  }
+
+  /** Tells everyone who alone may vote today or tomorrow, if anyone chose. */
+  private announceVoteLimit() {
+    if (!this.chosenVoters) {
+      return;
+    }
+
+    const { day, voters } = this.chosenVoters;
+
+    const voteLimit = {
+      day,
+      voterNames: voters
+        .filter((voter) => voter.isAlive)
+        .map((voter) => voter.getName()),
+    };
+
+    this.news = { ...(this.news ?? noNews()), voteLimit };
+    this.io.emit('day:vote-limited', voteLimit);
   }
 
   getDeathQueue() {
@@ -852,6 +971,8 @@ export class Game {
           .emit('night:deaths-announced', this.nightDeathsFor(player));
       }
     }
+
+    this.announceVoteLimit();
   }
 
   private nightDeathsFor(player: Player) {
@@ -874,6 +995,8 @@ export class Game {
     const isDeciding = tieCaptainName !== undefined && cause !== 'DAY_VOTE';
     this.news = isDeciding ? { ...news, tieCaptainName } : news;
     this.io.emit('day:deaths-announced', news.dayDeaths);
+    // They may be one of the few who may vote
+    this.announceVoteLimit();
   }
 
   /**
@@ -895,11 +1018,110 @@ export class Game {
     this.io.emit('day:vote-tie', dayVoteTie, captain.getName());
   }
 
+  /**
+   * The vote ended in a tie, which the scapegoat pays for: everyone is told
+   * who they are.
+   */
+  announceScapegoat(tiedPlayers: readonly Player[], scapegoat: Player) {
+    const dayVoteTie = tiedPlayers.map((player) => player.getName());
+    const tieScapegoatName = scapegoat.getName();
+    this.news = { ...(this.news ?? noNews()), dayVoteTie, tieScapegoatName };
+    this.io.emit('day:scapegoat-pays', dayVoteTie, tieScapegoatName);
+  }
+
+  /**
+   * The village condemned its idiot: everyone is told who they are. They live
+   * on, but no longer vote, can't be voted for and are never captain again.
+   */
+  pardonIdiot(player: Player) {
+    player.isPardoned = true;
+    const { tieCaptainName: _, ...news } = this.news ?? noNews();
+    this.news = { ...news, pardonedIdiotName: player.getName() };
+    this.io.emit('day:idiot-pardoned', player.getName());
+
+    if (this.captain === player) {
+      this.renewCaptain();
+    }
+  }
+
+  /** The village idiot, once everyone knows them. */
+  getPardonedIdiot() {
+    const idiot = this.getSpecialRolePlayer('VILLAGE_IDIOT');
+
+    return idiot?.isPardoned ? idiot : null;
+  }
+
   /** The day's news as `player` may read it. */
   getNewsFor(player: Player): VillageNews | null {
     return (
       this.news && { ...this.news, nightDeaths: this.nightDeathsFor(player) }
     );
+  }
+
+  /**
+   * Whether the villagers have lost their powers, for the rest of the game:
+   * the village, the witch or the hunter killed the Ancien. Every villager's
+   * power must ask this before it is used. The werewolves keep theirs.
+   */
+  arePowersLost() {
+    return this.fallenElder !== null;
+  }
+
+  /**
+   * The night is over: settles what it did to the Ancien, before anything is
+   * told. The werewolves' first attack is forgotten, unless the witch healed
+   * it already. Her poison costs the villagers their powers from now on, so
+   * the hunter doesn't shoot at this dawn either.
+   */
+  settleElderNight() {
+    const elder = this.getSpecialRolePlayer('ELDER');
+    const sid = elder?.getSocketId();
+
+    const cause = this.deathManager
+      .getPendingDeaths()
+      .find((death) => death.playerId === sid)?.cause;
+
+    if (!elder || !sid || !cause) {
+      return;
+    }
+
+    if (cause === 'WEREWOLVES' && this.elderHasSpareLife) {
+      this.elderHasSpareLife = false;
+      this.deathManager.removePendingDeath(sid);
+      // They survive the bite, not the loss of a lover who left tonight
+      this.queueGrief();
+    }
+
+    this.losePowersIfElder(elder, cause);
+  }
+
+  /** `player` dies of `cause`: do the villagers lose their powers of it? */
+  losePowersIfElder(player: Player, cause: DeathCause) {
+    if (player.role === 'ELDER' && COSTS_POWERS[cause]) {
+      this.fallenElder ??= player;
+    }
+  }
+
+  /**
+   * Tells everyone that the villagers lost their powers, and who the Ancien
+   * was. Returns whether there was anything new to tell.
+   */
+  announcePowerLoss() {
+    if (!this.fallenElder || this.isPowerLossAnnounced) {
+      return false;
+    }
+
+    this.isPowerLossAnnounced = true;
+    const fallenElderName = this.fallenElder.getName();
+    this.news = { ...(this.news ?? noNews()), fallenElderName };
+    this.io.emit('elder:powers-lost', fallenElderName);
+
+    return true;
+  }
+
+  /** Whether the players know about it, unlike right after the poisoning. */
+  isPowerLossKnown() {
+    return this.isPowerLossAnnounced;
   }
 
   /** Someone left for good at night: the next dawn tells the village. */
@@ -919,9 +1141,12 @@ export class Game {
    * living voters, who must choose again, unless nobody else is left.
    */
   removeVotesAgainst(sid: string) {
+    const werewolfSids = this.werewolfVotes.removeVotesAgainst(sid);
+    const dayVoterSids = this.dayVotes.removeVotesAgainst(sid);
+
     const voterSids = [
-      ...this.werewolfVotes.removeVotesAgainst(sid),
-      ...this.dayVotes.removeVotesAgainst(sid),
+      ...werewolfSids,
+      ...(this.isVotePointless() ? [] : dayVoterSids),
     ];
 
     return this.getAlivePlayers().length > 1
@@ -1021,7 +1246,31 @@ export class Game {
     this.deathManager.addHunterRevenge(sid, hunterSid);
 
     // Kill player immediately (not pending death)
+    this.losePowersIfElder(player, 'HUNTER_REVENGE');
     this.handlePlayerDeath(player);
+  }
+
+  /**
+   * Who the guard may protect tonight: the living, themself included, but not
+   * the same player two nights running.
+   */
+  getGuardTargets(): PlayerListItem[] {
+    return this.getAlivePlayers()
+      .filter((player) => player !== this.lastProtectedPlayer)
+      .map((player) => player.getPlayerForClient());
+  }
+
+  protectPlayer(player: Player) {
+    this.protectedPlayer = player;
+  }
+
+  /**
+   * The night is over, and the protection with it. A night without one leaves
+   * the guard free to protect anybody the next.
+   */
+  endProtection() {
+    this.lastProtectedPlayer = this.protectedPlayer;
+    this.protectedPlayer = null;
   }
 
   addPendingDeath(sid: string, cause: DeathCause) {
@@ -1031,6 +1280,11 @@ export class Game {
       throw new Error(
         `Player with sid ${sid} not found, can't add to pending deaths`
       );
+    }
+
+    // Nobody is told, the guard and the witch included
+    if (cause === 'WEREWOLVES' && player === this.protectedPlayer) {
+      return;
     }
 
     this.deathManager.addPendingDeath(player, cause);
@@ -1074,11 +1328,11 @@ export class Game {
   }
 
   canWitchHeal() {
-    return this.witchHasHealPotion;
+    return this.witchHasHealPotion && !this.arePowersLost();
   }
 
   canWitchPoison() {
-    return this.witchHasPoisonPotion;
+    return this.witchHasPoisonPotion && !this.arePowersLost();
   }
 
   calculateDayVoteTallies() {
@@ -1088,8 +1342,8 @@ export class Game {
   hasAllPlayersVoted() {
     // A player in their disconnect grace period is not waited on; when they
     // reconnect they become required again (and get re-prompted).
-    const expectedVoters = Array.from(this.players.values()).filter(
-      (player) => player.isAlive && player.isConnected
+    const expectedVoters = this.getVoters().filter(
+      (player) => player.isConnected
     );
 
     return (
@@ -1097,6 +1351,16 @@ export class Game {
       expectedVoters.every((player) =>
         this.dayVotes.hasVote(player.getSocketId())
       )
+    );
+  }
+
+  /**
+   * Nobody is left to wait for, not even those in their grace period: the
+   * last one without a vote is gone.
+   */
+  isDayVoteComplete() {
+    return this.getVoters().every((player) =>
+      this.dayVotes.hasVote(player.getSocketId())
     );
   }
 

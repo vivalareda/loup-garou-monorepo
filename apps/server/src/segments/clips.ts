@@ -16,6 +16,9 @@ export const CLIPS = [
 
   'seer/wakes-up',
   'seer/falls-asleep',
+  // Only with the optional role
+  'guard/wakes-up',
+  'guard/falls-asleep',
   'werewolves/wake-up',
   'werewolves/fall-asleep',
 
@@ -54,6 +57,13 @@ export const CLIPS = [
   'reveal/hunter',
   'reveal/cupid',
   'reveal/witch',
+  // Only with the optional roles
+  'reveal/elder',
+  'reveal/guard',
+  'reveal/scapegoat',
+  'reveal/village-idiot',
+  // The same once the village has pardoned them: everyone knew who they were
+  'reveal/pardoned-idiot',
   'reveal/lovers',
   'reveal/hunter-and-target',
   'reveal/hunter-lover-and-target',
@@ -75,13 +85,25 @@ export const CLIPS = [
   // The same when they are tied themself. Then either the only other tied
   // player dies, or they choose among the others
   'day/captain-is-spared',
-  // Instead of all of these, when nobody settles a tie
+  // Instead of `someone-is-condemned`, after a vote or the captain's choice:
+  // the condemned is the village idiot, who lives on. Turns their card over
+  'day/idiot-is-pardoned',
+  // Instead of all of these, when the scapegoat dies for the tied players: their
+  // card turns over meanwhile, and they choose who votes tomorrow
+  'day/scapegoat-pays',
+  // The day after, once `debate-begins` or `vote-begins` was said
+  'day/only-the-chosen-vote',
+  // Instead of all of these, when nobody settles a tie or nobody may vote
   'day/nobody-is-executed',
   // After the vote, or someone leaving: their lover dies of grief
   'day/victim-had-a-lover',
   // The hunter is dead and may shoot: voted out, or dying of grief
   'day/hunter-takes-last-shot',
   'day/grieving-lover-is-hunter',
+
+  // By day or at dawn, right after the cards of the dead: the village, the
+  // witch or the hunter killed the Ancien
+  'elder/powers-are-lost',
 
   'end/villagers-won',
   'end/werewolves-won',
@@ -91,6 +113,8 @@ export const CLIPS = [
   'night/village-falls-asleep-short',
   'seer/wakes-up-short',
   'seer/falls-asleep-short',
+  'guard/wakes-up-short',
+  'guard/falls-asleep-short',
   'werewolves/wake-up-short',
   'werewolves/fall-asleep-short',
   'witch/wakes-up-to-a-victim-short',
@@ -109,6 +133,8 @@ export const SHORT_CLIPS: Partial<Record<Clip, Clip>> = {
   'night/village-falls-asleep': 'night/village-falls-asleep-short',
   'seer/wakes-up': 'seer/wakes-up-short',
   'seer/falls-asleep': 'seer/falls-asleep-short',
+  'guard/wakes-up': 'guard/wakes-up-short',
+  'guard/falls-asleep': 'guard/falls-asleep-short',
   'werewolves/wake-up': 'werewolves/wake-up-short',
   'werewolves/fall-asleep': 'werewolves/fall-asleep-short',
   'witch/wakes-up-to-a-victim': 'witch/wakes-up-to-a-victim-short',

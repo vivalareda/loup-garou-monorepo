@@ -65,6 +65,11 @@ const act = (
   const selfId = snapshot.self.socketId;
   const target = pick(snapshot.players, selfId);
 
+  const accused = pick(
+    snapshot.players.filter(({ name }) => name !== snapshot.pardonedIdiotName),
+    selfId
+  );
+
   if (prompt.kind === 'CUPID') {
     const choices = snapshot.players
       .filter((p) => p.isAlive && p.socketId !== selfId)
@@ -80,9 +85,14 @@ const act = (
 
     if (victim) client.socket.emit('werewolf:player-voted', victim.socketId);
   } else if (prompt.kind === 'DAY-VOTE') {
-    if (target) client.socket.emit('day:player-voted', target.socketId);
+    if (accused) client.socket.emit('day:player-voted', accused.socketId);
   } else if (prompt.kind === 'SEER') {
     if (target) client.socket.emit('seer:picked-player', target.socketId);
+  } else if (prompt.kind === 'GUARD') {
+    const { targets } = prompt;
+    const ward = targets[Math.floor(Math.random() * targets.length)];
+
+    if (ward) client.socket.emit('guard:picked-player', ward.socketId);
   } else if (prompt.kind === 'WITCH-HEAL') {
     client.socket.emit('witch:skipped-heal');
   } else if (prompt.kind === 'WITCH-POISON') {
@@ -96,6 +106,11 @@ const act = (
 
     if (condemned)
       client.socket.emit('captain:picked-player', condemned.socketId);
+  } else if (prompt.kind === 'SCAPEGOAT') {
+    client.socket.emit(
+      'scapegoat:picked-voters',
+      prompt.targets.slice(0, 2).map((voter) => voter.socketId)
+    );
   } else if (prompt.kind === 'LOVERS') {
     client.socket.emit('alert:lover-closed-alert');
   }
@@ -141,11 +156,13 @@ function startAgent(name: string) {
     'cupid:pick-required',
     'alert:player-is-lover',
     'seer:pick-required',
+    'guard:pick-required',
     'werewolf:pick-required',
     'witch:can-heal',
     'witch:pick-poison-player',
     'hunter:pick-required',
     'captain:pick-required',
+    'scapegoat:pick-required',
     'day:voting-phase-start',
   ];
 

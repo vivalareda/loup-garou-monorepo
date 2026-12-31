@@ -6,12 +6,21 @@ describe('isPromptAllowed', () => {
     expect(isPromptAllowed('SEER', 'SEER', true)).toBe(true);
     expect(isPromptAllowed('SEER', 'VILLAGER', true)).toBe(false);
     expect(isPromptAllowed('WEREWOLVES', 'WITCH', true)).toBe(false);
+    expect(isPromptAllowed('GUARD', 'GUARD', true)).toBe(true);
+    expect(isPromptAllowed('GUARD', 'GUARD', false)).toBe(false);
+    expect(isPromptAllowed('GUARD', 'SEER', true)).toBe(false);
   });
 
   it('asks a living captain to settle a tie, whatever their role', () => {
     expect(isPromptAllowed('CAPTAIN', 'WEREWOLF', true)).toBe(true);
     expect(isPromptAllowed('CAPTAIN', 'VILLAGER', true)).toBe(true);
     expect(isPromptAllowed('CAPTAIN', 'VILLAGER', false)).toBe(false);
+  });
+
+  it('asks the scapegoat, still alive, who may vote tomorrow', () => {
+    expect(isPromptAllowed('SCAPEGOAT', 'SCAPEGOAT', true)).toBe(true);
+    expect(isPromptAllowed('SCAPEGOAT', 'VILLAGER', true)).toBe(false);
+    expect(isPromptAllowed('SCAPEGOAT', 'SCAPEGOAT', false)).toBe(false);
   });
 
   it('shows the dead only the hunter his last shot', () => {

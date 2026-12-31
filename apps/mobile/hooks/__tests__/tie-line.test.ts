@@ -1,4 +1,4 @@
-import type { VillageNews } from '@repo/types';
+import type { DeathInfo, VillageNews } from '@repo/types';
 import { describe, expect, it } from 'vitest';
 import { describeTie } from '@/lib/tie-line';
 
@@ -9,7 +9,7 @@ const news = (changes: Partial<VillageNews>): VillageNews => ({
   ...changes,
 });
 
-const death = (playerName: string, cause: 'LEFT_GAME' | 'DAY_VOTE') => ({
+const death = (playerName: string, cause: DeathInfo['cause']) => ({
   playerId: playerName,
   playerName,
   cause,
@@ -57,5 +57,22 @@ describe('describeTie', () => {
         })
       )
     ).toBeNull();
+  });
+
+  it('says that the scapegoat pays, until they are gone', () => {
+    const tie = { tieScapegoatName: 'Carl' };
+    expect(describeTie(news(tie))).toBe(
+      'Égalité entre Ann et Bob. Carl, le bouc émissaire, paie pour tout le monde et choisit qui votera demain.'
+    );
+    expect(
+      describeTie(news({ ...tie, dayDeaths: [death('Carl', 'SCAPEGOAT')] }))
+    ).toBeNull();
+    expect(
+      describeTie(news({ ...tie, dayDeaths: [death('Carl', 'LEFT_GAME')] }))
+    ).toBeNull();
+  });
+
+  it('leaves it to the pardon when the idiot was chosen', () => {
+    expect(describeTie(news({ pardonedIdiotName: 'Bob' }))).toBeNull();
   });
 });

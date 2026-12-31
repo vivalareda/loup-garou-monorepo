@@ -1,5 +1,9 @@
 import { ImpactFeedbackStyle, impactAsync } from 'expo-haptics';
-import { getRoleDescription, type Role } from '@repo/types';
+import {
+  getRoleDescription,
+  POWERS_LOST_WITH_ELDER,
+  type Role,
+} from '@repo/types';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   Pressable,
@@ -46,7 +50,8 @@ import { palette } from '@/lib/palette';
  * The player's secret role card: a moonlit forest on its back, the role's
  * icon and rules on its face. A tap flips it for a few seconds, then it
  * turns back by itself so the role never stays on screen. The captain's has a
- * star on its top edge, whichever face is up.
+ * star on its top edge, whichever face is up; the village idiot everyone knows
+ * has their role's badge there.
  *
  * The first turn is the reveal: the card is dealt face down, waits for its
  * owner's tap, gathers moonlight, turns slowly, and the role comes alive on
@@ -90,16 +95,19 @@ function buzz() {
 function CardFront({
   role,
   loverPartnerName,
+  arePowersLost,
   width,
   arrival,
 }: {
   role: Role;
   loverPartnerName: string | null;
+  arePowersLost: boolean;
   width: number;
   /** Set on the reveal: milliseconds since the face came into view. */
   arrival: SharedValue<number> | null;
 }) {
   const descriptionSize = Math.min(15, width * 0.05);
+  const isPowerLost = arePowersLost && POWERS_LOST_WITH_ELDER.includes(role);
 
   const nameStyle = [
     styles.roleName,
@@ -114,7 +122,9 @@ function CardFront({
           { fontSize: descriptionSize, lineHeight: descriptionSize * 1.45 },
         ]}
       >
-        {getRoleDescription(role)}
+        {isPowerLost
+          ? 'Vous avez perdu votre pouvoir à la mort de l’Ancien. Aidez le village à éliminer les loups-garous.'
+          : getRoleDescription(role)}
       </Text>
       {loverPartnerName && (
         <View style={styles.lover}>
@@ -167,6 +177,8 @@ export function RoleCard({
   role,
   loverPartnerName,
   isCaptain,
+  arePowersLost,
+  isPardonedIdiot,
   isUnseen,
   onSeen,
   availableHeight = Number.POSITIVE_INFINITY,
@@ -174,6 +186,9 @@ export function RoleCard({
   role: Role;
   loverPartnerName: string | null;
   isCaptain: boolean;
+  arePowersLost: boolean;
+  /** The village pardoned them: their role is no secret any more. */
+  isPardonedIdiot: boolean;
   /** The role was just dealt: the first turn is its reveal. */
   isUnseen: boolean;
   /** The card's owner turned it. */
@@ -205,9 +220,10 @@ export function RoleCard({
   const arrival = useSharedValue(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const hasBadge = isCaptain || isPardonedIdiot;
   // As big as the screen allows. The captain's star reaches above the card,
   // which is centered: it takes its height below as well
-  const starReach = isCaptain ? 2 * BADGE_SCALE * BADGE_REACH : 0;
+  const starReach = hasBadge ? 2 * BADGE_SCALE * BADGE_REACH : 0;
 
   const cardWidth = Math.min(
     width * 0.81,
@@ -381,9 +397,11 @@ export function RoleCard({
       <Pressable
         accessibilityHint="Montre votre rôle quelques secondes"
         accessibilityLabel={
-          isCaptain
-            ? 'Votre carte de rôle. Vous êtes le capitaine'
-            : 'Votre carte de rôle'
+          isPardonedIdiot
+            ? 'Votre carte de rôle. Le village sait que vous êtes son idiot'
+            : isCaptain
+              ? 'Votre carte de rôle. Vous êtes le capitaine'
+              : 'Votre carte de rôle'
         }
         accessibilityRole="button"
         onPress={reveal}
@@ -427,6 +445,8 @@ export function RoleCard({
                 <CardFrontArt />
               ) : (
                 <CardFront
+                  // A pardoned idiot has already used theirs
+                  arePowersLost={arePowersLost && !isPardonedIdiot}
                   arrival={face === 'first' ? arrival : null}
                   loverPartnerName={loverPartnerName}
                   role={role}
@@ -439,12 +459,16 @@ export function RoleCard({
             <CardBurst arrival={arrival} width={cardWidth} />
           )}
           {/* Mostly above the edge, clear of the ornament and the role */}
-          {isCaptain && (
+          {hasBadge && (
             <View
               pointerEvents="none"
               style={[styles.captainBadge, { top: -BADGE_REACH * badgeSize }]}
             >
-              <CaptainBadge size={badgeSize} />
+              {isPardonedIdiot ? (
+                <RoleIcon name="VILLAGE_IDIOT" size={badgeSize} />
+              ) : (
+                <CaptainBadge size={badgeSize} />
+              )}
             </View>
           )}
         </Animated.View>

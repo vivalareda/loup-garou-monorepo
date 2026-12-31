@@ -123,12 +123,13 @@ The game follows a structured sequence of segments that repeat each night/day cy
 
 ### Night Segments (Every Night)
 3. **SEER** - Seer investigates a player's role
-4. **WEREWOLF** - Werewolves agree on a victim
-5. **WITCH-HEAL**, **WITCH-POISON** - Witch can use each potion once
-6. **HUNTER** - A hunter doomed in the night takes his last shot
+4. **GUARD** - The guard, when one was dealt, protects a player from the werewolves
+5. **WEREWOLF** - Werewolves agree on a victim
+6. **WITCH-HEAL**, **WITCH-POISON** - Witch can use each potion once
+7. **HUNTER** - A hunter doomed in the night takes his last shot
 
 ### Day Segments
-7. **DAY** - The deaths are announced, the cards of the dead turn over on the TV, then the vote opens by itself
+8. **DAY** - The deaths are announced, the cards of the dead turn over on the TV, then the vote opens by itself
 
 ## Socket Events
 
@@ -146,12 +147,16 @@ The game follows a structured sequence of segments that repeat each night/day cy
 - **`game:countdown`** `(phase: CountdownPhase, remainingMs: number | null)` - The day's debate or a segment starts waiting; `null` when it has no time limit
 
 #### Village News
-What every phone is told, living or dead, until the next night. It only shows how a tied vote ends and, to the dead, what killed them: the players tell the table the rest. A reconnecting player gets it back in `game:snapshot` (`news`).
+What every phone is told, living or dead, until the next night. It only shows what the day changes (a tied vote, a pardon, lost powers, who may vote) and, to the dead, what killed them: the players tell the table the rest. A reconnecting player gets it back in `game:snapshot` (`news`).
 - **`night:deaths-announced`** `(deaths: DeathInfo[])` - Who died in the night (empty: nobody), once the narrator has said it. Without the cause, which only the dead player's own phone gets
 - **`day:deaths-announced`** `(deaths: DeathInfo[])` - Who died during the day so far: the vote, then the deaths that follow from it. Who voted for whom never leaves the server
+- **`day:idiot-pardoned`** `(playerName: string)` - The village condemned its idiot, who lives on without a vote
 
 #### Cupid Events
 - **`cupid:pick-required`** `()` - Prompts Cupid to select lovers
+
+#### Guard Events
+- **`guard:pick-required`** `(targets: PlayerListItem[])` - Prompts the guard to protect one of the players, sent again when these change
 
 #### Werewolf Events  
 - **`werewolf:pick-required`** `()` - Prompts werewolves to vote for victim
@@ -165,6 +170,14 @@ What every phone is told, living or dead, until the next night. It only shows ho
 - **`day:vote-tie`** `(tiedPlayerNames: string[], captainName?: string)` - The day vote ended in a tie, which the captain settles; without a captain, nobody dies
 - **`captain:badge-changed`** `(isCaptain: boolean)` - Tells one player that they are the captain, or no longer
 - **`captain:pick-required`** `(targets: PlayerListItem[])` - Prompts the captain to eliminate one of the tied players
+
+#### Ancien Events
+- **`elder:powers-lost`** `(elderName: string)` - The villagers lost their powers for good, `elderName` being the Ancien their own side killed
+
+#### Scapegoat Events
+- **`day:scapegoat-pays`** `(tiedPlayerNames: string[], scapegoatName: string)` - The day vote ended in a tie, and the living scapegoat dies for it
+- **`scapegoat:pick-required`** `(targets: PlayerListItem[])` - Prompts the scapegoat to choose who may vote the next day
+- **`day:vote-limited`** `(limit: VoteLimit)` - Who may vote, today or tomorrow, among the living; sent again when one of them dies
 
 ### Client to Server Events
 
@@ -181,6 +194,9 @@ What every phone is told, living or dead, until the next night. It only shows ho
 - **`seer:picked-player`** `(targetSid: string)` - Seer looks at a player's role
 - **`seer:closed-vision`** `()` - Seer has read the vision. The night waits for it, for at most `SEER_VISION_MS` (10 seconds)
 
+#### Guard Events
+- **`guard:picked-player`** `(targetSid: string)` - The guard protects a player for the night
+
 #### Werewolf Events
 - **`werewolf:player-voted`** `(targetPlayer: string)` - Werewolf votes for victim, replacing their previous vote
 - **`werewolf:player-update-vote`** `(targetPlayer: string, oldVote: string)` - Werewolf changes their vote
@@ -190,6 +206,9 @@ What every phone is told, living or dead, until the next night. It only shows ho
 
 #### Captain Events
 - **`captain:picked-player`** `(targetSid: string)` - The captain eliminates one of the tied players
+
+#### Scapegoat Events
+- **`scapegoat:picked-voters`** `(voterSids: string[])` - The scapegoat names everyone who may vote the next day
 
 ## Roles & Game Mechanics
 
@@ -201,6 +220,10 @@ What every phone is told, living or dead, until the next night. It only shows ho
 - **HUNTER** - Can eliminate another player upon death  
 - **CUPID** - Selects two lovers, other than themself, on the first night
 - **WITCH** - Has healing and poison potions (one-time use each)
+- **ELDER** (Ancien, optional) - Survives the first werewolf attack; see [Ancien](#ancien)
+- **GUARD** (Salvateur, optional) - Protects one player from the werewolves each night
+- **SCAPEGOAT** (optional) - Dies instead of the tied players, then chooses who votes the next day
+- **VILLAGE_IDIOT** (optional) - Survives being voted out, once revealed, but no longer votes
 
 #### Werewolf Team  
 - **WEREWOLF** - Eliminates villagers each night
@@ -216,7 +239,23 @@ Based on player count (`apps/server/src/core/role-assignment.ts`), from 4 to
 - The remaining players are Villagers
 
 ### Optional Roles
-Roles the creator may turn on, listed in `OPTIONAL_ROLES` (`packages/types/src/role.ts`), which is empty for now. An entry there, with the role in `roles`, its description and its label (`apps/mobile/lib/game-labels.ts`), is enough for its switch to appear in the options, for the waiting room to name it, and for it to be dealt. What the role does is up to the server's segments. The type checker lists the other places that need it: its icon, its animation and the dashboard's badge.
+Roles the creator may turn on, listed in `OPTIONAL_ROLES` (`packages/types/src/role.ts`). An entry there, with the role in `roles`, its description and its label (`apps/mobile/lib/game-labels.ts`), is enough for its switch to appear in the options, for the waiting room to name it, and for it to be dealt. What the role does is up to the server's segments. The type checker lists the other places that need it: its icon, its animation, the dashboard's badge, and the line the narrator says over its card (`ALONE` in `apps/server/src/server/death-story.ts`). On the TV, its card also needs a face: `apps/tv/web/card-face-<role>.jpg` (440 × 660), named in `FACES` (`apps/tv/src/effects/reveal.js`).
+
+#### Village Idiot (`VILLAGE_IDIOT`)
+1. When the village condemns them, by its vote or by the captain's choice after
+   a tie, the narrator turns their card over and they live on: nobody dies, and
+   night falls. The phones say it only after him (`day:idiot-pardoned`, then
+   `pardonedIdiotName` in `game:snapshot`)
+2. From then on they neither vote nor can be voted for
+   (`Player.canVoteByDay`), and the vote doesn't wait for them
+3. If they were the captain, another one is drawn at once, and they are never
+   captain again
+4. Everything else kills them like anyone else. If they had been pardoned, the
+   narrator has another line for their card, which everyone knows already
+5. They count as a living villager for the victory conditions. When only a
+   werewolf is left with a pardoned one, nobody can be voted for
+   (`Game.isVotePointless`): the day ends without a debate or a vote, and the
+   werewolf eats them the next night
 
 ### Lobby Settings
 The creator's options (`LobbySettings`), all optional. The server checks them, and a missing one has its default:
@@ -240,6 +279,19 @@ The two time limits are kept between 30 seconds and an hour. The day vote has no
 2. If one lover dies, the other dies immediately  
 3. A werewolf and a villager in love win together, against everyone else
 
+#### Guard (Salvateur)
+An optional role (`GUARD`).
+
+1. Each night, after the Seer and before the werewolves, the guard protects one
+   living player, themself included, but not the one they protected the night
+   before. A night without a choice protects nobody and lifts that restriction
+2. When the werewolves choose the protected player, nobody dies of them. The
+   protection stops neither poison, nor the hunter's shot, nor grief
+3. Nobody is told, not even the guard. The Witch hears of no victim, so she keeps
+   her healing potion
+4. When they die alone, the narrator turns their card over with its own line
+   (`reveal/guard`). The card is `apps/tv/web/card-face-guard.jpg`
+
 #### Captain
 A title on top of the secret role, on unless the lobby's creator turns it off
 (`LobbySettings.hasCaptain`).
@@ -257,6 +309,44 @@ A title on top of the secret role, on unless the lobby's creator turns it off
    is settled
 6. Without a captain (setting off, or no app that supports it), nobody dies of a
    tie
+
+#### Ancien
+1. The first time the werewolves devour them, they live, and nobody is told: the
+   dawn has one death fewer. An attack the witch heals doesn't count
+2. When the day vote (or the captain), the poison or the hunter's shot kills
+   them, the villagers lose their powers for the rest of the game
+   (`Game.arePowersLost`): no more turns for the seer, the Salvateur and the
+   witch, no last shot for the hunter. The village idiot is no longer pardoned,
+   and the scapegoat no longer pays for a tie: the captain settles it. A pardon
+   or a choice of voters made before stands. The second attack, grief and
+   leaving the game cost nothing
+3. The narrator tells everyone (`elder/powers-are-lost`) right after the cards of
+   the dead turned over, and the phones show it until the night, but never how
+   the Ancien died. Poison takes effect in the night, so a hunter who dies that
+   same night doesn't shoot
+4. When they die alone, the narrator turns their card over with its own line
+   (`reveal/elder`), true whatever killed them. The card is
+   `apps/tv/web/card-face-elder.jpg`
+
+#### Scapegoat
+An optional role.
+
+1. While they are alive, a tied day vote kills them, tied or not, and spares the
+   tied players. The captain settles nothing. Everyone is told: their card turns
+   over on the TV during `day/scapegoat-pays` itself, so only the cards of those
+   who die with them turn over afterwards. When they die in any other way, their
+   card has its own line, `reveal/scapegoat`
+2. Before dying, they choose at least one living player, other than themself:
+   only those may vote the next day. There is no time limit
+3. When they leave the game before choosing, everyone votes the next day
+4. The choice is public and lasts one day. Players without the vote still take
+   part in the debate and can still be voted for. The narrator says
+   that the vote is limited (`day/only-the-chosen-vote`) as the debate begins,
+   or as the vote opens when there is no debate
+5. When none of the chosen players is left to vote, the day ends without a debate
+   or a vote, and nobody is executed
+6. Two chosen players can tie: the captain settles it, even without the right to
+   vote
 
 #### Team Victory Conditions
 - **Villagers**: Eliminate all werewolves

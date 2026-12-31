@@ -175,11 +175,13 @@ export class GameEvents {
       this.setupCupidEvents(socket);
       this.setupLoversEvents(socket);
       this.setupSeerEvents(socket);
+      this.setupGuardEvents(socket);
       this.setupWerewolfEvents(socket);
       this.setupWitchEvents(socket);
       this.setupDayVoteEvents(socket);
       this.setupHunterEvents(socket);
       this.setupCaptainEvents(socket);
+      this.setupScapegoatEvents(socket);
 
       if (adminEvents) {
         this.setupAdminEvents(socket);
@@ -537,13 +539,25 @@ export class GameEvents {
       this.sendWerewolfTargets();
     }
 
-    // The captain may be choosing them, by the ID they had until now
+    // The captain or the scapegoat may be choosing them, by the ID they had
+    // until now
     this.eventsActions.refreshCaptainDecision();
+    this.refreshGuardTargets();
+    this.eventsActions.refreshScapegoatChoice();
 
     // A wolf coming back mid-vote needs the current votes, and the pack those
     // against whoever came back, by their new ID
     if (this.segmentsManager.isAwaitingAction('WEREWOLF')) {
       this.segmentsManager.getGameActions().broadcastWerewolfVotes();
+    }
+
+    // They had voted and dropped, and whoever had not is gone for good since
+    // while nobody else was there to vote: nothing else would end the vote
+    if (
+      this.segmentsManager.isCurrentSegment('DAY') &&
+      this.game.isDayVoteComplete()
+    ) {
+      this.reevaluatePhaseCompletion();
     }
 
     // In a complete lobby, this may be the phone everyone was waiting for
@@ -685,6 +699,47 @@ export class GameEvents {
         this.segmentsManager.closeSeerVision();
       }
     });
+  }
+
+  setupGuardEvents(socket: Connection) {
+    socket.on('guard:picked-player', (targetSid: string) => {
+      const guard = this.game.getSpecialRolePlayer('GUARD');
+
+      if (
+        !this.segmentsManager.isAwaitingAction('GUARD') ||
+        !guard ||
+        guard.getSocketId() !== socket.id ||
+        !guard.isAlive
+      ) {
+        socket.emit('alert:action-error', 'Guard action is not allowed now');
+        console.warn(`guard:picked-player rejected from ${socket.id}`);
+
+        return;
+      }
+
+      const targets = this.game.getGuardTargets();
+      const target = this.game.getPlayerBySocketId(targetSid);
+
+      if (!target || !targets.some(({ socketId }) => socketId === targetSid)) {
+        socket.emit('alert:action-error', 'Invalid Guard target');
+        console.warn(
+          `guard:picked-player rejected: invalid target ${targetSid}`
+        );
+        socket.emit('guard:pick-required', targets);
+
+        return;
+      }
+
+      this.game.protectPlayer(target);
+      this.segmentsManager.finishSegment();
+    });
+  }
+
+  /** Whoever the guard is choosing among just left, or has a new socket ID. */
+  private refreshGuardTargets() {
+    if (this.segmentsManager.isAwaitingAction('GUARD')) {
+      this.segmentsManager.getGameActions().guardAction();
+    }
   }
 
   setupWerewolfEvents(socket: Connection) {
@@ -861,6 +916,14 @@ export class GameEvents {
         return;
       }
 
+      const voter = this.game.getPlayerBySocketId(socket.id);
+
+      if (voter?.canVoteByDay && !this.game.mayVote(voter)) {
+        socket.emit('alert:action-error', 'Not one of the chosen voters');
+
+        return;
+      }
+
       this.handleDayVote(socket, targetPlayer).catch((error) => {
         console.error('day vote failed:', error);
       });
@@ -873,7 +936,9 @@ export class GameEvents {
     }
 
     // Their target died meanwhile: ask again, or the vote waits on them
-    if (this.game.getPlayerBySocketId(socket.id)?.isAlive) {
+    const stillVoting = this.game.getPlayerBySocketId(socket.id);
+
+    if (stillVoting && this.game.mayVote(stillVoting)) {
       socket.emit('alert:action-error', 'Invalid vote target');
       socket.emit('day:voting-phase-start');
     }
@@ -933,6 +998,33 @@ export class GameEvents {
           `captain:picked-player rejected: invalid target ${targetSid}`
         );
         socket.emit('captain:pick-required', targets);
+      }
+    });
+  }
+
+  setupScapegoatEvents(socket: Connection) {
+    socket.on('scapegoat:picked-voters', (voterSids) => {
+      const scapegoat = this.game.getPlayerBySocketId(socket.id);
+
+      const targets =
+        scapegoat && this.eventsActions.getScapegoatTargets(scapegoat);
+
+      if (!targets) {
+        socket.emit('alert:action-error', 'Scapegoat pick is not allowed now');
+        console.warn(`scapegoat:picked-voters rejected from ${socket.id}`);
+
+        return;
+      }
+
+      if (
+        !isTextList(voterSids) ||
+        !this.eventsActions.submitScapegoatPick(voterSids)
+      ) {
+        socket.emit('alert:action-error', 'Invalid Scapegoat pick');
+        console.warn(
+          `scapegoat:picked-voters rejected from ${socket.id} (bad payload)`
+        );
+        socket.emit('scapegoat:pick-required', targets);
       }
     });
   }
@@ -1157,6 +1249,7 @@ export class GameEvents {
     }
 
     this.reevaluatePhaseCompletion();
+    this.refreshGuardTargets();
   }
 
   /** Nothing else ends the wait for the last shot of a hunter who left. */
@@ -1178,16 +1271,18 @@ export class GameEvents {
     this.game.removePendingDeath(player.getSocketId());
     this.game.announceDayDeath(player, 'LEFT_GAME');
 
-    // The captain takes their time: they need not choose for a village that
-    // has just won or lost without it
+    // The captain and the scapegoat take their time: they need not choose for
+    // a village that has just won or lost without it
     if (
-      this.eventsActions.isCaptainDeciding() &&
+      (this.eventsActions.isCaptainDeciding() ||
+        this.eventsActions.isScapegoatChoosing()) &&
       this.segmentsManager.isGameOver()
     ) {
       return;
     }
 
     this.eventsActions.refreshCaptainDecision();
+    this.eventsActions.refreshScapegoatChoice();
     this.askVotersAgain(player, 'day:voting-phase-start');
     this.eventsActions.resolveDayDeparture(player).catch((error) => {
       console.error('resolving a departure failed:', error);
@@ -1278,6 +1373,16 @@ export class GameEvents {
         break;
       }
 
+      case 'GUARD': {
+        const guard = this.game.getSpecialRolePlayer('GUARD');
+
+        if (!guard?.isAlive) {
+          this.segmentsManager.finishSegment();
+        }
+
+        break;
+      }
+
       default:
         break;
     }
@@ -1332,6 +1437,16 @@ export class GameEvents {
 
     if (this.game.getCaptain() === player) {
       snapshot.isCaptain = true;
+    }
+
+    if (this.game.isPowerLossKnown()) {
+      snapshot.arePowersLost = true;
+    }
+
+    const pardonedIdiot = this.game.getPardonedIdiot();
+
+    if (pardonedIdiot) {
+      snapshot.pardonedIdiotName = pardonedIdiot.getName();
     }
 
     const countdown = this.buildCountdown(phase);
@@ -1391,6 +1506,10 @@ export class GameEvents {
         return this.loversPrompt(player);
       case 'SEER':
         return player.role === 'SEER' ? { kind: 'SEER' } : undefined;
+      case 'GUARD':
+        return player.role === 'GUARD'
+          ? { kind: 'GUARD', targets: this.game.getGuardTargets() }
+          : undefined;
       case 'WEREWOLF':
         return player.role === 'WEREWOLF'
           ? { kind: 'WEREWOLF', targets: this.game.getVillagersList() }
@@ -1469,11 +1588,21 @@ export class GameEvents {
       return { kind: 'CAPTAIN', targets: captainTargets };
     }
 
-    if (!this.segmentsManager.getGameActions().isDayVotingOpen()) {
+    const scapegoatTargets = this.eventsActions.getScapegoatTargets(player);
+
+    if (scapegoatTargets) {
+      return { kind: 'SCAPEGOAT', targets: scapegoatTargets };
+    }
+
+    if (
+      !this.segmentsManager.getGameActions().isDayVotingOpen() ||
+      !this.game.mayVote(player)
+    ) {
       return;
     }
 
-    return this.game.hasPlayerDayVoted(player.getSocketId())
+    return !player.canVoteByDay ||
+      this.game.hasPlayerDayVoted(player.getSocketId())
       ? undefined
       : { kind: 'DAY-VOTE' };
   }

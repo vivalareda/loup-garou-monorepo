@@ -156,6 +156,25 @@ describe('applyGameSnapshot', () => {
     });
   });
 
+  it('gives the guard their choice back', () => {
+    const targets = [{ name: 'Wolf', socketId: 'wolf-sid' }];
+
+    applyGameSnapshot(
+      {
+        ...baseSnapshot,
+        phase: 'GUARD',
+        pendingPrompt: { kind: 'GUARD', targets },
+      },
+      router,
+      sessions
+    );
+
+    expect(useGameStore.getState().guardTargets).toEqual(targets);
+    expect(useModalStore.getState().modalState).toMatchObject({
+      type: 'GUARD',
+    });
+  });
+
   it('gives the captain their star and their choice back', () => {
     const targets = [{ name: 'Wolf', socketId: 'wolf-sid' }];
 
@@ -179,6 +198,52 @@ describe('applyGameSnapshot', () => {
     // No longer the captain, in a later snapshot
     applyGameSnapshot(baseSnapshot, router, sessions);
     expect(useGameStore.getState().isCaptain).toBe(false);
+  });
+
+  it('still knows that the powers are lost', () => {
+    applyGameSnapshot(
+      { ...baseSnapshot, arePowersLost: true },
+      router,
+      sessions
+    );
+    expect(useGameStore.getState().arePowersLost).toBe(true);
+
+    // Another game, in a later snapshot
+    applyGameSnapshot(baseSnapshot, router, sessions);
+    expect(useGameStore.getState().arePowersLost).toBe(false);
+  });
+
+  it('gives the scapegoat their choice back', () => {
+    const targets = [{ name: 'Wolf', socketId: 'wolf-sid' }];
+
+    applyGameSnapshot(
+      {
+        ...baseSnapshot,
+        phase: 'DAY',
+        pendingPrompt: { kind: 'SCAPEGOAT', targets },
+      },
+      router,
+      sessions
+    );
+
+    expect(useGameStore.getState().scapegoatTargets).toEqual(targets);
+    expect(useModalStore.getState().modalState).toMatchObject({
+      type: 'SCAPEGOAT',
+    });
+  });
+
+  it('knows again who the pardoned idiot is', () => {
+    applyGameSnapshot(
+      { ...baseSnapshot, pardonedIdiotName: 'Wolf' },
+      router,
+      sessions
+    );
+
+    expect(useGameStore.getState().pardonedIdiotName).toBe('Wolf');
+
+    // Not in the next game
+    applyGameSnapshot(baseSnapshot, router, sessions);
+    expect(useGameStore.getState().pardonedIdiotName).toBeNull();
   });
 
   it('restores the news and the other lover', () => {

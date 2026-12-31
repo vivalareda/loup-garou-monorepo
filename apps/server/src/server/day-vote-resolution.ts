@@ -23,6 +23,13 @@ type CaptainDecision = {
   pick: Deferred.Deferred<Player | null>;
 };
 
+/** The scapegoat, asked who may vote tomorrow. */
+type ScapegoatChoice = {
+  scapegoat: Player;
+  /** Nobody when they leave the game before choosing. */
+  pick: Deferred.Deferred<readonly Player[]>;
+};
+
 /** Who fell since the vote, and whom the hunter shot. */
 type Fallen = { cast: Player[]; target: Player | null };
 
@@ -39,6 +46,7 @@ type Fallen = { cast: Player[]; target: Player | null };
 export class DayVoteResolution {
   private pendingHunterPick: Deferred.Deferred<string | null> | null = null;
   private captainDecision: CaptainDecision | null = null;
+  private scapegoatChoice: ScapegoatChoice | null = null;
   /** Players gone for good today whose death is still to be followed up. */
   private departed: Player[] = [];
 
@@ -155,6 +163,77 @@ export class DayVoteResolution {
     );
   }
 
+  isScapegoatChoosing() {
+    return this.scapegoatChoice !== null;
+  }
+
+  /** Who `player` may let vote tomorrow, if they are the scapegoat choosing. */
+  getScapegoatTargets(player: Player): PlayerListItem[] | null {
+    const choice = this.scapegoatChoice;
+
+    return choice?.scapegoat === player
+      ? this.possibleVoters(choice).map((voter) => voter.getPlayerForClient())
+      : null;
+  }
+
+  /** The scapegoat chose. False unless it is one or more of their targets. */
+  submitScapegoatPick(voterSids: readonly string[]) {
+    const choice = this.scapegoatChoice;
+
+    const voters = choice
+      ? this.possibleVoters(choice).filter((voter) =>
+          voterSids.includes(voter.getSocketId())
+        )
+      : [];
+
+    if (voters.length === 0 || voters.length < new Set(voterSids).size) {
+      return false;
+    }
+
+    this.endScapegoatChoice(voters);
+
+    return true;
+  }
+
+  /**
+   * Someone left for good or came back on another socket: asks the scapegoat
+   * again among those who are there, or gives up when they left themself.
+   */
+  refreshScapegoatChoice() {
+    const choice = this.scapegoatChoice;
+
+    if (!choice) {
+      return;
+    }
+
+    const { scapegoat } = choice;
+    const voters = this.possibleVoters(choice);
+
+    if (!scapegoat.isAlive || voters.length === 0) {
+      this.endScapegoatChoice([]);
+
+      return;
+    }
+
+    this.io.to(scapegoat.getSocketId()).emit(
+      'scapegoat:pick-required',
+      voters.map((voter) => voter.getPlayerForClient())
+    );
+  }
+
+  private possibleVoters({ scapegoat }: ScapegoatChoice) {
+    return this.game
+      .getAlivePlayers()
+      .filter((player) => player.canVoteByDay && player !== scapegoat);
+  }
+
+  private endScapegoatChoice(voters: readonly Player[]) {
+    if (this.scapegoatChoice) {
+      Deferred.doneUnsafe(this.scapegoatChoice.pick, Effect.succeed(voters));
+      this.scapegoatChoice = null;
+    }
+  }
+
   /**
    * The village voted `votedPlayer` out — run the full death chain. It
    * runs as part of the current segment: a reset or the game ending
@@ -192,13 +271,23 @@ export class DayVoteResolution {
   }
 
   /**
-   * The vote ended in a tie, which the captain settles. Without a captain, or
-   * if they leave before choosing, nobody dies of it. Then the night begins.
+   * The vote ended in a tie. While the scapegoat lives, they die of it instead
+   * of the tied players. Else the captain settles it; without a captain, or if
+   * they leave before choosing, nobody dies of it. Then the night begins.
    */
   runTie(tiedPlayers: readonly Player[]) {
     return this.segmentsManager.runResolution(
       Effect.gen({ self: this }, function* () {
         this.game.clearDayVotes();
+        const scapegoat = this.game.getScapegoat();
+
+        if (scapegoat) {
+          yield* this.sacrifice(scapegoat, tiedPlayers);
+          yield* this.endDay();
+
+          return;
+        }
+
         const captain = this.game.getCaptain();
 
         const condemned = captain
@@ -215,6 +304,79 @@ export class DayVoteResolution {
         yield* this.endDay();
       })
     );
+  }
+
+  /** Nobody who may vote is left: nobody is executed, and the night begins. */
+  runWithoutVoters() {
+    return this.segmentsManager.runResolution(
+      Effect.gen({ self: this }, function* () {
+        // Without a narrator, leave everyone time to read it on the phones
+        yield* Effect.all(
+          [this.play('day/nobody-is-executed'), pause(resolveVerdictPauseMs())],
+          { concurrency: 'unbounded', discard: true }
+        );
+        yield* this.endDay();
+      })
+    );
+  }
+
+  /**
+   * The scapegoat chooses who votes tomorrow, then dies, and whoever follows.
+   * If they leave the game first, everybody votes tomorrow.
+   */
+  private sacrifice(
+    scapegoat: Player,
+    tiedPlayers: readonly Player[]
+  ): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      this.game.announceScapegoat(tiedPlayers, scapegoat);
+      // Without a narrator, leave everyone time to read it on the phones
+      yield* Effect.all(
+        [this.play('day/scapegoat-pays'), pause(resolveVerdictPauseMs())],
+        { concurrency: 'unbounded', discard: true }
+      );
+
+      // Someone who left meanwhile may have decided the game
+      if (this.segmentsManager.isGameOver()) {
+        return;
+      }
+
+      const voters = yield* this.awaitScapegoatPick(scapegoat);
+
+      if (voters.length > 0) {
+        this.game.limitTomorrowsVote(voters);
+      }
+
+      if (scapegoat.isAlive) {
+        this.killPlayer(scapegoat, 'SCAPEGOAT');
+        yield* pause(resolveVerdictPauseMs());
+        // `scapegoat-pays` turned their card over: only those of the others are left
+        yield* this.resolveConsequences(scapegoat);
+      }
+    });
+  }
+
+  private awaitScapegoatPick(
+    scapegoat: Player
+  ): Effect.Effect<readonly Player[]> {
+    return Effect.gen({ self: this }, function* () {
+      const pick = yield* Deferred.make<readonly Player[]>();
+      const choice = { scapegoat, pick };
+      this.scapegoatChoice = choice;
+      // They may have left while the narrator talked
+      this.refreshScapegoatChoice();
+
+      // They take all the time they need
+      return yield* Deferred.await(pick).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (this.scapegoatChoice === choice) {
+              this.scapegoatChoice = null;
+            }
+          })
+        )
+      );
+    });
   }
 
   /**
@@ -326,6 +488,20 @@ export class DayVoteResolution {
   /** Eliminates `player`, whose name the table says, and whoever follows. */
   private condemn(player: Player): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
+      if (player.getRole() === 'VILLAGE_IDIOT' && !this.game.arePowersLost()) {
+        yield* this.play('day/idiot-is-pardoned');
+
+        // The phones don't give away what the narrator is about to say. They
+        // may have left for good meanwhile
+        if (player.isAlive) {
+          this.game.pardonIdiot(player);
+        }
+
+        yield* pause(resolveVerdictPauseMs());
+
+        return;
+      }
+
       this.killPlayer(player, 'DAY_VOTE');
       yield* this.play('day/someone-is-condemned');
       yield* pause(resolveVerdictPauseMs());
@@ -348,6 +524,15 @@ export class DayVoteResolution {
 
       if (story) {
         yield* this.segmentsManager.audioManager.playReveal(story);
+      }
+
+      // Once the elder's card is up; a finished game has no powers to lose
+      if (this.game.checkIfWinner() === null && this.game.announcePowerLoss()) {
+        // As for a tie: without a narrator, leave them time to read it
+        yield* Effect.all(
+          [this.play('elder/powers-are-lost'), pause(resolveVerdictPauseMs())],
+          { concurrency: 'unbounded', discard: true }
+        );
       }
     });
   }
@@ -376,7 +561,11 @@ export class DayVoteResolution {
       }
 
       // A hunter who left the game has nobody holding the phone to shoot
-      if (dead.getRole() === 'HUNTER' && !dead.hasLeft) {
+      if (
+        dead.getRole() === 'HUNTER' &&
+        !dead.hasLeft &&
+        !this.game.arePowersLost()
+      ) {
         yield* this.play(
           diedOfGrief
             ? 'day/grieving-lover-is-hunter'
@@ -440,6 +629,7 @@ export class DayVoteResolution {
 
     // Someone who left may have queued this same death for the next dawn
     this.game.removePendingDeath(player.getSocketId());
+    this.game.losePowersIfElder(player, cause);
     this.game.handlePlayerDeath(player);
     this.game.announceDayDeath(player, cause);
 

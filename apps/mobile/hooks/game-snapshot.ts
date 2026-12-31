@@ -32,6 +32,10 @@ function applyPendingPrompt(prompt: PendingPrompt) {
     case 'SEER':
       setModalState({ type: 'SEER', open: true });
       break;
+    case 'GUARD':
+      useGameStore.getState().setGuardTargets(prompt.targets);
+      setModalState({ type: 'GUARD', open: true });
+      break;
     case 'WEREWOLF':
       useGameStore.getState().setVillagersList(prompt.targets);
       setModalState({ type: 'WEREWOLVES', open: true });
@@ -53,6 +57,10 @@ function applyPendingPrompt(prompt: PendingPrompt) {
     case 'CAPTAIN':
       useGameStore.getState().setCaptainTargets(prompt.targets);
       setModalState({ type: 'CAPTAIN', open: true });
+      break;
+    case 'SCAPEGOAT':
+      useGameStore.getState().setScapegoatTargets(prompt.targets);
+      setModalState({ type: 'SCAPEGOAT', open: true });
       break;
     default:
       throw new Error(`Unknown prompt: ${prompt satisfies never}`);
@@ -117,6 +125,8 @@ export function applyGameSnapshot(
   gameStore.setNews(snapshot.news ?? null);
   gameStore.setLoverPartnerName(snapshot.loverName ?? null);
   gameStore.setIsCaptain(snapshot.isCaptain ?? false);
+  gameStore.setArePowersLost(snapshot.arePowersLost ?? false);
+  gameStore.setPardonedIdiotName(snapshot.pardonedIdiotName ?? null);
   // A redirect deferred before the disconnect: this snapshot routes instead
   gameStore.setPendingRedirect(false);
 

@@ -12,6 +12,7 @@ export {
   type ServerToClientEvents,
   type SnapshotPlayer,
   type VillageNews,
+  type VoteLimit,
   type WerewolvesVoters,
   type WerewolvesVoteState,
 } from './src/event';
@@ -47,6 +48,7 @@ export {
   knownOptionalRoles,
   OPTIONAL_ROLES,
   type OptionalRole,
+  POWERS_LOST_WITH_ELDER,
   type Role,
 } from './src/role';
 

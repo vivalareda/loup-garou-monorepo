@@ -12,6 +12,7 @@ import type {
   WinningFaction,
 } from '@repo/types';
 import type { DeathManager } from '@/core/death-manager';
+import { GameRecord } from '@/core/game-record';
 import { Player } from '@/core/player';
 import { Lovers } from '@/core/lovers';
 import { VotePool } from '@/core/vote-pool';
@@ -47,8 +48,13 @@ const COSTS_POWERS: Record<DeathCause, boolean> = {
   SCAPEGOAT: false,
 };
 
+/** A player in the game's record: "Jade (WEREWOLF)". */
+const withRole = (player: Player) => `${player.getName()} (${player.role})`;
+
 export class Game {
   private readonly io: Broadcaster;
+  /** Everything that happened, for whoever has to explain it afterwards. */
+  readonly record: GameRecord;
   /** Keyed by socket ID, in join order (see `rekeyPlayer`). */
   private readonly players: Map<string, Player>;
   private readonly specialRolePlayers: Map<Role, Player> = new Map();
@@ -70,6 +76,8 @@ export class Game {
   private witchHasPoisonPotion = true;
   /** The Ancien's one spare life against the werewolves. */
   private elderHasSpareLife = true;
+  /** They know that it is gone: not before the dawn is told. */
+  private isSpareLifeLossTold = false;
   /** The Ancien whose death cost the villagers their powers (see `arePowersLost`). */
   private fallenElder: Player | null = null;
   private isPowerLossAnnounced = false;
@@ -85,9 +93,13 @@ export class Game {
   constructor(
     io: Broadcaster,
     deathManager: DeathManager,
-    options?: { shuffleRoles?: (roles: Role[]) => Role[] }
+    options?: {
+      shuffleRoles?: (roles: Role[]) => Role[];
+      record?: GameRecord;
+    }
   ) {
     this.io = io;
+    this.record = options?.record ?? new GameRecord();
     this.deathManager = deathManager;
     this.players = new Map<string, Player>();
     this.shuffleRoles =
@@ -103,6 +115,7 @@ export class Game {
 
     const player = new Player(name, sid, this.io);
     this.players.set(sid, player);
+    this.record.seat(sid, name);
     console.log(
       `new players list: ${JSON.stringify(Array.from(this.players.keys()))}`
     );
@@ -125,6 +138,7 @@ export class Game {
     this.witchHasHealPotion = true;
     this.witchHasPoisonPotion = true;
     this.elderHasSpareLife = true;
+    this.isSpareLifeLossTold = false;
     this.fallenElder = null;
     this.isPowerLossAnnounced = false;
     this.lastGameResult = null;
@@ -210,6 +224,8 @@ export class Game {
     player.setSocketId(newSocketId);
     player.isConnected = true;
     this.remapSocketId(oldSocketId, newSocketId);
+    this.record.seat(newSocketId, player.getName());
+    this.record.note('reconnected', player.getName());
 
     return player;
   }
@@ -349,6 +365,11 @@ export class Game {
     );
 
     this.captain = this.pickRandom(candidates) ?? null;
+    this.record.note('captain drawn at random', {
+      captain: this.captain && withRole(this.captain),
+      replaces: former && withRole(former),
+      because: former && (former.isPardoned ? 'pardoned' : 'dead'),
+    });
 
     if (this.captain) {
       this.io
@@ -516,6 +537,11 @@ export class Game {
     this.specialRolePlayers.set(role, player);
   }
 
+  /** For the record: who is still alive, and as what. */
+  recordLiving(when: string) {
+    this.record.note(`${when}, alive`, this.getAlivePlayers().map(withRole));
+  }
+
   alertPlayersOfRoles() {
     for (const player of this.players.values()) {
       const role = player.getRole();
@@ -636,6 +662,7 @@ export class Game {
     }
 
     this.lovers.set(lovers);
+    this.record.note('lovers', lovers.map(withRole));
   }
 
   getLovers() {
@@ -960,6 +987,15 @@ export class Game {
    */
   announceDawn(nightDeaths: DeathInfo[]) {
     this.news = { ...noNews(), nightDeaths };
+    this.record.note(
+      'dawn, dead',
+      nightDeaths.map(({ playerName, cause, metadata }) => ({
+        player: playerName,
+        cause,
+        ...metadata,
+      }))
+    );
+    this.recordLiving('dawn');
     this.io.emit('night:deaths-announced', nightDeaths.map(withoutCause));
 
     for (const { playerId } of nightDeaths) {
@@ -989,6 +1025,7 @@ export class Game {
 
   /** Someone died during the day: tells everyone, and who else has today. */
   announceDayDeath(player: Player, cause: DeathCause) {
+    this.record.note('dies by day', { player: withRole(player), cause });
     const { tieCaptainName, ...news } = this.news ?? noNews();
     news.dayDeaths = [...news.dayDeaths, this.describeDeath(player, cause)];
     // The vote has its victim: the captain has settled the tie, if any
@@ -1087,6 +1124,10 @@ export class Game {
 
     if (cause === 'WEREWOLVES' && this.elderHasSpareLife) {
       this.elderHasSpareLife = false;
+      this.record.note(
+        'the attack kills nobody, the Ancien uses their spare life',
+        elder.getName()
+      );
       this.deathManager.removePendingDeath(sid);
       // They survive the bite, not the loss of a lover who left tonight
       this.queueGrief();
@@ -1095,10 +1136,41 @@ export class Game {
     this.losePowersIfElder(elder, cause);
   }
 
+  /**
+   * The dawn is told: the Ancien, if they are still alive, learns once that
+   * the werewolves took their spare life. Nobody else ever does.
+   */
+  tellElderOfSpareLifeLoss() {
+    const elder = this.getSpecialRolePlayer('ELDER');
+
+    if (this.elderHasSpareLife || this.isSpareLifeLossTold || !elder?.isAlive) {
+      return;
+    }
+
+    this.isSpareLifeLossTold = true;
+    this.io.to(elder.getSocketId()).emit('elder:spare-life-lost');
+  }
+
+  /**
+   * Whether `player` is the living Ancien, and was told their spare life is
+   * gone.
+   */
+  knowsSpareLifeIsLost(player: Player) {
+    return (
+      this.isSpareLifeLossTold &&
+      player.isAlive &&
+      this.getSpecialRolePlayer('ELDER') === player
+    );
+  }
+
   /** `player` dies of `cause`: do the villagers lose their powers of it? */
   losePowersIfElder(player: Player, cause: DeathCause) {
-    if (player.role === 'ELDER' && COSTS_POWERS[cause]) {
-      this.fallenElder ??= player;
+    if (player.role === 'ELDER' && COSTS_POWERS[cause] && !this.fallenElder) {
+      this.fallenElder = player;
+      this.record.note('the villagers lose their powers', {
+        elder: player.getName(),
+        cause,
+      });
     }
   }
 
@@ -1126,6 +1198,7 @@ export class Game {
 
   /** Someone left for good at night: the next dawn tells the village. */
   recordNightDeparture(player: Player) {
+    this.record.note('left for good at night', withRole(player));
     this.deathManager.recordNightDeparture(
       this.describeDeath(player, 'LEFT_GAME')
     );
@@ -1246,6 +1319,7 @@ export class Game {
     this.deathManager.addHunterRevenge(sid, hunterSid);
 
     // Kill player immediately (not pending death)
+    this.record.note('the hunter shoots', withRole(player));
     this.losePowersIfElder(player, 'HUNTER_REVENGE');
     this.handlePlayerDeath(player);
   }
@@ -1284,8 +1358,15 @@ export class Game {
 
     // Nobody is told, the guard and the witch included
     if (cause === 'WEREWOLVES' && player === this.protectedPlayer) {
+      this.record.note(
+        'the attack kills nobody, the Salvateur protects',
+        withRole(player)
+      );
+
       return;
     }
+
+    this.record.note('doomed', { player: withRole(player), cause });
 
     this.deathManager.addPendingDeath(player, cause);
   }
@@ -1311,6 +1392,10 @@ export class Game {
   }
 
   healWerewolfVictim() {
+    this.record.note(
+      'the attack kills nobody, the witch heals',
+      this.getWerewolfVictimSid()
+    );
     this.deathManager.healWerewolvesVictim();
     // The potion cures the bite, not the loss of a lover who left tonight
     this.queueGrief();
@@ -1322,6 +1407,7 @@ export class Game {
   }
 
   witchKill(playerSid: string) {
+    this.record.note('the witch poisons', playerSid);
     this.deathManager.addWitchPoison(playerSid);
     this.witchHasPoisonPotion = false;
     console.log('the witch doesnt have any poisong left');
@@ -1378,6 +1464,12 @@ export class Game {
 
   getDayVoteResult(): DayVoteResult {
     const tallies = this.calculateDayVoteTallies();
+    this.record.note('day vote closed, voters by target', {
+      votes: this.dayVotes.votersByTarget([...this.players.keys()]),
+      didNotVote: this.getVoters().flatMap((player) =>
+        this.dayVotes.hasVote(player.getSocketId()) ? [] : [player.getName()]
+      ),
+    });
     console.log('day vote tallies', tallies);
 
     const maxVotes = Math.max(0, ...Object.values(tallies));
@@ -1465,6 +1557,11 @@ export class Game {
   alertWinnersAndLosers(winner: WinningFaction) {
     const result = this.buildGameEndResult(winner);
     this.lastGameResult = result;
+    this.record.note('GAME OVER', {
+      winner,
+      winners: this.getWinners(winner).map(withRole),
+    });
+    this.recordLiving('at the end');
 
     for (const player of this.players.values()) {
       this.io

@@ -415,6 +415,11 @@ export class GameEvents {
       this.settings.werewolfCount,
       this.settings.optionalRoles
     );
+    this.game.record.note('GAME STARTS', {
+      settings: { ...this.settings },
+      hasNarrator: this.hasNarrator,
+    });
+    this.game.recordLiving('roles dealt');
     this.game.alertPlayersOfRoles();
     this.sendWerewolfTargets();
 
@@ -931,7 +936,7 @@ export class GameEvents {
       }
 
       this.handleDayVote(socket, targetPlayer).catch((error) => {
-        console.error('day vote failed:', error);
+        this.game.record.failed('day vote failed', error);
       });
     });
 
@@ -1299,7 +1304,7 @@ export class GameEvents {
     this.eventsActions.refreshScapegoatChoice();
     this.askVotersAgain(player, 'day:voting-phase-start');
     this.eventsActions.resolveDayDeparture(player).catch((error) => {
-      console.error('resolving a departure failed:', error);
+      this.game.record.failed('resolving a departure failed', error);
     });
   }
 
@@ -1361,7 +1366,10 @@ export class GameEvents {
       case 'DAY':
         this.eventsActions.refreshNightWait();
         this.eventsActions.tryCompleteDayVote().catch((error) => {
-          console.error('day vote completion after disconnect failed:', error);
+          this.game.record.failed(
+            'day vote completion after disconnect failed',
+            error
+          );
         });
         break;
 
@@ -1456,6 +1464,10 @@ export class GameEvents {
 
     if (this.game.isPowerLossKnown()) {
       snapshot.arePowersLost = true;
+    }
+
+    if (this.game.knowsSpareLifeIsLost(player)) {
+      snapshot.isSpareLifeLost = true;
     }
 
     const pardonedIdiot = this.game.getPardonedIdiot();
@@ -1641,6 +1653,7 @@ export class GameEvents {
    * again — clients are told via `game:restarted` to return to the lobby.
    */
   resetGame() {
+    this.game.record.note('NEW LOBBY, the last game is over or abandoned');
     this.game.resetForNewGame();
     this.game.removeAllPlayers();
     this.segmentsManager.resetForNewGame();

@@ -15,7 +15,7 @@ export class EventsActions {
     this.dayVoteResolution = new DayVoteResolution(game, segmentsManager, io);
     segmentsManager.getGameActions().onVoteOpened = () => {
       this.tryCompleteDayVote().catch((error) => {
-        console.error('opening the vote failed:', error);
+        this.game.record.failed('opening the vote failed', error);
       });
     };
   }

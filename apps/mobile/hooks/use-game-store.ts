@@ -97,6 +97,8 @@ type GameData = {
   captainTargets: PlayerListItem[];
   /** The villagers lost their powers for good (the Ancien was killed). */
   arePowersLost: boolean;
+  /** This player is the Ancien, and has no spare life left: only they know. */
+  isSpareLifeLost: boolean;
   /** Who the scapegoat may let vote tomorrow (from the server). */
   scapegoatTargets: PlayerListItem[];
   /** The Seer's latest vision (from seer:vision-result). */
@@ -137,6 +139,7 @@ type GameState = GameData & {
   setPardonedIdiotName: (name: string | null) => void;
   setCaptainTargets: (targets: PlayerListItem[]) => void;
   setArePowersLost: (arePowersLost: boolean) => void;
+  setIsSpareLifeLost: (isSpareLifeLost: boolean) => void;
   setScapegoatTargets: (targets: PlayerListItem[]) => void;
   setSeerVision: (vision: { playerName: string; role: Role } | null) => void;
   setCountdown: (countdown: LocalCountdown | null) => void;
@@ -180,6 +183,7 @@ const createInitialGameState = (): GameData => ({
   pardonedIdiotName: null,
   captainTargets: [],
   arePowersLost: false,
+  isSpareLifeLost: false,
   scapegoatTargets: [],
   seerVision: null,
   countdown: null,
@@ -225,6 +229,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   setPardonedIdiotName: (name) => set({ pardonedIdiotName: name }),
   setCaptainTargets: (targets) => set({ captainTargets: targets }),
   setArePowersLost: (arePowersLost) => set({ arePowersLost }),
+  setIsSpareLifeLost: (isSpareLifeLost) => set({ isSpareLifeLost }),
   setScapegoatTargets: (targets) => set({ scapegoatTargets: targets }),
   setSeerVision: (vision) => set({ seerVision: vision }),
   setCountdown: (countdown) => set({ countdown }),
@@ -388,6 +393,12 @@ export const useGameStore = create<GameState>((set, get) => ({
         news: { ...(state.news ?? NO_NEWS), fallenElderName },
       }));
     });
+
+    // The phone buzzes (`buzzOnSpareLifeLost`), and only the hidden face of
+    // their card says why: a popup would give the Ancien away
+    socket.on('elder:spare-life-lost', () => {
+      set({ isSpareLifeLost: true });
+    });
   },
 
   cleanupSocketListeners: (socket) => {
@@ -410,6 +421,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     socket.off('day:idiot-pardoned');
     socket.off('captain:badge-changed');
     socket.off('elder:powers-lost');
+    socket.off('elder:spare-life-lost');
   },
 
   getPlayerNameFromSid: (socketId: string) => {

@@ -1,4 +1,5 @@
 import { type EventFrame, type FrameData, parseServerFrame } from '@repo/types';
+import { GameRecord } from '@/core/game-record';
 import { WebSocketHost, type WebSocketLike } from '@/server/websocket-host';
 
 export type Frame = EventFrame;
@@ -49,4 +50,5 @@ export function fakeSocket() {
 export type FakeSocket = ReturnType<typeof fakeSocket>;
 
 /** A host without the idle timer, so fake timers only see the game's. */
-export const newHost = () => new WebSocketHost({ idleTimeoutMs: 0 });
+export const newHost = (record = new GameRecord()) =>
+  new WebSocketHost({ idleTimeoutMs: 0, record });

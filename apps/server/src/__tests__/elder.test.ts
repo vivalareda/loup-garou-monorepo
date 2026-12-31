@@ -161,6 +161,15 @@ const eventsOf = (phone: Phone) =>
 const lossesTold = (table: Table) =>
   table.phones.map((phone) => phone.count('elder:powers-lost'));
 
+/** How many times each phone was told that the Ancien's spare life is gone. */
+const spareLivesTold = (table: Table) =>
+  table.phones.map((phone) => phone.count('elder:spare-life-lost'));
+
+const nobodyIn = (table: Table) => table.phones.map(() => 0);
+
+const onlyElderIn = (table: Table) =>
+  table.phones.map((_, seat) => (seat === ELDER ? 1 : 0));
+
 function expectNoLoss(table: Table) {
   expect(table.runtime.game.arePowersLost()).toBe(false);
   expect(table.clips).not.toContain(LOSS);
@@ -186,7 +195,7 @@ afterEach(() => {
 });
 
 describe('the werewolves attack the Ancien', () => {
-  it('spares them the first time, and tells nobody', async () => {
+  it('spares them the first time, and tells nobody else', async () => {
     const table = seatTable(ROLES);
     const elder = table.phone(ELDER);
     await playNight(table, { victim: ELDER });
@@ -198,8 +207,28 @@ describe('the werewolves attack the Ancien', () => {
     expect(table.livingNames()).toContain('p5');
     expectNoLoss(table);
 
-    // Their phone got nothing that another villager's did not
-    expect(eventsOf(elder)).toEqual(eventsOf(table.phone(ANN)));
+    expect(spareLivesTold(table)).toEqual(onlyElderIn(table));
+    // Their phone got nothing else that another villager's did not
+    expect(
+      eventsOf(elder).filter((event) => event !== 'elder:spare-life-lost')
+    ).toEqual(eventsOf(table.phone(ANN)));
+  });
+
+  it('tells them once the dawn is told, and never again', async () => {
+    const table = seatTable(ROLES);
+    const elder = table.phone(ELDER);
+    await playNight(table, { victim: ELDER });
+    const events = eventsOf(elder);
+    expect(events.indexOf('elder:spare-life-lost')).toBeGreaterThan(
+      events.indexOf('night:deaths-announced')
+    );
+
+    await vote(table, CUPID);
+    await playNight(table, { victim: SEER });
+    await vote(table, ANN);
+    await playNight(table, { victim: ELDER });
+    expect(nightDeaths(table)).toEqual(['p5']);
+    expect(spareLivesTold(table)).toEqual(onlyElderIn(table));
   });
 
   it('kills them the second time, and the powers stay', async () => {
@@ -226,8 +255,12 @@ describe('the werewolves attack the Ancien', () => {
     await playNight(table, { victim: ELDER, isHealed: true });
     expect(nightDeaths(table)).toEqual([]);
     await vote(table, CUPID);
+    expect(spareLivesTold(table)).toEqual(nobodyIn(table));
+    table.phone(ELDER).drop();
+    expect(table.phone(ELDER).rejoin().isSpareLifeLost).toBeUndefined();
     await playNight(table, { victim: ELDER });
     expect(nightDeaths(table)).toEqual([]);
+    expect(spareLivesTold(table)).toEqual(onlyElderIn(table));
     await vote(table, ANN);
     await playNight(table, { victim: ELDER });
     expect(nightDeaths(table)).toEqual(['p5']);
@@ -257,6 +290,7 @@ describe('the werewolves attack the Ancien', () => {
       lovers: [ELDER, ANN],
     });
     expect(nightDeaths(table)).toEqual(['p5', 'p6']);
+    expect(spareLivesTold(table)).toEqual(nobodyIn(table));
     await vi.advanceTimersByTimeAsync(3 * CLIP_MS);
     expectNoLoss(table);
   });
@@ -579,6 +613,60 @@ describe('coming back after the powers are lost', () => {
   });
 });
 
+describe('coming back after the first attack', () => {
+  it('tells the Ancien again, for the rest of the game, and nobody else', async () => {
+    const table = seatTable(ROLES);
+    const [elder, wolf] = [table.phone(ELDER), table.phone(WOLF)];
+    await playNight(table, { victim: ELDER });
+
+    for (const phone of [elder, wolf]) {
+      phone.drop();
+      expect(phone.rejoin().isSpareLifeLost).toBe(
+        phone === elder ? true : undefined
+      );
+    }
+
+    await vote(table, CUPID);
+    await untilNextNight(table);
+    elder.drop();
+    expect(elder.rejoin().isSpareLifeLost).toBe(true);
+  });
+
+  it('says nothing to an Ancien who died while they were away', async () => {
+    const table = seatTable(ROLES);
+    const elder = table.phone(ELDER);
+    await playNight(table, { victim: ELDER });
+    elder.drop();
+    await vote(table, ELDER);
+    await untilNextNight(table);
+    expect(table.livingNames()).not.toContain(elder.name);
+    expect(elder.rejoin().isSpareLifeLost).toBeUndefined();
+  });
+
+  it('says nothing before the dawn is told', async () => {
+    const table = seatTable(ROLES);
+    await playNight(table, { victim: CUPID });
+    await vote(table, ANN);
+    const [wolf, witch, seer] = [WOLF, WITCH, SEER].map((s) => table.phone(s));
+    const elder = table.phone(ELDER);
+    await table.untilPrompted(seer, 'seer:pick-required');
+    seer.send('seer:picked-player', wolf.sid);
+    await table.untilPrompted(wolf, 'werewolf:pick-required');
+    wolf.send('werewolf:player-voted', elder.sid);
+    await table.untilPrompted(witch, 'witch:can-heal');
+    witch.send('witch:skipped-heal');
+    await table.untilPrompted(witch, 'witch:pick-poison-player');
+    witch.send('witch:skipped-poison');
+    await table.untilPhase('DAY');
+    // "The village wakes up"
+    await vi.advanceTimersByTimeAsync(1000);
+    elder.drop();
+    expect(elder.rejoin().isSpareLifeLost).toBeUndefined();
+    expect(elder.count('elder:spare-life-lost')).toBe(0);
+    await table.untilPrompted(elder, 'elder:spare-life-lost');
+  });
+});
+
 describe('the end of the game', () => {
   it('comes no sooner for the villagers having lost their powers', async () => {
     const table = seatTable(fewWith('ELDER'));
@@ -605,14 +693,18 @@ describe('the end of the game', () => {
     finishGame(segmentsManager, game, 'villagers');
     table.phone(ANN).send('game:restart');
     expect(game.arePowersLost()).toBe(false);
+    const told = table.phone(ELDER).count('elder:spare-life-lost');
 
     for (const phone of table.phones) {
       phone.send('player:join', phone.name, null);
     }
 
     table.phone(WOLF).send('lobby:start-game');
+    table.phone(ELDER).drop();
+    expect(table.phone(ELDER).rejoin().isSpareLifeLost).toBeUndefined();
     await playNight(table, { victim: ELDER });
     expect(nightDeaths(table)).toEqual([]);
+    expect(table.phone(ELDER).count('elder:spare-life-lost')).toBe(told + 1);
     table.phone(SEER).drop();
     expect(table.phone(SEER).rejoin().arePowersLost).toBeUndefined();
   });

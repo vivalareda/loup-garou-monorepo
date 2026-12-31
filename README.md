@@ -106,7 +106,25 @@ server such as the Worker (mobile, dashboard).
 - `pnpm build` - Build all applications for production
 - `pnpm check-types` - TypeScript type checking across all apps
 - `pnpm lint` - Lint all applications
+- `pnpm -s room-log <room code>` - What happened in a room's last game on the deployed server, secrets included (owner only, see [What happened in a game?](#what-happened-in-a-game))
 - `pnpm clean` - Clean build outputs and node_modules
+
+## What happened in a game?
+
+When a game did something odd, give an AI the room's code and ask it to run
+this, from this folder, and to explain what happened:
+
+```bash
+pnpm -s room-log K7MQ3XPD           # the last game, or the one being played
+pnpm -s room-log K7MQ3XPD --list    # every game played in that room
+pnpm -s room-log K7MQ3XPD --game 2  # one of them
+```
+
+It prints everything that players did, were asked or were refused, and what the
+game decided without telling anyone: the roles, who voted for whom, every death
+and its cause, every attack that killed nobody and why. It works during a game,
+and for 30 days after. Reading it needs a private key; setting that up is in
+[the worker's README](apps/worker/README.md#room-logs).
 
 ## Game Development
 

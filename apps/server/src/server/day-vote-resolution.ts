@@ -421,6 +421,8 @@ export class DayVoteResolution {
 
   /** Nobody who may vote is left: nobody is executed, and the night begins. */
   runWithoutVoters() {
+    this.game.record.note('no vote today, nobody has anyone to vote for');
+
     return this.segmentsManager.runResolution(
       Effect.gen({ self: this }, function* () {
         // Without a narrator, leave everyone time to read it on the phones
@@ -519,9 +521,16 @@ export class DayVoteResolution {
         { concurrency: 'unbounded', discard: true }
       );
 
-      return isCaptainTied && accused.length === 1
-        ? accused[0]
-        : yield* this.awaitCaptainPick(captain, accused);
+      if (isCaptainTied && accused.length === 1) {
+        this.game.record.note(
+          'the tied captain is spared, so the only other tied player is condemned',
+          accused[0]?.getName()
+        );
+
+        return accused[0];
+      }
+
+      return yield* this.awaitCaptainPick(captain, accused);
     });
   }
 

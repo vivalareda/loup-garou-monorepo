@@ -79,6 +79,8 @@ export type PlayerGameSnapshot = {
   news?: VillageNews;
   /** This player is the captain. */
   isCaptain?: true;
+  /** This player is the Ancien, and a werewolf attack took their spare life. */
+  isSpareLifeLost?: true;
   /** The village idiot, once pardoned: everyone knows them until the end. */
   pardonedIdiotName?: string;
   /** What the lobby's creator chose. */
@@ -249,6 +251,9 @@ export type ServerToClientEvents = EventMap<{
   // The villagers have lost their powers for good, `elderName` having been
   // killed by their own side. Never says how
   'elder:powers-lost': (elderName: string) => void;
+  // Sent to the Ancien, the only one told: they survived the werewolves'
+  // attack last night, and won't survive the next one
+  'elder:spare-life-lost': () => void;
   // Who the scapegoat may let vote tomorrow: every other living player. Sent
   // again when one of them leaves or reconnects
   'scapegoat:pick-required': (targets: PlayerListItem[]) => void;
@@ -388,6 +393,7 @@ const serverEventNames: Record<keyof ServerToClientEvents, true> = {
   'captain:badge-changed': true,
   'captain:pick-required': true,
   'elder:powers-lost': true,
+  'elder:spare-life-lost': true,
   'scapegoat:pick-required': true,
   'hunter:killed-player': true,
   'narrator:play': true,

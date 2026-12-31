@@ -14,6 +14,7 @@
     "dev:web": "turbo -F web dev",
     "dev:server": "turbo -F server dev",
     "dev:worker": "turbo -F worker dev",
+    "room-log": "node apps/worker/scripts/room-log.mjs",
     "lint:fix": "oxlint --fix && oxfmt",
     "format": "oxfmt",
     "format:check": "oxfmt --check"

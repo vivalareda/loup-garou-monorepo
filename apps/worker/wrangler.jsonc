@@ -36,5 +36,9 @@
     "ENABLE_ADMIN_EVENTS": "false",
     "MAX_CONNECTIONS_PER_ROOM": "80",
   },
+  // Which deploy a game was played on, for the room logs. LOG_TOKEN, the
+  // secret that reads them, is absent for the same reason as ACCESS_TOKEN;
+  // unset, nobody can
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
   "observability": { "enabled": true },
 }

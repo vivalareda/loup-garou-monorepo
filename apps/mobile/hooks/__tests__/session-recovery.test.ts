@@ -213,6 +213,19 @@ describe('applyGameSnapshot', () => {
     expect(useGameStore.getState().arePowersLost).toBe(false);
   });
 
+  it('still tells the Ancien that their spare life is gone', () => {
+    applyGameSnapshot(
+      { ...baseSnapshot, isSpareLifeLost: true },
+      router,
+      sessions
+    );
+    expect(useGameStore.getState().isSpareLifeLost).toBe(true);
+
+    // Another game, or a server that doesn't say
+    applyGameSnapshot(baseSnapshot, router, sessions);
+    expect(useGameStore.getState().isSpareLifeLost).toBe(false);
+  });
+
   it('gives the scapegoat their choice back', () => {
     const targets = [{ name: 'Wolf', socketId: 'wolf-sid' }];
 

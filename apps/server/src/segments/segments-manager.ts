@@ -292,7 +292,7 @@ export class SegmentsManager {
     void this.runInSegment(
       Effect.sleep(delayMs).pipe(Effect.andThen(Effect.sync(callback)))
     ).catch((error) => {
-      console.error('[SEGMENT] delayed action failed:', error);
+      this.game.record.failed('[SEGMENT] delayed action failed', error);
     });
   }
 
@@ -310,6 +310,7 @@ export class SegmentsManager {
 
     // Passed over silently: clients only hear about segments that run
     if (!this.shouldRun(segmentType)) {
+      this.game.record.note('no turn for', segmentType);
       await this.advanceSegment({ playEndAudio: false });
 
       return;
@@ -326,7 +327,7 @@ export class SegmentsManager {
       this.gameActions.beginDawn();
       this.startDeadline(segmentType);
       this.nightDawnResolution.run().catch((error) => {
-        console.error('night dawn resolution failed:', error);
+        this.game.record.failed('night dawn resolution failed', error);
         this.recoverDay();
       });
 
@@ -335,6 +336,10 @@ export class SegmentsManager {
 
     const isNightfall = this.isNightfall;
     this.isNightfall = false;
+
+    if (isNightfall) {
+      this.game.recordLiving('night falls');
+    }
 
     try {
       await this.runInSegment(
@@ -355,7 +360,10 @@ export class SegmentsManager {
     } catch (error) {
       // Nobody can answer a prompt that was never sent: pass the segment
       // over rather than leave the table waiting
-      console.error(`[SEGMENT] ${segmentType} failed, skipping it:`, error);
+      this.game.record.failed(
+        `[SEGMENT] ${segmentType} failed, skipping it`,
+        error
+      );
       await this.advanceSegment();
     }
   }
@@ -377,7 +385,7 @@ export class SegmentsManager {
     }
 
     this.gameActions.dayAction().catch((error) => {
-      console.error('day action failed:', error);
+      this.game.record.failed('day action failed', error);
       // Nothing else would move the game on
       this.gameActions.openDay();
     });
@@ -475,7 +483,10 @@ export class SegmentsManager {
       )
     );
     this.settled(this.deadlineFiber).catch((error) => {
-      console.error(`[SEGMENT] ${segmentType} deadline failed:`, error);
+      this.game.record.failed(
+        `[SEGMENT] ${segmentType} deadline failed`,
+        error
+      );
     });
   }
 

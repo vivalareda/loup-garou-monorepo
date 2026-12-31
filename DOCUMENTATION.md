@@ -33,6 +33,13 @@ Executes specific actions for each game segment and manages player interactions.
 #### 3. Game Class (`apps/server/src/core/game.ts`)
 Central game state management including players, roles, teams, and game mechanics.
 
+#### 4. Game Record (`apps/server/src/core/game-record.ts`)
+What happened in a room's games, one line per event, to explain a game
+afterwards: every event in and out (`WebSocketHost` reports them), and a note
+(`game.record.note(...)`) wherever the game decides something nobody is told.
+Add a note with every new rule of that kind. Only the Worker keeps it;
+`pnpm -s room-log <code>` prints it (see [its README](apps/worker/README.md#room-logs)).
+
 ## Segment Architecture Patterns
 
 ### Established Architecture Pattern
@@ -174,6 +181,7 @@ What every phone is told, living or dead, until the next night. It only shows wh
 
 #### Ancien Events
 - **`elder:powers-lost`** `(elderName: string)` - The villagers lost their powers for good, `elderName` being the Ancien their own side killed
+- **`elder:spare-life-lost`** `()` - Tells the Ancien, and nobody else, that they survived the werewolves' attack and won't survive the next one. Older apps ignore it
 
 #### Scapegoat Events
 - **`day:scapegoat-pays`** `(tiedPlayerNames: string[], scapegoatName: string)` - The day vote ended in a tie, and the living scapegoat dies for it
@@ -324,8 +332,12 @@ A title on top of the secret role, on unless the lobby's creator turns it off
    tie
 
 #### Ancien
-1. The first time the werewolves devour them, they live, and nobody is told: the
-   dawn has one death fewer. An attack the witch heals doesn't count
+1. The first time the werewolves devour them, they live, and the village isn't
+   told: the dawn has one death fewer. Only the Ancien learns it, once the dawn
+   is told: their phone buzzes, and a line in italics on the face of their card
+   says so for the rest of the game (`elder:spare-life-lost`, `isSpareLifeLost`
+   in `game:snapshot`). Nothing shows while the card is face down. An attack the
+   witch heals doesn't count, and they aren't told of it
 2. When the day vote (or the captain), the poison or the hunter's shot kills
    them, the villagers lose their powers for the rest of the game
    (`Game.arePowersLost`): no more turns for the seer, the Salvateur and the

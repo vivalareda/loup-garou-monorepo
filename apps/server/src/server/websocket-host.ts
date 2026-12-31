@@ -5,6 +5,7 @@ import {
   parseClientFrame,
   type ServerToClientEvents,
 } from '@repo/types';
+import { GameRecord } from '@/core/game-record';
 import type { Connection, ConnectionHost } from '@/server/connection';
 
 /**
@@ -85,6 +86,8 @@ export type WebSocketHostOptions = {
    */
   maxFrameBytes?: number;
   timers?: HostTimers;
+  /** Told of every event in and out, the arguments as JSON. */
+  record?: Pick<GameRecord, 'received' | 'sent' | 'failed'>;
 };
 
 /**
@@ -105,12 +108,15 @@ export class WebSocketHost implements ConnectionHost {
   readonly maxFrameBytes: number;
   /** @internal */
   readonly timers: HostTimers;
+  /** @internal */
+  readonly record: NonNullable<WebSocketHostOptions['record']>;
 
   constructor(options: WebSocketHostOptions = {}) {
     this.createId = options.createId ?? (() => crypto.randomUUID());
     this.idleTimeoutMs = options.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS;
     this.maxFrameBytes = options.maxFrameBytes ?? DEFAULT_MAX_FRAME_BYTES;
     this.timers = options.timers ?? globalTimers;
+    this.record = options.record ?? new GameRecord();
   }
 
   on(event: 'connection', listener: (connection: Connection) => void) {
@@ -127,7 +133,7 @@ export class WebSocketHost implements ConnectionHost {
     this.connections.set(connection.id, connection);
 
     for (const listener of this.connectionListeners) {
-      runListener('connection', () => listener(connection));
+      this.runListener('connection', () => listener(connection));
     }
 
     return connection;
@@ -142,6 +148,7 @@ export class WebSocketHost implements ConnectionHost {
     event: E,
     ...args: Parameters<ServerToClientEvents[E]>
   ) {
+    this.record.sent(null, event, JSON.stringify(args));
     this.sendToAll(encodeFrame({ event, args }));
 
     return true;
@@ -153,7 +160,13 @@ export class WebSocketHost implements ConnectionHost {
         event: E,
         ...args: Parameters<ServerToClientEvents[E]>
       ) => {
-        this.connections.get(socketId)?.emit(event, ...args);
+        const connection = this.connections.get(socketId);
+
+        if (connection) {
+          return connection.emit(event, ...args);
+        }
+
+        this.record.sent(socketId, event, JSON.stringify(args), false);
 
         return true;
       },
@@ -166,6 +179,18 @@ export class WebSocketHost implements ConnectionHost {
       if (connection.id !== exceptId) {
         connection.send(frame);
       }
+    }
+  }
+
+  /**
+   * @internal One throwing handler must neither skip the others nor kill the
+   * host.
+   */
+  runListener(event: string, run: () => void) {
+    try {
+      run();
+    } catch (error) {
+      this.record.failed(`Handler for "${event}" threw`, error);
     }
   }
 
@@ -191,6 +216,7 @@ class WebSocketConnection implements Connection {
     this.host = host;
     this.broadcast = {
       emit: (event, ...args) => {
+        host.record.sent(null, event, JSON.stringify(args));
         host.sendToAll(encodeFrame({ event, args }), id);
 
         return true;
@@ -218,6 +244,7 @@ class WebSocketConnection implements Connection {
     event: E,
     ...args: Parameters<ServerToClientEvents[E]>
   ) {
+    this.host.record.sent(this.id, event, JSON.stringify(args));
     this.send(encodeFrame({ event, args }));
 
     return true;
@@ -274,6 +301,7 @@ class WebSocketConnection implements Connection {
     }
 
     const args = [...frame.args];
+    this.host.record.received(this.id, frame.event, JSON.stringify(args));
 
     if (frame.ack !== undefined) {
       args.push(this.replier(frame.ack));
@@ -323,22 +351,14 @@ class WebSocketConnection implements Connection {
       // Already closing or closed
     }
 
+    this.host.record.received(this.id, 'disconnect', reason ?? '');
     this.dispatch('disconnect', []);
     this.listeners.clear();
   }
 
   private dispatch(event: string, args: unknown[]) {
     for (const listener of this.listeners.get(event) ?? []) {
-      runListener(event, () => listener(...args));
+      this.host.runListener(event, () => listener(...args));
     }
-  }
-}
-
-/** One throwing handler must neither skip the others nor kill the host. */
-function runListener(event: string, run: () => void) {
-  try {
-    run();
-  } catch (error) {
-    console.error(`Handler for "${event}" threw:`, error);
   }
 }

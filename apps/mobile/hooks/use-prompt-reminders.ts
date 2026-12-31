@@ -13,7 +13,7 @@ const TAPS_PER_BUZZ = 3;
 const TAP_GAP_MS = 150;
 
 /** A few strong taps in a row: one alone is easy to miss on a table. */
-function buzz() {
+export function buzz() {
   for (let tap = 0; tap < TAPS_PER_BUZZ; tap += 1) {
     setTimeout(() => {
       impactAsync(ImpactFeedbackStyle.Heavy).catch((error) => {

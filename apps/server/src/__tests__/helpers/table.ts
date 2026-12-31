@@ -7,6 +7,7 @@ import type {
 } from '@repo/types';
 import { vi } from 'vitest';
 import { Game } from '@/core/game';
+import { GameRecord } from '@/core/game-record';
 import { Player } from '@/core/player';
 import { createGameRuntime } from '@/game-runtime';
 import { fakeSocket, type FakeSocket, newHost } from './fake-socket';
@@ -124,6 +125,8 @@ type Seating = {
   /** What the creator chose; unless it says otherwise, a 2-minute debate, so
    * that the vote opens without a tap. */
   settings?: LobbySettings;
+  /** Keeps the record of the game. */
+  record?: GameRecord;
 };
 
 const SHORT_DEBATE: LobbySettings = {
@@ -140,7 +143,7 @@ const SHORT_DEBATE: LobbySettings = {
 export function seatTable(
   roles: readonly Role[],
   clipMs = CLIP_MS,
-  { captains = [], settings: chosen }: Seating = {}
+  { captains = [], settings: chosen, record = new GameRecord() }: Seating = {}
 ) {
   const settings = { ...SHORT_DEBATE, ...chosen };
   const captainNames = captains.map((seat) => `p${seat}`);
@@ -159,7 +162,7 @@ export function seatTable(
     () => roles.toReversed()
   );
 
-  const host = newHost();
+  const host = newHost(record);
   const clips: string[] = [];
   /** Clips that started while another one was still being heard. */
   const overlaps: string[] = [];
@@ -168,6 +171,7 @@ export function seatTable(
   const runtime = createGameRuntime({
     host,
     adminEvents: false,
+    record,
     narrator: {
       play: (clip) => {
         clips.push(clip);

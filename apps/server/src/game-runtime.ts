@@ -1,5 +1,6 @@
 import { DeathManager } from '@/core/death-manager';
 import { Game } from '@/core/game';
+import { GameRecord } from '@/core/game-record';
 import { SpecialScenarios } from '@/core/special-scenarios';
 import { AudioManager } from '@/segments/audio-manager';
 import type { Narrator } from '@/segments/narrator';
@@ -23,6 +24,8 @@ export type GameRuntimeOptions = {
    * Off, those events are ignored.
    */
   adminEvents: boolean;
+  /** Keeps the record of the games (see `GameRecord`); by default, nothing. */
+  record?: GameRecord;
 };
 
 export type GameRuntime = {
@@ -51,9 +54,10 @@ export function createGameRuntime({
   host,
   narrator,
   adminEvents,
+  record = new GameRecord(),
 }: GameRuntimeOptions): GameRuntime {
   const deathManager = new DeathManager();
-  const game = new Game(host, deathManager);
+  const game = new Game(host, deathManager, { record });
   const audioManager = new AudioManager(deathManager, narrator);
   const specialScenarios = new SpecialScenarios(game, audioManager);
 

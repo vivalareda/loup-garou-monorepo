@@ -1,7 +1,9 @@
 import { DurableObject } from 'cloudflare:workers';
+import { GameRecord } from '@/core/game-record';
 import { createGameRuntime, type GameRuntime } from '@/game-runtime';
 import { DashboardNarrator } from '@/server/dashboard-narrator';
 import { WebSocketHost } from '@/server/websocket-host';
+import { RoomLog } from './room-log';
 import { isWebSocketUpgrade, upgradeRequired } from './room-route';
 
 /**
@@ -15,6 +17,9 @@ const CREATED_AT = 'createdAt';
 
 /** How long a room nobody is connected to survives before it is deleted. */
 const EMPTY_ROOM_TTL_MS = 15 * 60_000;
+
+/** How long the log of its games can still be read after that. */
+const LOG_TTL_MS = 30 * 24 * 60 * 60_000;
 
 /** A positive integer var, or the default when unset or invalid. */
 function positiveInt(raw: string | undefined, fallback: number) {
@@ -30,10 +35,11 @@ type Room = { host: WebSocketHost; runtime: GameRuntime };
  * same room code.
  *
  * A code is a room only once `create()` claimed it (`POST /rooms`): that
- * mark is the one thing persisted, so a room survives eviction while its
+ * mark is all a room needs persisted, so a room survives eviction while its
  * code is being shared, and sockets to any other code get a 404. A room
  * nobody is connected to expires after EMPTY_ROOM_TTL_MS (an alarm) and
- * its code stops working. The game itself is in memory only: it lives as
+ * its code stops working. The log of its games (`readLog`) is kept for
+ * LOG_TTL_MS more. The game itself is in memory only: it lives as
  * long as the object does (while it has sockets or pending game timers; a
  * deploy resets it).
  *
@@ -43,6 +49,7 @@ type Room = { host: WebSocketHost; runtime: GameRuntime };
  */
 export class GameRoom extends DurableObject<Env> {
   private room: Room | undefined;
+  private readonly log = new RoomLog(this.ctx.storage);
 
   /**
    * Claims this object's code for a new room (RPC from `POST /rooms`).
@@ -63,6 +70,15 @@ export class GameRoom extends DurableObject<Env> {
   /** Whether this code is a created room that has not expired (RPC). */
   exists(): boolean {
     return this.ctx.storage.kv.get(CREATED_AT) !== undefined;
+  }
+
+  /**
+   * What happened in this room's games, secrets included, also while one is
+   * being played (RPC). The Worker only calls it for the owner. Empty when
+   * nobody ever connected.
+   */
+  readLog(): Promise<string> {
+    return this.log.read();
   }
 
   override fetch(request: Request): Response {
@@ -99,12 +115,20 @@ export class GameRoom extends DurableObject<Env> {
    */
   private getRoom(): Room {
     if (!this.room) {
-      const host = new WebSocketHost();
+      const record = new GameRecord((line) => this.log.write(line));
+      record.note('ROOM OPENS, any earlier game was cut short', {
+        // Enough to find it in `wrangler versions list`
+        serverVersion: this.env.CF_VERSION_METADATA.id.slice(0, 8),
+        deployedAt: this.env.CF_VERSION_METADATA.timestamp,
+      });
+
+      const host = new WebSocketHost({ record });
 
       const runtime = createGameRuntime({
         host,
         narrator: new DashboardNarrator(host),
         adminEvents: this.env.ENABLE_ADMIN_EVENTS === 'true',
+        record,
       });
 
       // Registered after the game's own handlers, so a lobby player who
@@ -145,9 +169,15 @@ export class GameRoom extends DurableObject<Env> {
    * The expiry alarm. A room someone is connected to is left alone (the
    * last one to leave schedules the next check), and a game in progress
    * waits until it ends; otherwise the room is deleted and its code no
-   * longer admits anyone.
+   * longer admits anyone. Its log goes at the next alarm, much later.
    */
   override async alarm() {
+    if (!this.exists()) {
+      await this.ctx.storage.deleteAll();
+
+      return;
+    }
+
     const room = this.room;
 
     if (room && room.host.size > 0) {
@@ -162,7 +192,16 @@ export class GameRoom extends DurableObject<Env> {
 
     console.log('Room expired');
     this.room = undefined;
-    await this.ctx.storage.deleteAll();
+
+    if (await this.log.isEmpty()) {
+      await this.ctx.storage.deleteAll();
+
+      return;
+    }
+
+    this.log.flush();
+    this.ctx.storage.kv.delete(CREATED_AT);
+    await this.ctx.storage.setAlarm(Date.now() + LOG_TTL_MS);
   }
 
   private scheduleExpiry() {

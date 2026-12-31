@@ -43,7 +43,7 @@ import {
   RevealedName,
   Rise,
 } from '@/components/role-reveal';
-import { ROLES } from '@/lib/game-labels';
+import { ELDER_NOTES, ROLES } from '@/lib/game-labels';
 import { palette } from '@/lib/palette';
 
 /**
@@ -92,22 +92,32 @@ function buzz() {
   });
 }
 
+/** What the card says of its role, as the game has left it. */
+function describeRole(role: Role, arePowersLost: boolean) {
+  if (arePowersLost && POWERS_LOST_WITH_ELDER.includes(role)) {
+    return 'Vous avez perdu votre pouvoir à la mort de l’Ancien. Aidez le village à éliminer les loups-garous.';
+  }
+
+  return getRoleDescription(role);
+}
+
 function CardFront({
   role,
   loverPartnerName,
   arePowersLost,
+  isSpareLifeLost,
   width,
   arrival,
 }: {
   role: Role;
   loverPartnerName: string | null;
   arePowersLost: boolean;
+  isSpareLifeLost: boolean;
   width: number;
   /** Set on the reveal: milliseconds since the face came into view. */
   arrival: SharedValue<number> | null;
 }) {
   const descriptionSize = Math.min(15, width * 0.05);
-  const isPowerLost = arePowersLost && POWERS_LOST_WITH_ELDER.includes(role);
 
   const nameStyle = [
     styles.roleName,
@@ -122,10 +132,19 @@ function CardFront({
           { fontSize: descriptionSize, lineHeight: descriptionSize * 1.45 },
         ]}
       >
-        {isPowerLost
-          ? 'Vous avez perdu votre pouvoir à la mort de l’Ancien. Aidez le village à éliminer les loups-garous.'
-          : getRoleDescription(role)}
+        {describeRole(role, arePowersLost)}
       </Text>
+      {role === 'ELDER' && (
+        <Text
+          style={[
+            styles.description,
+            styles.note,
+            { fontSize: descriptionSize, lineHeight: descriptionSize * 1.45 },
+          ]}
+        >
+          {isSpareLifeLost ? ELDER_NOTES.lastLife : ELDER_NOTES.spareLife}
+        </Text>
+      )}
       {loverPartnerName && (
         <View style={styles.lover}>
           <RoleIcon name="LOVER" size={22} />
@@ -178,6 +197,7 @@ export function RoleCard({
   loverPartnerName,
   isCaptain,
   arePowersLost,
+  isSpareLifeLost,
   isPardonedIdiot,
   isUnseen,
   onSeen,
@@ -187,6 +207,8 @@ export function RoleCard({
   loverPartnerName: string | null;
   isCaptain: boolean;
   arePowersLost: boolean;
+  /** The Ancien survived the werewolves once: only the card's face says so. */
+  isSpareLifeLost: boolean;
   /** The village pardoned them: their role is no secret any more. */
   isPardonedIdiot: boolean;
   /** The role was just dealt: the first turn is its reveal. */
@@ -448,6 +470,7 @@ export function RoleCard({
                   // A pardoned idiot has already used theirs
                   arePowersLost={arePowersLost && !isPardonedIdiot}
                   arrival={face === 'first' ? arrival : null}
+                  isSpareLifeLost={isSpareLifeLost}
                   loverPartnerName={loverPartnerName}
                   role={role}
                   width={cardWidth}
@@ -514,6 +537,7 @@ const styles = StyleSheet.create({
     color: CARD_COLORS.lilac,
     textAlign: 'center',
   },
+  note: { fontStyle: 'italic', color: CARD_COLORS.cream },
   rules: { alignItems: 'center', gap: 10 },
   lover: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   loverText: { fontSize: 15, fontWeight: '600', color: palette.rose.DEFAULT },

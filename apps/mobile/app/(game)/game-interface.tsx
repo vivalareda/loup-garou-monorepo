@@ -25,6 +25,7 @@ export default function GameInterface() {
     loverPartnerName,
     isCaptain,
     arePowersLost,
+    isSpareLifeLost,
     pardonedIdiotName,
     isRoleUnseen,
     markRoleSeen,
@@ -86,6 +87,7 @@ export default function GameInterface() {
           availableHeight={cardRoom}
           isCaptain={isCaptain}
           isPardonedIdiot={isPardonedIdiot}
+          isSpareLifeLost={isSpareLifeLost}
           isUnseen={isRoleUnseen}
           loverPartnerName={loverPartnerName}
           onSeen={markRoleSeen}

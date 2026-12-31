@@ -32,6 +32,10 @@ function applyPendingPrompt(prompt: PendingPrompt) {
     case 'SEER':
       setModalState({ type: 'SEER', open: true });
       break;
+    case 'GUARD':
+      useGameStore.getState().setGuardTargets(prompt.targets);
+      setModalState({ type: 'GUARD', open: true });
+      break;
     case 'WEREWOLF':
       useGameStore.getState().setVillagersList(prompt.targets);
       setModalState({ type: 'WEREWOLVES', open: true });

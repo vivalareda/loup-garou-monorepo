@@ -312,6 +312,7 @@ export class GameSimulator {
     ) {
       this.rounds++;
       await this.playSeerPhase();
+      await this.playGuardPhase();
       await this.playWerewolfPhase();
 
       if (this.game.checkIfWinner() !== null) {
@@ -331,6 +332,22 @@ export class GameSimulator {
   private async playSeerPhase() {
     if (this.segmentsManager.getCurrentSegmentType() !== 'SEER') {
       return;
+    }
+
+    await this.segmentsManager.finishSegment();
+    await this.flush();
+  }
+
+  private async playGuardPhase() {
+    if (this.segmentsManager.getCurrentSegmentType() !== 'GUARD') {
+      return;
+    }
+
+    const target = this.pickRandom(this.game.getGuardTargets());
+    const ward = target && this.game.getPlayerBySocketId(target.socketId);
+
+    if (ward) {
+      this.game.protectPlayer(ward);
     }
 
     await this.segmentsManager.finishSegment();

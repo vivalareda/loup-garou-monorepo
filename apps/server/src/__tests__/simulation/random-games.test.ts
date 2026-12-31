@@ -94,4 +94,25 @@ describe('random game audio invariants', () => {
     // Both kinds of games were played
     expect(new Set(falls).size).toBe(2);
   });
+
+  it.each(Array.from({ length: GAMES }, (_, i) => 2000 + i))(
+    'game %i with a guard satisfies the audio invariants',
+    async (seed) => {
+      // The assert* helpers assert through expect
+      expect.hasAssertions();
+
+      const sim = new GameSimulator({
+        flush,
+        rng: mulberry32(seed),
+        playerCount: 7 + (seed % 4),
+        optionalRoles: ['GUARD'],
+      });
+
+      await sim.run();
+      assertCompleted(sim);
+      assertDeathAudioInvariants(sim);
+      assertClipsExist(sim);
+      expect(sim.audioLog).toContain('guard/wakes-up');
+    }
+  );
 });

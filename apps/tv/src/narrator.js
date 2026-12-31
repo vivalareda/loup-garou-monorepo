@@ -19,6 +19,7 @@ import { Gun } from './effects/gun.js';
 import { Lovers } from './effects/lovers.js';
 import { Potion } from './effects/potion.js';
 import { Scales } from './effects/scales.js';
+import { Shield } from './effects/shield.js';
 import { Fireworks, HeartOfStars, Rooster } from './effects/skylights.js';
 import { Village } from './effects/village.js';
 import { Werewolves } from './effects/werewolves.js';
@@ -38,6 +39,7 @@ const EFFECTS = {
   potion: Potion,
   rooster: Rooster,
   scales: Scales,
+  shield: Shield,
   village: Village,
   werewolves: Werewolves,
 };

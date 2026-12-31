@@ -56,6 +56,7 @@ const PROMPTS = {
   'cupid:pick-required': 'cupid:lovers-pick',
   'alert:player-is-lover': 'alert:lover-closed-alert',
   'seer:pick-required': 'seer:picked-player',
+  'guard:pick-required': 'guard:picked-player',
   'werewolf:pick-required': 'werewolf:player-voted',
   'witch:can-heal': 'witch:healed-player',
   'witch:pick-poison-player': 'witch:poisoned-player',
@@ -72,6 +73,7 @@ const PROMPT_OF_KIND = {
   CUPID: 'cupid:pick-required',
   LOVERS: 'alert:player-is-lover',
   SEER: 'seer:pick-required',
+  GUARD: 'guard:pick-required',
   WEREWOLF: 'werewolf:pick-required',
   'WITCH-HEAL': 'witch:can-heal',
   'WITCH-POISON': 'witch:pick-poison-player',
@@ -91,6 +93,7 @@ class CarelessPlayer {
   private backInSteps = 0;
   private roster = new Map<string, string>();
   private hunterTargets: string[] = [];
+  private guardTargets: string[] = [];
   private captainTargets: string[] = [];
 
   constructor(phone: Phone, role: Role, random: Random) {
@@ -151,6 +154,11 @@ class CarelessPlayer {
       this.hunterTargets = targets.map((target) => target.socketId);
     }
 
+    if (event === 'guard:pick-required') {
+      const [targets] = this.phone.last('guard:pick-required');
+      this.guardTargets = targets.map((target) => target.socketId);
+    }
+
     if (event === 'captain:pick-required') {
       const [targets] = this.phone.last('captain:pick-required');
       this.captainTargets = targets.map((target) => target.socketId);
@@ -184,6 +192,10 @@ class CarelessPlayer {
 
       if (pendingPrompt?.kind === 'HUNTER') {
         this.hunterTargets = pendingPrompt.targets.map((t) => t.socketId);
+      }
+
+      if (pendingPrompt?.kind === 'GUARD') {
+        this.guardTargets = pendingPrompt.targets.map((t) => t.socketId);
       }
 
       if (pendingPrompt?.kind === 'CAPTAIN') {
@@ -226,6 +238,7 @@ class CarelessPlayer {
       ],
       'alert:player-is-lover': [],
       'seer:pick-required': [target],
+      'guard:pick-required': [pickFrom(this.guardTargets, this.random)],
       // They look at the lowest socket ID, or could never agree by chance
       'werewolf:pick-required': [this.agreedVictim()],
       'witch:can-heal': [],

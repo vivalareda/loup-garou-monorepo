@@ -16,6 +16,9 @@ export const CLIPS = [
 
   'seer/wakes-up',
   'seer/falls-asleep',
+  // Only with the optional role
+  'guard/wakes-up',
+  'guard/falls-asleep',
   'werewolves/wake-up',
   'werewolves/fall-asleep',
 
@@ -71,6 +74,8 @@ export const CLIPS = [
   'night/village-falls-asleep-short',
   'seer/wakes-up-short',
   'seer/falls-asleep-short',
+  'guard/wakes-up-short',
+  'guard/falls-asleep-short',
   'werewolves/wake-up-short',
   'werewolves/fall-asleep-short',
   'witch/wakes-up-to-a-victim-short',
@@ -89,6 +94,8 @@ export const SHORT_CLIPS: Partial<Record<Clip, Clip>> = {
   'night/village-falls-asleep': 'night/village-falls-asleep-short',
   'seer/wakes-up': 'seer/wakes-up-short',
   'seer/falls-asleep': 'seer/falls-asleep-short',
+  'guard/wakes-up': 'guard/wakes-up-short',
+  'guard/falls-asleep': 'guard/falls-asleep-short',
   'werewolves/wake-up': 'werewolves/wake-up-short',
   'werewolves/fall-asleep': 'werewolves/fall-asleep-short',
   'witch/wakes-up-to-a-victim': 'witch/wakes-up-to-a-victim-short',

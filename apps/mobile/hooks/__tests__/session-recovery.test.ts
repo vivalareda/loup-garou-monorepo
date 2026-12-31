@@ -156,6 +156,25 @@ describe('applyGameSnapshot', () => {
     });
   });
 
+  it('gives the guard their choice back', () => {
+    const targets = [{ name: 'Wolf', socketId: 'wolf-sid' }];
+
+    applyGameSnapshot(
+      {
+        ...baseSnapshot,
+        phase: 'GUARD',
+        pendingPrompt: { kind: 'GUARD', targets },
+      },
+      router,
+      sessions
+    );
+
+    expect(useGameStore.getState().guardTargets).toEqual(targets);
+    expect(useModalStore.getState().modalState).toMatchObject({
+      type: 'GUARD',
+    });
+  });
+
   it('gives the captain their star and their choice back', () => {
     const targets = [{ name: 'Wolf', socketId: 'wolf-sid' }];
 

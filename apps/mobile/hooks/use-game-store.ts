@@ -24,6 +24,7 @@ const PHASE_PROMPT_MODALS: Partial<Record<GamePhase, string[]>> = {
   CUPID: ['CUPID'],
   LOVERS: ['LOVER'],
   SEER: ['SEER', 'SEER-RESULT'],
+  GUARD: ['GUARD'],
   WEREWOLF: ['WEREWOLVES'],
   'WITCH-HEAL': ['WITCH-HEAL'],
   'WITCH-POISON': ['WITCH-POISON'],
@@ -73,6 +74,8 @@ type GameData = {
   werewolvesVictim: string | null;
   /** Who the hunter may take along (from the server). */
   hunterTargets: PlayerListItem[];
+  /** Who the guard may protect tonight (from the server). */
+  guardTargets: PlayerListItem[];
   /** This player is the captain: only their own phone knows. */
   isCaptain: boolean;
   /** The tied players the captain chooses among (from the server). */
@@ -107,6 +110,7 @@ type GameState = GameData & {
   setNews: (news: VillageNews | null) => void;
   setWerewolvesVictim: (victimName: string | null) => void;
   setHunterTargets: (targets: PlayerListItem[]) => void;
+  setGuardTargets: (targets: PlayerListItem[]) => void;
   setIsCaptain: (isCaptain: boolean) => void;
   setCaptainTargets: (targets: PlayerListItem[]) => void;
   setArePowersLost: (arePowersLost: boolean) => void;
@@ -144,6 +148,7 @@ const createInitialGameState = (): GameData => ({
   hasNarrator: null,
   werewolvesVictim: null,
   hunterTargets: [],
+  guardTargets: [],
   isCaptain: false,
   captainTargets: [],
   arePowersLost: false,
@@ -183,6 +188,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   setNews: (news) => set({ news }),
   setWerewolvesVictim: (victimName) => set({ werewolvesVictim: victimName }),
   setHunterTargets: (targets) => set({ hunterTargets: targets }),
+  setGuardTargets: (targets) => set({ guardTargets: targets }),
   setIsCaptain: (isCaptain) => set({ isCaptain }),
   setCaptainTargets: (targets) => set({ captainTargets: targets }),
   setArePowersLost: (arePowersLost) => set({ arePowersLost }),
@@ -348,6 +354,13 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   getPlayerNameFromSid: (socketId: string) => {
     const { playersList } = get();
+    const self = usePlayerStore.getState().player;
+
+    // The roster leaves this player out, but the guard may protect themself
+    if (self?.socketId === socketId) {
+      return self.name;
+    }
+
     const foundPlayer = playersList.find((p) => p.socketId === socketId);
 
     if (!foundPlayer) {

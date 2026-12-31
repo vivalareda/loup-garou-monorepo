@@ -96,6 +96,11 @@ const act = (
     if (target) client.socket.emit('day:player-voted', target.socketId);
   } else if (prompt.kind === 'SEER') {
     if (target) client.socket.emit('seer:picked-player', target.socketId);
+  } else if (prompt.kind === 'GUARD') {
+    const { targets } = prompt;
+    const ward = targets[Math.floor(Math.random() * targets.length)];
+
+    if (ward) client.socket.emit('guard:picked-player', ward.socketId);
   } else if (prompt.kind === 'WITCH-HEAL') {
     client.socket.emit('witch:skipped-heal');
   } else if (prompt.kind === 'WITCH-POISON') {
@@ -160,6 +165,7 @@ function startAgent(name: string) {
     'cupid:pick-required',
     'alert:player-is-lover',
     'seer:pick-required',
+    'guard:pick-required',
     'werewolf:pick-required',
     'witch:can-heal',
     'witch:pick-poison-player',

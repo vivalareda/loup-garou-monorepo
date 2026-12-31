@@ -9,6 +9,7 @@ export const ROLES: Record<Role, { label: string }> = {
   HUNTER: { label: 'Chasseur' },
   SEER: { label: 'Voyante' },
   ELDER: { label: 'Ancien' },
+  GUARD: { label: 'Salvateur' },
 };
 
 /** "Sans limite", "5 min", "1 min 30", "45 s". */

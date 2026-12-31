@@ -7,6 +7,7 @@ export type MockPrompt = {
     | 'CUPID'
     | 'LOVER'
     | 'SEER'
+    | 'GUARD'
     | 'WEREWOLF'
     | 'WITCH-HEAL'
     | 'WITCH-POISON'
@@ -88,6 +89,16 @@ function answer(player: MockPlayer, store: MockPlayerStore) {
 
       if (target) {
         store.pickSeerTarget(id, target);
+      }
+
+      break;
+    }
+
+    case 'GUARD': {
+      const target = pickOne(player.guardTargets);
+
+      if (target) {
+        store.protectAsGuard(id, target);
       }
 
       break;

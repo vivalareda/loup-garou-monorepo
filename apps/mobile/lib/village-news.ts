@@ -11,10 +11,13 @@ export function tallyVotes(votes: readonly DayVote[]): VoteTally[] {
     votersOf.set(targetName, [...(votersOf.get(targetName) ?? []), voterName]);
   }
 
-  return Array.from(votersOf, ([targetName, voterNames]) => ({
+  const tallies = Array.from(votersOf, ([targetName, voterNames]) => ({
     targetName,
     voterNames,
-  })).toSorted((a, b) => b.voterNames.length - a.voterNames.length);
+  }));
+
+  // oxlint-disable-next-line unicorn/no-array-sort -- sorts the fresh array built above; Hermes, the phones' engine, has no toSorted(): calling it crashes the app
+  return tallies.sort((a, b) => b.voterNames.length - a.voterNames.length);
 }
 
 /** "Mort cette nuit", "Morts aujourd’hui"… above their names. */

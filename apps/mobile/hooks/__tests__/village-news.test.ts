@@ -1,8 +1,22 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatTimeLimit } from '@/lib/game-labels';
 import { deathsTitle, tallyVotes } from '@/lib/village-news';
 
 describe('tallyVotes', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('works on Hermes, which has no toSorted()', () => {
+    vi.spyOn(Array.prototype, 'toSorted').mockImplementation(() => {
+      throw new TypeError('undefined is not a function');
+    });
+
+    expect(tallyVotes([{ voterName: 'Ann', targetName: 'Bob' }])).toEqual([
+      { targetName: 'Bob', voterNames: ['Ann'] },
+    ]);
+  });
+
   it('groups the voters by target, the most voted first', () => {
     const votes = ['Ann>Bob', 'Bob>Carl', 'Carl>Dan', 'Dan>Carl', 'Eve>Carl'];
 

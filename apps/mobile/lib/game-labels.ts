@@ -11,6 +11,7 @@ export const ROLES: Record<Role, { label: string }> = {
   ELDER: { label: 'Ancien' },
   GUARD: { label: 'Salvateur' },
   SCAPEGOAT: { label: 'Bouc émissaire' },
+  VILLAGE_IDIOT: { label: 'Idiot du village' },
 };
 
 /** "Sans limite", "5 min", "1 min 30", "45 s". */

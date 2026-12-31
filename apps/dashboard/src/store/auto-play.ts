@@ -170,7 +170,9 @@ function answer(player: MockPlayer, store: MockPlayerStore) {
     }
 
     case 'DAY-VOTE': {
-      const target = pickOne(others);
+      const target = pickOne(
+        others.filter(({ name }) => name !== player.pardonedIdiotName)
+      );
 
       if (target) {
         store.voteDayPlayer(id, target);

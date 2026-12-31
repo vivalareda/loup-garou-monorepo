@@ -32,11 +32,11 @@ export type WitchStrategy = 'always' | 'never' | 'random';
 export interface SimOptions {
   playerCount?: number;
   playerNames?: string[];
+  /** The optional roles to deal. None by default. */
+  optionalRoles?: readonly Role[];
   /** Force this player NAME to be the HUNTER via DEV_FORCE_HUNTER. */
   forceHunterName?: string | null;
   lovers?: LoversSpec;
-  /** The optional roles to deal, none by default. */
-  optionalRoles?: readonly Role[];
   witchHealStrategy?: WitchStrategy;
   witchPoisonStrategy?: WitchStrategy;
   /** Max night rounds before giving up (safety cap). */
@@ -470,8 +470,11 @@ export class GameSimulator {
 
     // Day vote: every player who may vote chooses a single random target, or
     // now and then half of them another one, for the scapegoat or the captain
-    // to settle the tie.
-    const alive = this.game.getAlivePlayers();
+    // to settle the tie. Nobody votes for a pardoned idiot.
+    const alive = this.game
+      .getAlivePlayers()
+      .filter((player) => player.canVoteByDay);
+
     const voters = this.game.getVoters();
     const target = this.pickDayVoteTarget(alive);
 

@@ -70,4 +70,10 @@ describe('describeTie', () => {
       'Égalité entre Ann et Bob. Carl, le bouc émissaire, a payé pour tout le monde.'
     );
   });
+
+  it('names the pardoned idiot, who is not eliminated', () => {
+    expect(describeTie(news({ pardonedIdiotName: 'Bob' }))).toBe(
+      'Égalité entre Ann et Bob : Bob est désigné.'
+    );
+  });
 });

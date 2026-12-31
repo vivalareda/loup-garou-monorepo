@@ -46,6 +46,12 @@ const GAMES = [
     isVillageSplit: true,
   })),
   ...SEEDS.map((seed) => ({
+    seed: 200 + seed,
+    playerCount: 7 + (seed % 6),
+    optionalRoles: ['VILLAGE_IDIOT'] satisfies Role[],
+    isVillageSplit: false,
+  })),
+  ...SEEDS.map((seed) => ({
     seed: 1000 + seed,
     playerCount: 6 + (seed % 9),
     optionalRoles: EVERY_OPTIONAL_ROLE,

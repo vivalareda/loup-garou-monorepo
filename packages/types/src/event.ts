@@ -75,6 +75,8 @@ export type PlayerGameSnapshot = {
   news?: VillageNews;
   /** This player is the captain. */
   isCaptain?: true;
+  /** The village idiot, once pardoned: everyone knows them until the end. */
+  pardonedIdiotName?: string;
   /** What the lobby's creator chose. */
   settings?: LobbySettings;
   /** Everyone was told that the villagers lost their powers, for good. */
@@ -118,6 +120,8 @@ export type VillageNews = {
   tieScapegoatName?: string;
   /** Absent when everybody votes. */
   voteLimit?: VoteLimit;
+  /** Whom today's vote was about to kill: the village idiot, who lives on. */
+  pardonedIdiotName?: string;
 };
 
 /**
@@ -218,6 +222,9 @@ export type ServerToClientEvents = EventMap<{
   // The scapegoat chose tomorrow's voters. Sent again when one of them dies,
   // and at the next dawn, for that day
   'day:vote-limited': (limit: VoteLimit) => void;
+  // The vote or the captain condemned the village idiot: they live on, but no
+  // longer vote and can't be voted for
+  'day:idiot-pardoned': (playerName: string) => void;
   // Everyone who died since dawn, resent whole each time someone more does
   // (the vote's victim, then a lover, then the hunter's target)
   'day:deaths-announced': (deaths: DeathInfo[]) => void;
@@ -358,6 +365,7 @@ const serverEventNames: Record<keyof ServerToClientEvents, true> = {
   'day:vote-tie': true,
   'day:scapegoat-pays': true,
   'day:vote-limited': true,
+  'day:idiot-pardoned': true,
   'day:deaths-announced': true,
   'hunter:pick-required': true,
   'captain:badge-changed': true,

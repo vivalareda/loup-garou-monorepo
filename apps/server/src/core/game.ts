@@ -134,6 +134,7 @@ export class Game {
       player.role = null;
       player.isAlive = true;
       player.hasLeft = false;
+      player.isPardoned = false;
     }
   }
 
@@ -343,6 +344,7 @@ export class Game {
     const candidates = this.getAlivePlayers().filter(
       (player) =>
         player.canBeCaptain &&
+        !player.isPardoned &&
         !this.deathManager.isInDeathQueue(player.getSocketId())
     );
 
@@ -357,7 +359,9 @@ export class Game {
 
   /** The living captain, if their phone can still ask them to settle a tie. */
   getCaptain() {
-    return this.captain?.isAlive && this.captain.canBeCaptain
+    return this.captain?.isAlive &&
+      this.captain.canBeCaptain &&
+      !this.captain.isPardoned
       ? this.captain
       : null;
   }
@@ -390,7 +394,7 @@ export class Game {
   /** Whether `player` may take part in today's vote. */
   mayVote(player: Player) {
     return (
-      player.isAlive &&
+      player.canVoteByDay &&
       (this.chosenVoters?.day !== 'today' ||
         this.chosenVoters.voters.includes(player))
     );
@@ -401,9 +405,14 @@ export class Game {
     return this.getAlivePlayers().filter((player) => this.mayVote(player));
   }
 
-  /** Whether some of the living may not vote today. */
+  /**
+   * Whether the scapegoat's choice keeps some of the living from voting today.
+   * The pardoned idiot, who never votes again, doesn't count.
+   */
   isVoteLimited() {
-    return this.getVoters().length < this.getAlivePlayers().length;
+    return this.getAlivePlayers().some(
+      (player) => player.canVoteByDay && !this.mayVote(player)
+    );
   }
 
   /** Whether everyone who may vote today is dead or gone. */
@@ -958,6 +967,28 @@ export class Game {
     this.io.emit('day:scapegoat-pays', dayVoteTie, tieScapegoatName);
   }
 
+  /**
+   * The village condemned its idiot: everyone is told who they are. They live
+   * on, but no longer vote, can't be voted for and are never captain again.
+   */
+  pardonIdiot(player: Player) {
+    player.isPardoned = true;
+    const { tieCaptainName: _, ...news } = this.news ?? noNews();
+    this.news = { ...news, pardonedIdiotName: player.getName() };
+    this.io.emit('day:idiot-pardoned', player.getName());
+
+    if (this.captain === player) {
+      this.renewCaptain();
+    }
+  }
+
+  /** The village idiot, once everyone knows them. */
+  getPardonedIdiot() {
+    const idiot = this.getSpecialRolePlayer('VILLAGE_IDIOT');
+
+    return idiot?.isPardoned ? idiot : null;
+  }
+
   /** The day's news as `player` may read it. */
   getNewsFor(player: Player): VillageNews | null {
     return (
@@ -1253,6 +1284,16 @@ export class Game {
       expectedVoters.every((player) =>
         this.dayVotes.hasVote(player.getSocketId())
       )
+    );
+  }
+
+  /**
+   * Nobody is left to wait for, not even those in their grace period: the
+   * last one without a vote is gone.
+   */
+  isDayVoteComplete() {
+    return this.getVoters().every((player) =>
+      this.dayVotes.hasVote(player.getSocketId())
     );
   }
 

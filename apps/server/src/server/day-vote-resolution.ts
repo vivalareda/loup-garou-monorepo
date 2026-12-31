@@ -218,7 +218,9 @@ export class DayVoteResolution {
   }
 
   private possibleVoters({ scapegoat }: ScapegoatChoice) {
-    return this.game.getAlivePlayers().filter((player) => player !== scapegoat);
+    return this.game
+      .getAlivePlayers()
+      .filter((player) => player.canVoteByDay && player !== scapegoat);
   }
 
   private endScapegoatChoice(voters: readonly Player[]) {
@@ -481,6 +483,14 @@ export class DayVoteResolution {
   /** Eliminates `player`, whose name the table says, and whoever follows. */
   private condemn(player: Player): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
+      if (player.getRole() === 'VILLAGE_IDIOT' && !this.game.arePowersLost()) {
+        this.game.pardonIdiot(player);
+        yield* this.play('day/idiot-is-pardoned');
+        yield* pause(resolveVerdictPauseMs());
+
+        return;
+      }
+
       this.killPlayer(player, 'DAY_VOTE');
       yield* this.play('day/someone-is-condemned');
       yield* pause(resolveVerdictPauseMs());

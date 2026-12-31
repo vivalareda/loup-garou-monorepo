@@ -20,6 +20,7 @@ const ROLE_BADGE_CLASSES: Record<Role, string> = {
   VILLAGER: 'bg-green-100 text-green-800',
   ELDER: 'bg-lime-100 text-lime-800',
   GUARD: 'bg-sky-100 text-sky-800',
+  VILLAGE_IDIOT: 'bg-lime-100 text-lime-800',
 };
 
 function getStatusClassName(

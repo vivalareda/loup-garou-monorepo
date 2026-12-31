@@ -25,6 +25,7 @@ export default function GameInterface() {
     loverPartnerName,
     isCaptain,
     arePowersLost,
+    pardonedIdiotName,
     news,
   } = useGameStore();
 
@@ -80,6 +81,7 @@ export default function GameInterface() {
             arePowersLost={arePowersLost}
             availableHeight={cardRoom}
             isCaptain={isCaptain}
+            isPardonedIdiot={player.name === pardonedIdiotName}
             loverPartnerName={loverPartnerName}
             role={player.role}
           />
@@ -92,7 +94,12 @@ export default function GameInterface() {
           {news && !hasVoted && (
             <VillageNewsPanel
               news={news}
-              readerName={isAlive ? player.name : undefined}
+              // The pardoned idiot, who never votes, is told so already
+              readerName={
+                isAlive && player.name !== pardonedIdiotName
+                  ? player.name
+                  : undefined
+              }
             />
           )}
           {canStartVote && (

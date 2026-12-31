@@ -124,8 +124,8 @@ export class EventsActions {
 
   /**
    * Records a vote and resolves the day once it was the last one. Returns
-   * false when the vote was refused (either player is dead or unknown, or the
-   * scapegoat did not choose the voter).
+   * false when the vote was refused (either player is dead, pardoned or
+   * unknown, or the scapegoat did not choose the voter).
    */
   async handleDayVote(voterSid: string, targetPlayer: string) {
     const voter = this.game.getPlayerBySocketId(voterSid);
@@ -140,9 +140,9 @@ export class EventsActions {
 
     const target = this.game.getPlayerBySocketId(targetPlayer);
 
-    if (!target || !target.isAlive) {
+    if (!target?.canVoteByDay) {
       console.warn(
-        `day:player-voted rejected: target ${targetPlayer} not alive or not found`
+        `day:player-voted rejected: target ${targetPlayer} not alive, pardoned or not found`
       );
 
       return false;

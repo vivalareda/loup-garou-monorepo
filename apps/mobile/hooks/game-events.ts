@@ -197,10 +197,11 @@ export function registerGameEventListeners(
 
   socket.on('day:voting-phase-start', () => {
     // Announced to the whole room, even to those on the join screen; the
-    // dead only watch
+    // dead only watch, as does the idiot the village pardoned
     const { player, isAlive } = usePlayerStore.getState();
+    const { pardonedIdiotName } = useGameStore.getState();
 
-    if (player && isAlive) {
+    if (player && isAlive && player.name !== pardonedIdiotName) {
       setModalState({ type: 'DAY-VOTE', open: true });
     }
   });

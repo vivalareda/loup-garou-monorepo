@@ -17,6 +17,7 @@ export function describeTie({
   dayDeaths,
   tieCaptainName,
   tieScapegoatName,
+  pardonedIdiotName,
 }: VillageNews) {
   if (dayVoteTie.length === 0) {
     return null;
@@ -38,6 +39,11 @@ export function describeTie({
 
   if (victim) {
     return `${tie} : ${victim.playerName} est éliminé.`;
+  }
+
+  // What becomes of them is told below it
+  if (pardonedIdiotName !== undefined) {
+    return `${tie} : ${pardonedIdiotName} est désigné.`;
   }
 
   if (tieCaptainName === undefined) {

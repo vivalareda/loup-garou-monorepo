@@ -95,6 +95,21 @@ describe('registerGameEventListeners', () => {
     expect(useModalStore.getState().modalState.open).toBe(false);
   });
 
+  it('no longer asks the idiot the village pardoned to vote', () => {
+    register();
+    useGameStore.getState().initializeSocketListeners(server.socket);
+    usePlayerStore.getState().setPlayer(alice);
+
+    server.send('day:idiot-pardoned', 'Bob');
+    server.send('day:voting-phase-start');
+    expect(useModalStore.getState().modalState.open).toBe(true);
+
+    useModalStore.getState().closeModal();
+    server.send('day:idiot-pardoned', 'Alice');
+    server.send('day:voting-phase-start');
+    expect(useModalStore.getState().modalState.open).toBe(false);
+  });
+
   it('never asks someone who has not joined to vote', () => {
     register();
 
@@ -249,6 +264,7 @@ describe('registerGameEventListeners', () => {
       pendingRedirect: true,
       gameResult: gameEndResult,
       isCaptain: true,
+      pardonedIdiotName: 'Bob',
     });
     useModalStore.getState().setModalState({ type: 'DAY-VOTE', open: true });
 
@@ -264,6 +280,7 @@ describe('registerGameEventListeners', () => {
     expect(gameState.pendingRedirect).toBe(false);
     expect(gameState.gameResult).toBeNull();
     expect(gameState.isCaptain).toBe(false);
+    expect(gameState.pardonedIdiotName).toBeNull();
 
     expect(usePlayerStore.getState().player).toBeNull();
     expect(usePlayerStore.getState().isAlive).toBe(true);

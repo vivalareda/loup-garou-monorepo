@@ -82,9 +82,11 @@ beats, some things only exist on the TV and `perform.py` ignores them:
   `werewolves/fall-asleep`
 - the `reveal` effect turns over the cards of the dead. The game sends whose they
   are, and the `roles` of the acting file only serve to film it
-  (`ROLES=SEER,WITCH`). `day/scapegoat-pays` is always about the same card: the
-  game sends none, and its acting file names it. A role needs a face to have a
-  card: `FACES`, in `reveal.js`
+  (`ROLES=SEER,WITCH`). `day/scapegoat-pays` and `day/idiot-is-pardoned` are
+  always about the same card: the game sends none, and their acting files name
+  it. Without a `burn` cue, the card stays whole: its player lives. Faces are in
+  `card-faces.jpg`, or in a file of their own that `FACES` names
+  (`apps/tv/src/effects/reveal.js`)
 - `"sky": [{ "at", "over", "sun", "stars" }]` moves the sky, from night
   (`"sun": 0`) to day. It stays there for the next clips
 - `"sounds": [{ "name", "at", "volume" }]` plays things from `sounds/` over his

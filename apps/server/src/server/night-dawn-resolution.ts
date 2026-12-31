@@ -196,26 +196,24 @@ export class NightDawnResolution {
         );
       }
 
-      yield* this.announceDay(debateClip);
+      // Nobody has anyone to vote for: nothing to debate or to call for
+      if (this.game.isVotePointless()) {
+        gameActions.startDayVote();
+
+        return;
+      }
+
+      yield* this.segmentsManager.audioManager.playAudio(
+        gameActions.hasDebate() ? debateClip : 'day/vote-begins'
+      );
+
+      if (this.game.isVoteLimited()) {
+        yield* this.segmentsManager.audioManager.playAudio(
+          'day/only-the-chosen-vote'
+        );
+      }
+
       gameActions.openDay();
-    });
-  }
-
-  /** What comes next, and who alone may vote if the scapegoat chose. */
-  private announceDay(debateClip: Clip): Effect.Effect<void> {
-    return Effect.gen({ self: this }, function* () {
-      const audioManager = this.segmentsManager.audioManager;
-      const isVotePointless = this.game.isVotePointless();
-
-      if (this.segmentsManager.getGameActions().hasDebate()) {
-        yield* audioManager.playAudio(debateClip);
-      } else if (!isVotePointless) {
-        yield* audioManager.playAudio('day/vote-begins');
-      }
-
-      if (this.game.isVoteLimited() && !isVotePointless) {
-        yield* audioManager.playAudio('day/only-the-chosen-vote');
-      }
     });
   }
 

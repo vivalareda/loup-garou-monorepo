@@ -36,6 +36,7 @@ const FACES = {
   ELDER: { tint: '#adba49', file: './card-face-elder.jpg' },
   GUARD: { tint: '#487aff', file: './card-face-guard.jpg' },
   SCAPEGOAT: { tint: '#c3c24c', file: './card-face-scapegoat.jpg' },
+  VILLAGE_IDIOT: { tint: '#bfd24a', file: './card-face-village-idiot.jpg' },
 };
 
 const tintOf = (role) => FACES[role].tint ?? FACES[role];

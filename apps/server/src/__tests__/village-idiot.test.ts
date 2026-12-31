@@ -93,11 +93,17 @@ async function vote(
   await vi.advanceTimersByTimeAsync(0);
 }
 
-/** The village condemns its idiot, and is told who they are. */
-async function pardon(table: Table) {
+/** The village condemns its idiot, and the narrator starts to say so. */
+async function condemnIdiot(table: Table) {
   await vote(table, [table.phone(IDIOT)]);
   await vi.advanceTimersByTimeAsync(CLIP_MS);
   expect(lastClip(table)).toBe('day/idiot-is-pardoned');
+}
+
+/** The village condemns its idiot, and is told who they are. */
+async function pardon(table: Table) {
+  await condemnIdiot(table);
+  await vi.advanceTimersByTimeAsync(CLIP_MS);
 }
 
 const lastClip = (table: Table) => table.clips.at(-1);
@@ -111,12 +117,15 @@ const isToldCaptain = (phone: Phone) =>
 
 beforeEach(() => {
   vi.useFakeTimers();
+  // The village has a moment to read the news before night falls
+  vi.stubEnv('VERDICT_PAUSE_MS', '4000');
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 });
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
@@ -124,9 +133,9 @@ describe('the village idiot, voted out', () => {
   it('is revealed to everyone and lives on, and night falls', async () => {
     const table = seatTable(ROLES);
     await playUntilVote(table);
-    await vote(table, [table.phone(IDIOT)]);
+    await condemnIdiot(table);
 
-    // Not a word while the narrator says that the village has chosen
+    // Not a word before the narrator has said it
     await vi.advanceTimersByTimeAsync(CLIP_MS - 100);
     expect(table.phone(0).count('day:idiot-pardoned')).toBe(0);
 
@@ -232,11 +241,12 @@ describe('the village idiot, voted out', () => {
     await playUntilVote(table);
     const idiot = table.phone(IDIOT);
     vi.stubEnv('DISCONNECT_GRACE_MS', '2000');
-    await pardon(table);
+    await condemnIdiot(table);
     idiot.drop();
     await table.untilPhase('SEER');
     vi.unstubAllEnvs();
     expect(table.livingNames()).not.toContain('p6');
+    expect(table.phone(0).count('day:idiot-pardoned')).toBe(0);
     expect(
       table
         .phone(0)
@@ -256,6 +266,7 @@ describe('the village idiot, condemned by the captain', () => {
     captain.send('captain:picked-player', table.phone(IDIOT).sid);
     await vi.advanceTimersByTimeAsync(0);
     expect(lastClip(table)).toBe('day/idiot-is-pardoned');
+    await vi.advanceTimersByTimeAsync(CLIP_MS);
     expect(table.phone(0).last('day:idiot-pardoned')).toEqual(['p6']);
 
     // The captain's name is not shown any more
@@ -372,9 +383,9 @@ describe('the days after the pardon', () => {
 
 describe('the village idiot dies like anyone else', () => {
   it.each([
-    ['the werewolves', 'WEREWOLVES'],
-    ['the witch', 'WITCH_POISON'],
-  ])('of %s, before their reveal', async (_, cause) => {
+    ['the werewolves', 'WEREWOLVES', 'reveal/village-idiot'],
+    ['the witch', 'WITCH_POISON', 'reveal/several'],
+  ])('of %s, before their reveal', async (_, cause, reveal) => {
     const table = seatTable(ROLES);
     const idiot = table.phone(IDIOT);
     await playUntilVote(
@@ -387,7 +398,8 @@ describe('the village idiot dies like anyone else', () => {
         .last('night:deaths-announced')[0]
         .find((death) => death.playerName === 'p6')?.cause
     ).toBe(cause);
-    // Their role stays as secret as any dead player's
+    // The narrator turns their card over, as anyone's
+    expect(table.clips).toContain(reveal);
     expect(table.phone(0).count('day:idiot-pardoned')).toBe(0);
   });
 
@@ -399,6 +411,9 @@ describe('the village idiot dies like anyone else', () => {
     await table.untilPhase('SEER');
     await playNight(table, { victim: idiot });
     expect(table.livingNames()).not.toContain('p6');
+    // Everyone knows that card already
+    expect(table.clips).toContain('reveal/pardoned-idiot');
+    expect(table.clips).not.toContain('reveal/village-idiot');
   });
 
   it('of the hunter’s shot, on the day after', async () => {
@@ -452,7 +467,13 @@ describe('a game around the village idiot', () => {
     await table.untilPrompted(wolf, 'werewolf:pick-required');
     expect(table.livingNames()).toEqual(['p0', 'p6']);
     expect(wolf.count('day:voting-phase-start')).toBe(asked);
-    expect(table.clips).toContain('day/nobody-is-executed');
+    // No debate, and no call to vote
+    expect(table.clips.slice(table.clips.lastIndexOf('reveal/cupid'))).toEqual([
+      'reveal/cupid',
+      'day/nobody-is-executed',
+      'night/village-falls-asleep-short',
+      expect.stringContaining('werewolves/'),
+    ]);
 
     wolf.send('werewolf:player-voted', table.phone(IDIOT).sid);
     await table.untilPhase('FINISHED');

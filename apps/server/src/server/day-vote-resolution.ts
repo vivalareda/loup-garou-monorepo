@@ -489,8 +489,14 @@ export class DayVoteResolution {
   private condemn(player: Player): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
       if (player.getRole() === 'VILLAGE_IDIOT' && !this.game.arePowersLost()) {
-        this.game.pardonIdiot(player);
         yield* this.play('day/idiot-is-pardoned');
+
+        // The phones don't give away what the narrator is about to say. They
+        // may have left for good meanwhile
+        if (player.isAlive) {
+          this.game.pardonIdiot(player);
+        }
+
         yield* pause(resolveVerdictPauseMs());
 
         return;

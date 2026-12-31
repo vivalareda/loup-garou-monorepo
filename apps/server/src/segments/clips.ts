@@ -61,6 +61,9 @@ export const CLIPS = [
   'reveal/elder',
   'reveal/guard',
   'reveal/scapegoat',
+  'reveal/village-idiot',
+  // The same once the village has pardoned them: everyone knew who they were
+  'reveal/pardoned-idiot',
   'reveal/lovers',
   'reveal/hunter-and-target',
   'reveal/hunter-lover-and-target',
@@ -83,7 +86,7 @@ export const CLIPS = [
   // player dies, or they choose among the others
   'day/captain-is-spared',
   // Instead of `someone-is-condemned`, after a vote or the captain's choice:
-  // the condemned is the village idiot, who lives on
+  // the condemned is the village idiot, who lives on. Turns their card over
   'day/idiot-is-pardoned',
   // Instead of all of these, when the scapegoat dies for the tied players: their
   // card turns over meanwhile, and they choose who votes tomorrow

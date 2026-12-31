@@ -243,15 +243,19 @@ Roles the creator may turn on, listed in `OPTIONAL_ROLES` (`packages/types/src/r
 
 #### Village Idiot (`VILLAGE_IDIOT`)
 1. When the village condemns them, by its vote or by the captain's choice after
-   a tie, everyone is told who they are and they live on: nobody dies, and night
-   falls (`day:idiot-pardoned`, then `pardonedIdiotName` in `game:snapshot`)
+   a tie, the narrator turns their card over and they live on: nobody dies, and
+   night falls. The phones say it only after him (`day:idiot-pardoned`, then
+   `pardonedIdiotName` in `game:snapshot`)
 2. From then on they neither vote nor can be voted for
-   (`Player.canVoteByDay`), and the vote doesn't wait for them. They still take
-   part in the debate
+   (`Player.canVoteByDay`), and the vote doesn't wait for them
 3. If they were the captain, another one is drawn at once, and they are never
    captain again
-4. Everything else kills them like anyone else, and they count as a living
-   villager for the victory conditions
+4. Everything else kills them like anyone else. If they had been pardoned, the
+   narrator has another line for their card, which everyone knows already
+5. They count as a living villager for the victory conditions. When only a
+   werewolf is left with a pardoned one, nobody can be voted for
+   (`Game.isVotePointless`): the day ends without a debate or a vote, and the
+   werewolf eats them the next night
 
 ### Lobby Settings
 The creator's options (`LobbySettings`), all optional. The server checks them, and a missing one has its default:
@@ -339,8 +343,8 @@ An optional role.
    part in the debate and can still be voted for. The narrator says
    that the vote is limited (`day/only-the-chosen-vote`) as the debate begins,
    or as the vote opens when there is no debate
-5. When none of the chosen players is left to vote, nobody is executed, and the
-   narrator does not call the vote
+5. When none of the chosen players is left to vote, the day ends without a debate
+   or a vote, and nobody is executed
 6. Two chosen players can tie: the captain settles it, even without the right to
    vote
 

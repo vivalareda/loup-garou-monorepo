@@ -49,9 +49,9 @@ export function crashOnMissingClips(narrator: Narrator, audioDir = AUDIO_DIR) {
   check(CLIPS);
   const play = narrator.play.bind(narrator);
 
-  narrator.play = (clip) => {
+  narrator.play = (clip, roles) => {
     check([clip]);
 
-    return play(clip);
+    return play(clip, roles);
   };
 }

@@ -1,0 +1,93 @@
+{
+  "sky": [
+    {
+      "at": 0.2,
+      "sun": 0.2,
+      "over": 1.5
+    },
+    {
+      "at": 4.6,
+      "sun": 0.6,
+      "over": 1.5
+    }
+  ],
+  "sounds": [
+    {
+      "name": "card-turn",
+      "at": 3.4,
+      "volume": 0.8
+    }
+  ],
+  "effects": [
+    {
+      "name": "reveal",
+      "cues": {
+        "roles": ["WEREWOLF"],
+        "show": 0.3,
+        "stage": 1.2,
+        "turn": 4.5,
+        "aside": 5.31,
+        "burn": 8.87
+      }
+    }
+  ],
+  "beats": [
+    {
+      "from": 0.3,
+      "to": 9.72,
+      "in": 0.4,
+      "out": 0.6,
+      "palm": 1
+    },
+    {
+      "from": 0.4,
+      "to": 1.4,
+      "gaze": [-31, -4],
+      "head": [3, -4, -15],
+      "browOuterUp": 0.4
+    },
+    {
+      "from": 1.7,
+      "to": 4.4,
+      "in": 0.4,
+      "gaze": [0, -4],
+      "head": [4, 0, 0],
+      "lean": 0.9,
+      "browDown": 0.4,
+      "eyeSquint": 0.2
+    },
+    {
+      "from": 4.45,
+      "to": 5.6,
+      "in": 0.12,
+      "gaze": [0, 0],
+      "head": [-4, 0, 0],
+      "eyeWide": 0.7,
+      "browOuterUp": 0.6
+    },
+    {
+      "from": 5.96,
+      "to": 7.39,
+      "gaze": [-31, 2],
+      "head": [0, -4, -16],
+      "mouthSmile": 0.45,
+      "browOuterUp": 0.25
+    },
+    {
+      "from": 7.44,
+      "to": 8.82,
+      "gaze": [0, 0],
+      "head": [5, 5, 2],
+      "lean": 1,
+      "browDown": 0.5,
+      "mouthSmile": 0.3
+    },
+    {
+      "from": 8.92,
+      "to": 10.12,
+      "gaze": [-31, 4],
+      "head": [-1, -4, -14],
+      "lids": 0.2
+    }
+  ]
+}

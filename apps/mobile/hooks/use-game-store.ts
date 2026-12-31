@@ -52,6 +52,11 @@ type GameData = {
   playersList: LobbyPlayer[];
   villagersList: PlayerListItem[];
   roleAssigned: Role | null;
+  /**
+   * The role was just dealt and its card never turned: the first turn is the
+   * reveal. Back from a disconnection, only what the phone still knows counts.
+   */
+  isRoleUnseen: boolean;
 
   // Werewolf voting state
   werewolfVotes: WerewolvesVoteState;
@@ -98,6 +103,7 @@ type GameData = {
 type GameState = GameData & {
   // Existing actions
   setRoleAssigned: (role: Role) => void;
+  markRoleSeen: () => void;
   setPlayersList: (players: LobbyPlayer[]) => void;
   addPlayer: (player: PlayerListItem) => void;
   setVillagersList: (villagers: PlayerListItem[]) => void;
@@ -139,6 +145,7 @@ const createInitialGameState = (): GameData => ({
   playersList: [],
   villagersList: [],
   roleAssigned: null,
+  isRoleUnseen: false,
   werewolfVotes: {},
   werewolfVoters: {},
   currentPhase: 'LOBBY',
@@ -167,6 +174,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     set(() => ({
       roleAssigned: role,
     })),
+  markRoleSeen: () => set({ isRoleUnseen: false }),
   setPlayersList: (players: LobbyPlayer[]) =>
     set(() => ({
       playersList: players,
@@ -239,7 +247,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     });
 
     socket.on('player:role-assigned', (role) => {
-      set({ roleAssigned: role });
+      set({ roleAssigned: role, isRoleUnseen: true });
       // Update player store with the assigned role
       usePlayerStore.getState().setRole(role);
     });

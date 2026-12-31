@@ -23,7 +23,6 @@ const HICCUP = 60;
 
 const canvas = document.getElementById('stage');
 const info = document.getElementById('info');
-const badge = document.getElementById('badge');
 
 // Disable 4x MSAA on mobile/TV tile GPUs: native 1080p is sharp on a TV and
 // avoids 4x color/depth bandwidth + tile resolve overhead on Mali-G52.
@@ -111,10 +110,9 @@ const codeScreen = new CodeScreen(document.getElementById('code'), {
 
     voice.stop();
     codeScreen.close();
-    badge.textContent = `Partie ${readable(code)}`;
     tell('Connexion…');
     room = new Room(code, {
-      say: (clip) => voice.say(clip),
+      say: (clip, roles) => voice.say(clip, roles),
       connection: (connected) =>
         connected ? tell('Le narrateur est prêt', 4) : tell('Reconnexion…'),
       close: (why) =>
@@ -135,7 +133,6 @@ const codeScreen = new CodeScreen(document.getElementById('code'), {
 });
 
 function openCodeScreen(message) {
-  badge.textContent = '';
   tell('');
   codeScreen.open(message);
 }

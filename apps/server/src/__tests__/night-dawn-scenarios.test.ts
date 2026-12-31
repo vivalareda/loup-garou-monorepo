@@ -72,6 +72,10 @@ describe('Night dawn death scenarios', () => {
 
   const playedAudio = () => playAudioSpy.mock.calls.map((call) => call[0]);
 
+  /** Whose cards were turned over, one entry for each time. */
+  const shownRoles = () =>
+    playAudioSpy.mock.calls.map((call) => call[1]).filter(Boolean);
+
   it('plain night death (Branch D + queue cascade)', async () => {
     const victim = addPlayer('VillagerA', 'a-id', 'VILLAGER');
     const villagerB = addPlayer('VillagerB', 'b-id', 'VILLAGER');
@@ -89,8 +93,31 @@ describe('Night dawn death scenarios', () => {
     expect(playedAudio()).toEqual([
       'dawn/village-wakes-up',
       'dawn/someone-died',
-      'day/debate-begins',
+      'reveal/villager',
+      'day/vote-begins',
     ]);
+  });
+
+  it('shows the cards of two players who died the same night together', async () => {
+    addPlayer('Seer', 'a-id', 'SEER');
+    addPlayer('Witch', 'b-id', 'WITCH');
+    addPlayer('VillagerC', 'c-id', 'VILLAGER');
+    addPlayer('Werewolf', 'w-id', 'WEREWOLF');
+    game.addPendingDeath('a-id', 'WEREWOLVES');
+    addPlayer('VillagerD', 'd-id', 'VILLAGER');
+    game.addPendingDeath('b-id', 'WITCH_POISON');
+
+    jumpToDay();
+    segmentsManager.playSegment();
+    await tick();
+
+    expect(playedAudio()).toEqual([
+      'dawn/village-wakes-up',
+      'dawn/two-died',
+      'reveal/several',
+      'day/vote-begins',
+    ]);
+    expect(shownRoles()).toEqual([['SEER', 'WITCH']]);
   });
 
   /** p0 to p6, the last two of them in love, against a werewolf. */
@@ -106,15 +133,19 @@ describe('Night dawn death scenarios', () => {
   };
 
   it.each([
-    { dead: ['p1'], told: ['dawn/someone-died'] },
-    { dead: ['p1', 'p2'], told: ['dawn/two-died'] },
-    { dead: ['p1', 'p2', 'p3'], told: ['dawn/many-died'] },
+    { dead: ['p1'], told: ['dawn/someone-died', 'reveal/villager'] },
+    { dead: ['p1', 'p2'], told: ['dawn/two-died', 'reveal/several'] },
+    { dead: ['p1', 'p2', 'p3'], told: ['dawn/many-died', 'reveal/several'] },
     // Hit once or both, the couple are the same two deaths
-    { dead: ['p5'], told: ['dawn/victim-had-a-lover'] },
-    { dead: ['p5', 'p6'], told: ['dawn/victim-had-a-lover'] },
+    { dead: ['p5'], told: ['dawn/victim-had-a-lover', 'reveal/lovers'] },
+    { dead: ['p5', 'p6'], told: ['dawn/victim-had-a-lover', 'reveal/lovers'] },
     {
       dead: ['p5', 'p1'],
-      told: ['dawn/victim-had-a-lover', 'dawn/someone-else-died'],
+      told: [
+        'dawn/victim-had-a-lover',
+        'dawn/someone-else-died',
+        'reveal/several',
+      ],
     },
   ])('tells how many died: $dead', async ({ dead, told }) => {
     seatVillage({ hunter: false });
@@ -130,7 +161,7 @@ describe('Night dawn death scenarios', () => {
     expect(playedAudio()).toEqual([
       'dawn/village-wakes-up',
       ...told,
-      'day/debate-begins',
+      'day/vote-begins',
     ]);
   });
 
@@ -159,9 +190,15 @@ describe('Night dawn death scenarios', () => {
   });
 
   it.each([
-    { dead: ['p0'], told: 'dawn/hunter-shot-a-lover' },
+    {
+      dead: ['p0'],
+      told: ['dawn/hunter-shot-a-lover', 'reveal/hunter-target-and-lover'],
+    },
     // That line counts three deaths
-    { dead: ['p0', 'p1'], told: 'day/victim-had-a-lover' },
+    {
+      dead: ['p0', 'p1'],
+      told: ['hunter/fires', 'day/victim-had-a-lover', 'reveal/several'],
+    },
   ])(
     'never tells a wrong count when the hunter shoots a lover: $dead',
     async ({ dead, told }) => {
@@ -177,10 +214,7 @@ describe('Night dawn death scenarios', () => {
       eventsActions.submitHunterPick('p5');
       await tick();
 
-      expect(playedAudio().slice(-2)).toEqual([
-        told,
-        'day/debate-begins-after-hunter',
-      ]);
+      expect(playedAudio().slice(3)).toEqual([...told, 'day/vote-begins']);
     }
   );
 
@@ -246,7 +280,11 @@ describe('Night dawn death scenarios', () => {
     segmentsManager.playSegment();
     await tick();
 
-    expect(playedAudio()).toContain('dawn/nobody-died');
+    expect(playedAudio()).toEqual([
+      'dawn/village-wakes-up',
+      'dawn/nobody-died',
+      'day/vote-begins',
+    ]);
     expect(game.getAlivePlayers().length).toBe(4);
   });
 
@@ -266,10 +304,13 @@ describe('Night dawn death scenarios', () => {
     expect(loverA.isAlive).toBe(false);
     expect(loverB.isAlive).toBe(false);
     expect(game.getDeathQueue()).toHaveLength(0);
-    expect(playedAudio().slice(0, 2)).toEqual([
+    expect(playedAudio()).toEqual([
       'dawn/village-wakes-up',
       'dawn/victim-had-a-lover',
+      'reveal/lovers',
+      'day/vote-begins',
     ]);
+    expect(shownRoles()).toEqual([['VILLAGER', 'VILLAGER']]);
   });
 
   it('hunter (not lover) dies (Branch A)', async () => {
@@ -298,6 +339,13 @@ describe('Night dawn death scenarios', () => {
     eventsActions.submitHunterPick('a-id');
     await tick();
 
+    // His card only turns over along with his victim's
+    expect(playedAudio().slice(3)).toEqual([
+      'hunter/fires',
+      'reveal/hunter-and-target',
+      'day/vote-begins',
+    ]);
+    expect(shownRoles()).toEqual([['HUNTER', 'VILLAGER']]);
     expect(victim.isAlive).toBe(false);
     expect(hunter.isAlive).toBe(false);
     expect(game.getDeathQueue()).toHaveLength(0);
@@ -320,7 +368,7 @@ describe('Night dawn death scenarios', () => {
       'hunter:pick-required'
     );
     expect(hunterPartner.isAlive).toBe(true);
-    expect(playedAudio().slice(0, 3)).toEqual([
+    expect(playedAudio()).toEqual([
       'dawn/village-wakes-up',
       'dawn/victim-had-a-lover',
       'dawn/grieving-lover-is-hunter',
@@ -330,11 +378,84 @@ describe('Night dawn death scenarios', () => {
     await tick();
 
     expect(victim.isAlive).toBe(false);
+    expect(playedAudio().slice(3)).toEqual([
+      'hunter/fires',
+      'reveal/hunter-lover-and-target',
+      'day/vote-begins',
+    ]);
     // lover (l-id) dies — queued death processed by dayAction.
     // hunterPartner (h-id) dies of grief, after his last shot.
     expect(lover.isAlive).toBe(false);
     expect(hunterPartner.isAlive).toBe(false);
     expect(game.getDeathQueue()).toHaveLength(0);
+  });
+
+  it('hunter shoots a lover, whose partner follows', async () => {
+    addPlayer('Hunter', 'h-id', 'HUNTER');
+    addPlayer('Seer', 's-id', 'SEER');
+    addPlayer('Witch', 'x-id', 'WITCH');
+    addPlayer('VillagerA', 'a-id', 'VILLAGER');
+    addPlayer('VillagerB', 'b-id', 'VILLAGER');
+    addPlayer('Werewolf', 'w-id', 'WEREWOLF');
+    game.setLovers(['s-id', 'x-id']);
+    game.addPendingDeath('h-id', 'WEREWOLVES');
+
+    jumpToDay();
+    segmentsManager.playSegment();
+    await tick();
+    eventsActions.submitHunterPick('x-id');
+    await tick();
+
+    expect(playedAudio().slice(3)).toEqual([
+      'dawn/hunter-shot-a-lover',
+      'reveal/hunter-target-and-lover',
+      'day/vote-begins',
+    ]);
+    expect(shownRoles()).toEqual([['HUNTER', 'WITCH', 'SEER']]);
+  });
+
+  it('tells of nobody in particular when the witch struck too', async () => {
+    addPlayer('Hunter', 'h-id', 'HUNTER');
+    addPlayer('Seer', 's-id', 'SEER');
+    addPlayer('VillagerA', 'a-id', 'VILLAGER');
+    addPlayer('VillagerB', 'b-id', 'VILLAGER');
+    addPlayer('VillagerC', 'c-id', 'VILLAGER');
+    addPlayer('Werewolf', 'w-id', 'WEREWOLF');
+    game.addPendingDeath('h-id', 'WEREWOLVES');
+    game.addPendingDeath('s-id', 'WITCH_POISON');
+
+    jumpToDay();
+    segmentsManager.playSegment();
+    await tick();
+    eventsActions.submitHunterPick('a-id');
+    await tick();
+
+    expect(playedAudio().slice(3)).toEqual([
+      'hunter/fires',
+      'reveal/several',
+      'day/vote-begins',
+    ]);
+    expect(shownRoles()).toEqual([['HUNTER', 'SEER', 'VILLAGER']]);
+  });
+
+  it('shows his card alone when nobody is left to shoot', async () => {
+    const hunter = addPlayer('Hunter', 'h-id', 'HUNTER');
+    addPlayer('VillagerA', 'a-id', 'VILLAGER');
+    addPlayer('VillagerB', 'b-id', 'VILLAGER');
+    addPlayer('Werewolf', 'w-id', 'WEREWOLF');
+    game.addPendingDeath('h-id', 'WEREWOLVES');
+
+    jumpToDay();
+    segmentsManager.playSegment();
+    await tick();
+    eventsActions.giveUpHunterPick();
+    await tick();
+
+    expect(playedAudio().slice(3)).toEqual([
+      'reveal/hunter',
+      'day/vote-begins',
+    ]);
+    expect(hunter.isAlive).toBe(false);
   });
 
   it('pick with nothing pending returns false', () => {

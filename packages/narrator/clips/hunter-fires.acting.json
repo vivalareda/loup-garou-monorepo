@@ -1,0 +1,67 @@
+{
+  "sky": [
+    {
+      "at": 0.55,
+      "sun": 0.3,
+      "over": 2
+    }
+  ],
+  "sounds": [
+    {
+      "name": "musket",
+      "at": 0.53,
+      "volume": 0.9
+    }
+  ],
+  "effects": [
+    {
+      "name": "gun",
+      "cues": {
+        "show": -1,
+        "fire": 0.55,
+        "away": 2.1
+      }
+    }
+  ],
+  "beats": [
+    {
+      "from": -5,
+      "to": 2.3,
+      "in": 0.2,
+      "out": 0.6,
+      "palm": 1
+    },
+    {
+      "from": 0.55,
+      "to": 1.1,
+      "in": 0.05,
+      "out": 0.6,
+      "head": [-6, 5, 5],
+      "eyeWide": 0.6,
+      "gaze": [-26, 0]
+    },
+    {
+      "from": 1.2,
+      "to": 2.3,
+      "gaze": [-31, 6],
+      "head": [-2, -3, -14],
+      "browInnerUp": 0.5
+    },
+    {
+      "from": 2.5,
+      "to": 4.6,
+      "gaze": [0, -4],
+      "head": [4, 0, 0],
+      "lean": 0.9,
+      "browInnerUp": 0.5,
+      "eyeWide": 0.2
+    },
+    {
+      "from": 2.6,
+      "to": 4.7,
+      "in": 1,
+      "out": 0.2,
+      "flame": -0.5
+    }
+  ]
+}

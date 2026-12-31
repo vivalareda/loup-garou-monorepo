@@ -43,5 +43,18 @@
   "day/grieving-lover-is-hunter": "Mais l'amoureux éperdu était le chasseur. Avant de mourir de chagrin, il lui reste une dernière balle.",
   "end/villagers-won": "Les ténèbres ont été chassées. La victoire appartient aux villageois.",
   "end/werewolves-won": "Le village est tombé. Les loups-garous règnent désormais en maîtres.",
-  "end/lovers-won": "L'amour a triomphé de la nuit. Du village, il ne reste que deux amoureux, unis pour toujours."
+  "end/lovers-won": "L'amour a triomphé de la nuit. Du village, il ne reste que deux amoureux, unis pour toujours.",
+  "reveal/werewolf": "Voyons, qui se cachait derrière cette carte ? Un loup-garou ! Le village respire, un peu.",
+  "reveal/seer": "Voyons, qui se cachait derrière cette carte ? La voyante ! Le village vient de perdre ses yeux.",
+  "reveal/witch": "Voyons, qui se cachait derrière cette carte ? La sorcière ! Ses potions meurent avec elle.",
+  "reveal/hunter": "Voyons, qui se cachait derrière cette carte ? Le chasseur ! Sa dernière balle ne partira jamais.",
+  "reveal/cupid": "Voyons, qui se cachait derrière cette carte ? Cupidon ! L'amour vient de perdre son archer.",
+  "reveal/villager": "Voyons, qui se cachait derrière cette carte ? Un simple villageois ! Une âme innocente de plus.",
+  "reveal/several": "La mort n'est pas venue pour une seule âme. Voici ceux que le village a perdus.",
+  "day/vote-begins": "Villageois, c'est maintenant l'heure de passer au vote. Choisissez bien, votre vie en dépend.",
+  "reveal/lovers": "Unis dans la vie, et unis dans la mort.",
+  "reveal/hunter-and-target": "C'était le fusil du chasseur, qui prend une victime avec lui.",
+  "reveal/hunter-lover-and-target": "Le chasseur, son amour, et celui que sa dernière balle a choisi.",
+  "reveal/hunter-target-and-lover": "Le chasseur, sa cible, et le cœur que cette balle a brisé.",
+  "hunter/fires": "Le coup est parti... et le village retient son souffle."
 }

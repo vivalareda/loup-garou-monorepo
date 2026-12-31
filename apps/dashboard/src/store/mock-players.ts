@@ -8,7 +8,7 @@ import type {
 } from '@repo/types';
 import { isGamePlayer } from '@repo/types';
 import { create } from 'zustand';
-import { autoAnswer, autoEndDebate, type MockPrompt } from '@/store/auto-play';
+import { autoAnswer, type MockPrompt } from '@/store/auto-play';
 import { roomSocketUrl } from '@/utils/room-url';
 
 export type MockPlayer = {
@@ -30,8 +30,6 @@ export type MockPlayer = {
   showPoisonModal: boolean;
   werewolfVictimId: string | null;
   // Day vote state
-  /** The debate this living player may cut short; null outside of one. */
-  debate: { isOpenEnded: boolean } | null;
   showDayVoteModal: boolean;
   dayVoteTarget: string | null;
   canVote: boolean;
@@ -83,8 +81,6 @@ export type MockPlayerStore = MockPlayerState & {
   closeHealModal: (playerId: string) => void;
   closePoisonModal: (playerId: string) => void;
   // Day vote actions
-  startDebate: (playerId: string, remainingMs: number | null) => void;
-  startDayVote: (playerId: string) => void;
   voteDayPlayer: (playerId: string, targetPlayerId: string) => void;
   closeDayVoteModal: (playerId: string) => void;
   simulateAllDayVotes: (targetPlayerName: string) => void;
@@ -111,7 +107,6 @@ const createGameState = () => ({
   showHealModal: false,
   showPoisonModal: false,
   werewolfVictimId: null,
-  debate: null,
   showDayVoteModal: false,
   dayVoteTarget: null,
   canVote: false,
@@ -204,12 +199,7 @@ function createPlayerSocket(
       status: isGamePlayer(snapshot.self) ? 'in-game' : 'waiting',
       isCaptain: snapshot.isCaptain ?? false,
       captainTargets: [],
-      debate: null,
     });
-
-    if (snapshot.countdown?.phase === 'DAY-DISCUSSION') {
-      getState().startDebate(id, snapshot.countdown.remainingMs);
-    }
 
     if (snapshot.pendingPrompt) {
       const { updates, kind } = restorePrompt(snapshot.pendingPrompt);
@@ -398,18 +388,6 @@ function createPlayerSocket(
   });
 
   // Day vote event listeners
-  socket.on('game:phase-changed', () => {
-    getState().updatePlayerData(id, { debate: null });
-  });
-
-  socket.on('game:countdown', (phase, remainingMs) => {
-    if (phase === 'DAY-DISCUSSION') {
-      getState().startDebate(id, remainingMs);
-    } else {
-      getState().updatePlayerData(id, { debate: null });
-    }
-  });
-
   socket.on('day:voting-phase-start', () => {
     console.log(
       `☀️ [DAY VOTE] Player ${name} received day:voting-phase-start event`
@@ -449,7 +427,6 @@ function createPlayerSocket(
       getState().updatePlayerData(id, {
         player: deadPlayer,
         showDayVoteModal: false, // Close voting if this player died
-        debate: null,
       });
     }
   });
@@ -507,7 +484,6 @@ export const useMockPlayerStore = create<MockPlayerStore>((set, get) => ({
 
     for (const player of get().players.values()) {
       autoAnswer(player.id, get);
-      autoEndDebate(player.id, get);
     }
   },
 
@@ -830,21 +806,6 @@ export const useMockPlayerStore = create<MockPlayerStore>((set, get) => ({
   },
 
   // Day vote actions
-  startDebate: (playerId: string, remainingMs: number | null) => {
-    const player = get().players.get(playerId)?.player;
-
-    if (player && isGamePlayer(player) && player.isAlive) {
-      get().updatePlayerData(playerId, {
-        debate: { isOpenEnded: remainingMs === null },
-      });
-      autoEndDebate(playerId, get);
-    }
-  },
-
-  startDayVote: (playerId: string) => {
-    get().players.get(playerId)?.socket.emit('day:start-vote');
-  },
-
   voteDayPlayer: (playerId: string, targetPlayerId: string) => {
     console.log(
       `☀️ [DAY VOTE] Player ${playerId} voting for ${targetPlayerId}`

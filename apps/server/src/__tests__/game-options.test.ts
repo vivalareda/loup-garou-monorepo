@@ -53,7 +53,7 @@ async function playUntilWolves(table: Table) {
   await table.untilPrompted(table.phone(0), 'werewolf:pick-required');
 }
 
-/** Plays the whole first night, until the village may debate. */
+/** Plays the whole first night, until the village debates or votes. */
 async function playUntilDebate(table: Table, victim = table.phone(6)) {
   await playUntilWolves(table);
   table.phone(0).send('werewolf:player-voted', victim.sid);
@@ -64,7 +64,7 @@ async function playUntilDebate(table: Table, victim = table.phone(6)) {
   await table.untilPrompted(witch, 'witch:pick-poison-player');
   witch.send('witch:skipped-poison');
   await table.untilPrompted(table.phone(0), 'night:deaths-announced');
-  // "The debate begins"
+  // Calls for the debate, or for the vote
   await vi.advanceTimersByTimeAsync(CLIP_MS);
 }
 
@@ -215,37 +215,22 @@ describe('what the creator chose', () => {
   });
 });
 
-describe('a debate without a limit', () => {
-  it('goes on until any living player opens the vote', async () => {
+describe('a day without a set debate', () => {
+  it('opens the vote for everyone by itself, once the narrator called it', async () => {
     const table = seat();
     await playUntilDebate(table);
-    const dead = table.phone(6);
-    const player = table.phone(3);
+    expect(table.clips.at(-1)).toBe('day/vote-begins');
+    expect(table.clips).not.toContain('day/debate-begins');
 
-    expect(player.last('game:countdown')).toEqual(['DAY-DISCUSSION', null]);
-    await vi.advanceTimersByTimeAsync(3 * HOUR_MS);
-    expect(table.phase()).toBe('DAY');
-    expect(player.count('day:voting-phase-start')).toBe(0);
-
-    // A phone that comes back still offers the vote
-    player.drop();
-    expect(player.rejoin().countdown).toEqual({
-      phase: 'DAY-DISCUSSION',
-      remainingMs: null,
-    });
-
-    dead.send('day:start-vote');
-    expect(player.count('day:voting-phase-start')).toBe(0);
-    player.send('day:start-vote');
-    expect(player.count('day:voting-phase-start')).toBe(1);
-    // Not a debate any more: phones drop the button
-    expect(player.last('game:countdown')).toEqual(['DAY', null]);
+    for (const phone of table.phones) {
+      expect(phone.count('day:voting-phase-start')).toBe(1);
+      expect(phone.last('game:countdown')).toEqual(['DAY', null]);
+    }
   });
 
-  it('is followed by a vote without a limit either', async () => {
+  it('leaves the voters as long as they need', async () => {
     const table = seat();
     await playUntilDebate(table);
-    table.phone(0).send('day:start-vote');
     const [accused, late] = [table.phone(4), table.phone(3)];
     table.phone(0).send('day:player-voted', accused.sid);
     await vi.advanceTimersByTimeAsync(3 * HOUR_MS);
@@ -263,7 +248,6 @@ describe('a debate without a limit', () => {
   it('does not wait for a voter who leaves for good', async () => {
     const table = seat();
     await playUntilDebate(table);
-    table.phone(0).send('day:start-vote');
     const leaver = table.phone(3);
     voteFor(table, table.phone(4), leaver);
     await vi.advanceTimersByTimeAsync(HOUR_MS);
@@ -279,7 +263,6 @@ describe('a debate without a limit', () => {
   it('asks again whoever voted for a player who leaves for good', async () => {
     const table = seat();
     await playUntilDebate(table);
-    table.phone(0).send('day:start-vote');
     const leaver = table.phone(4);
     const late = table.phone(3);
     voteFor(table, leaver, late);
@@ -314,18 +297,15 @@ describe('a debate with a limit', () => {
     expect(player.last('game:countdown')).toEqual(['DAY-DISCUSSION', 300_000]);
     await vi.advanceTimersByTimeAsync(299_000);
     expect(player.count('day:voting-phase-start')).toBe(0);
+    expect(table.clips.at(-1)).toBe('day/debate-begins');
     await vi.advanceTimersByTimeAsync(1000);
+    // Not before the narrator has called for it
+    expect(table.clips.at(-1)).toBe('day/vote-begins');
+    expect(player.count('day:voting-phase-start')).toBe(0);
+    await vi.advanceTimersByTimeAsync(CLIP_MS);
     expect(player.count('day:voting-phase-start')).toBe(1);
     await vi.advanceTimersByTimeAsync(3 * HOUR_MS);
     expect(table.phase()).toBe('DAY');
-  });
-
-  it('can still be ended early', async () => {
-    const table = seat({ ...NO_LIMITS, debateSeconds: 300 });
-    await playUntilDebate(table);
-    table.phone(0).send('day:start-vote');
-    await vi.advanceTimersByTimeAsync(300_000);
-    expect(table.phone(0).count('day:voting-phase-start')).toBe(1);
   });
 
   it.each(['DAY_DISCUSSION_MS', 'SEGMENT_TIMEOUT_MS'])(

@@ -3,6 +3,7 @@
 //   node preview.mjs lovers/wake-up out.mp4
 //   node preview.mjs lovers/wake-up out.jpg 4.5 6 9     (stills at these seconds)
 //   node preview.mjs werewolves/wake-up+werewolves/fall-asleep out.mp4
+//   ROLES=SEER,WITCH node preview.mjs reveal/several out.mp4   (whose cards)
 // Needs chromium and ffmpeg.
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -70,7 +71,7 @@ async function read(path) {
 }
 
 /** Seconds of silence after each clip, for what is left in the air. */
-const PAUSE = 1.6;
+const PAUSE = Number(process.env.PAUSE ?? 1.6);
 const names = clip.split('+');
 
 /** What is heard, and when: his voice, and the sounds of his acting files. */
@@ -163,6 +164,7 @@ const query = new URLSearchParams({
   fps: FPS,
   pause: PAUSE,
   stills: stills.join(),
+  roles: process.env.ROLES ?? '',
 });
 
 const profile = await mkdtemp(join(tmpdir(), 'narrator-'));

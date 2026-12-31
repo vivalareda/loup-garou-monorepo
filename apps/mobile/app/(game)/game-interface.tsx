@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { RoleCard } from '@/components/role-card';
 import { TieNotice } from '@/components/tie-notice';
-import { Backdrop, Banner, Button } from '@/components/ui';
+import { Backdrop, Banner } from '@/components/ui';
 import { useGameStore } from '@/hooks/use-game-store';
 import { usePlayerStore } from '@/hooks/use-player-store';
 import { palette } from '@/lib/palette';
@@ -11,23 +11,23 @@ import { describeTie } from '@/lib/tie-line';
 import { socket } from '@/utils/sockets';
 
 /**
- * The screen a living player keeps through the game: their role card, the
- * vote button while the village debates, and how a tied vote ends. Prompts
- * open above it.
+ * The screen a living player keeps through the game: their role card, and how
+ * a tied vote ends. Prompts, the vote included, open above it.
  */
 export default function GameInterface() {
-  const { player, isAlive } = usePlayerStore();
+  const { player } = usePlayerStore();
 
   const {
-    countdown,
     actionError,
     setActionError,
     loverPartnerName,
     isCaptain,
+    isRoleUnseen,
+    markRoleSeen,
     news,
   } = useGameStore();
 
-  /** The height the tie and the button leave to the card, once measured. */
+  /** The height the tie leaves to the card, once measured. */
   const [cardRoom, setCardRoom] = useState<number>();
 
   // Socket listeners (game events + store listeners) are mounted once in
@@ -62,7 +62,6 @@ export default function GameInterface() {
   }
 
   const tie = news && describeTie(news);
-  const canStartVote = isAlive && countdown?.phase === 'DAY-DISCUSSION';
 
   return (
     <Backdrop variant="moonlit">
@@ -73,21 +72,17 @@ export default function GameInterface() {
         <RoleCard
           availableHeight={cardRoom}
           isCaptain={isCaptain}
+          isUnseen={isRoleUnseen}
           loverPartnerName={loverPartnerName}
+          onSeen={markRoleSeen}
           role={player.role}
         />
       </View>
 
-      {(actionError || canStartVote || tie) && (
+      {(actionError || tie) && (
         <View className="gap-3 px-6 pb-4">
           {actionError && <Banner tone="error">{actionError}</Banner>}
           {tie && <TieNotice tie={tie} />}
-          {canStartVote && (
-            <Button
-              label="Passer au vote"
-              onPress={() => socket.emit('day:start-vote')}
-            />
-          )}
         </View>
       )}
     </Backdrop>

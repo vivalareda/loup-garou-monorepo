@@ -39,19 +39,6 @@ type Agent = {
 
 const clients: Agent[] = [];
 
-/** How long the agents leave the debate open to the humans of their room. */
-const DEBATE_MS = 120_000;
-
-let debateTimer: NodeJS.Timeout | undefined;
-
-/** Opens the vote for a debate without a time limit: one agent is enough. */
-const endDebateLater = () => {
-  clearTimeout(debateTimer);
-  debateTimer = setTimeout(() => {
-    clients.find((client) => client.isAlive)?.socket.emit('day:start-vote');
-  }, DEBATE_MS);
-};
-
 let othersInvited = false;
 let started = false;
 let finished = false;
@@ -141,17 +128,7 @@ function startAgent(name: string) {
       else act(client, snapshot);
     });
 
-  socket.on('game:phase-changed', () => {
-    clearTimeout(debateTimer);
-    requestState();
-  });
-  socket.on('game:countdown', (phase, remainingMs) => {
-    if (phase === 'DAY-DISCUSSION' && remainingMs === null) {
-      endDebateLater();
-    } else {
-      clearTimeout(debateTimer);
-    }
-  });
+  socket.on('game:phase-changed', requestState);
   socket.on('alert:player-is-dead', () => {
     client.isAlive = false;
   });

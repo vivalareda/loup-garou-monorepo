@@ -41,6 +41,19 @@ describe('useGameStore socket listeners', () => {
     ]);
   });
 
+  it('has a freshly dealt role to reveal, until its card is turned', () => {
+    useGameStore.getState().resetGame();
+    useGameStore.getState().initializeSocketListeners(server.socket);
+    expect(useGameStore.getState().isRoleUnseen).toBe(false);
+
+    server.send('player:role-assigned', 'SEER');
+    expect(useGameStore.getState().isRoleUnseen).toBe(true);
+
+    useGameStore.getState().markRoleSeen();
+    expect(useGameStore.getState().isRoleUnseen).toBe(false);
+    expect(useGameStore.getState().roleAssigned).toBe('SEER');
+  });
+
   it('stores countdowns and timeout notices, clearing the countdown on phase change', () => {
     const before = Date.now();
 

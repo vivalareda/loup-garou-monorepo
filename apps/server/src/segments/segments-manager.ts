@@ -247,6 +247,20 @@ export class SegmentsManager {
   }
 
   /**
+   * The debate's time is up: the narrator says so, then the vote opens on every
+   * phone. After whatever is being told, like the grief of a lover.
+   */
+  callVote(): Promise<void> {
+    return this.runResolution(
+      this.audioManager
+        .playAudio('day/vote-begins')
+        .pipe(
+          Effect.andThen(Effect.sync(() => this.gameActions.startDayVote()))
+        )
+    );
+  }
+
+  /**
    * Runs `effect` as part of the current segment: it is interrupted when
    * the segment ends or the game finishes or is reset. Resolves once it
    * completes or is interrupted, and rejects if it dies.

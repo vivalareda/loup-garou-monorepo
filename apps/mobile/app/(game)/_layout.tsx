@@ -60,7 +60,8 @@ export default function GameLayout() {
         <Stack.Screen name="death-screen" />
         <Stack.Screen name="winner-screen" />
         <Stack.Screen name="loser-screen" />
-        <Stack.Screen name="game-interface" />
+        {/* A fade, so the only thing that slides in is the card being dealt */}
+        <Stack.Screen name="game-interface" options={{ animation: 'fade' }} />
       </Stack>
       {connectionStatus === 'reconnecting' && (
         <View className="absolute left-4 right-4 top-14 z-50">

@@ -116,7 +116,7 @@ describe('day discussion and countdowns', () => {
     expect(emittedEvents()).not.toContain('day:voting-phase-start');
     expect(segmentsManager.getGameActions().isDayVotingOpen()).toBe(false);
 
-    vi.advanceTimersByTime(5000);
+    await vi.advanceTimersByTimeAsync(5000);
 
     expect(emittedEvents()).toContain('day:voting-phase-start');
     expect(segmentsManager.getGameActions().isDayVotingOpen()).toBe(true);
@@ -137,54 +137,6 @@ describe('day discussion and countdowns', () => {
     expect(voter.socket.emit).toHaveBeenCalledWith(
       'alert:action-error',
       'Day vote is not allowed now'
-    );
-  });
-
-  it('lets any living player end the discussion early, exactly once', async () => {
-    addPlayer('A', 'a-sid', 'VILLAGER');
-    addPlayer('B', 'b-sid', 'VILLAGER');
-    addPlayer('W', 'w-sid', 'WEREWOLF');
-    setSegment('DAY');
-    await segmentsManager.getGameActions().dayAction();
-
-    const villager = connect('a-sid');
-    villager.fire('day:start-vote');
-
-    expect(emittedEvents()).toContain('day:voting-phase-start');
-    expect(segmentsManager.getGameActions().isDayVotingOpen()).toBe(true);
-
-    const again = connect('b-sid');
-    again.fire('day:start-vote');
-    expect(again.socket.emit).toHaveBeenCalledWith(
-      'alert:action-error',
-      'Cannot start the vote now'
-    );
-    expect(
-      emittedEvents().filter((event) => event === 'day:voting-phase-start')
-    ).toHaveLength(1);
-  });
-
-  it('rejects day:start-vote from dead players and outside the discussion', async () => {
-    const dead = addPlayer('A', 'a-sid', 'VILLAGER');
-    addPlayer('B', 'b-sid', 'VILLAGER');
-    addPlayer('W', 'w-sid', 'WEREWOLF');
-    dead.setIsAlive(false);
-    setSegment('DAY');
-    await segmentsManager.getGameActions().dayAction();
-
-    const deadSocket = connect('a-sid');
-    deadSocket.fire('day:start-vote');
-    expect(deadSocket.socket.emit).toHaveBeenCalledWith(
-      'alert:action-error',
-      'Cannot start the vote now'
-    );
-
-    setSegment('WEREWOLF');
-    const living = connect('b-sid');
-    living.fire('day:start-vote');
-    expect(living.socket.emit).toHaveBeenCalledWith(
-      'alert:action-error',
-      'Cannot start the vote now'
     );
   });
 
@@ -242,14 +194,14 @@ describe('day discussion and countdowns', () => {
       throw new Error('player not found');
     }
 
-    vi.advanceTimersByTime(2000);
+    await vi.advanceTimersByTimeAsync(2000);
     const snapshot = gameEvents.buildSnapshotFor(player);
     expect(snapshot.countdown).toEqual({
       phase: 'DAY-DISCUSSION',
       remainingMs: 3000,
     });
 
-    vi.advanceTimersByTime(3000);
+    await vi.advanceTimersByTimeAsync(3000);
     const votingSnapshot = gameEvents.buildSnapshotFor(player);
     expect(votingSnapshot.pendingPrompt).toEqual({ kind: 'DAY-VOTE' });
   });

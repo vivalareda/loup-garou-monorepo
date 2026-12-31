@@ -101,6 +101,8 @@ describe('the night’s deaths', () => {
     expect(table.clips.at(-1)).toBe('dawn/village-wakes-up');
     await vi.advanceTimersByTimeAsync(CLIP_MS);
     expect(table.clips.at(-1)).toBe('dawn/someone-died');
+    await vi.advanceTimersByTimeAsync(CLIP_MS);
+    expect(table.clips.at(-1)).toBe('reveal/villager');
     // Still talking: not a word on any phone
     await vi.advanceTimersByTimeAsync(CLIP_MS - 100);
     expect(sentSince(reader, from)).not.toContain('"p5"');

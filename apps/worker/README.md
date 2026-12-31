@@ -31,8 +31,8 @@ A room exists once `POST /rooms` created it; there is no default room.
   back, and a socket opened with a create intent would create another
   room on every reconnect. With `POST /rooms` each call creates exactly
   one room, and everyone, creator included, then joins the same way.
-- **Existence** is the one thing a room persists (a `createdAt` key in
-  its Durable Object's storage): a room survives eviction while its code
+- **Existence** is all a room needs persisted (a `createdAt` key in
+  its Durable Object's storage, next to its [log](#room-logs)): a room survives eviction while its code
   is being passed around, and a socket or lookup for any other code gets
   a 404, so an unknown code never turns into a joinable room.
 - **Expiry:** when the last socket leaves, an alarm is set for 15
@@ -57,6 +57,35 @@ The Durable Object builds one game with `createGameRuntime`
 (`apps/server/src/game-runtime.ts`, the same wiring as the Node entry) on
 a `WebSocketHost` and a `DashboardNarrator`. The game code is bundled
 straight from `apps/server/src` through the `@/*` path in `tsconfig.json`.
+
+## Room logs
+
+`GET /rooms/<code>/log` answers the record of every game played in a room
+(`GameRecord` in `apps/server/src/core/game-record.ts`), as text, one line per
+event. `pnpm -s room-log <code>` at the root of the repo prints it.
+
+- **It holds every secret of the game**, so it needs
+  `Authorization: Bearer <LOG_TOKEN>`. Without that secret on the Worker,
+  nobody can read any log (401). It is not `ACCESS_TOKEN`: no app is built
+  with it, and knowing the room's code is not enough.
+- **Stored** in the room's own Durable Object, a few seconds of lines at a
+  time. It survives a deploy, and the room: once the room expires, its log
+  stays 30 days. A new game in the same room is added to it.
+- **A failure to record** is logged and loses those lines; the game goes on.
+
+To set it up, once. `secret put` puts the server into service again, which
+cuts short the games being played:
+
+```sh
+openssl rand -hex 32                                       # the token
+pnpm --filter worker exec wrangler secret put LOG_TOKEN    # paste it
+mkdir -p ~/.config/loup-garou
+$EDITOR ~/.config/loup-garou/room-log.json    # { "url": "https://…", "token": "…" }
+```
+
+Locally: `pnpm --filter worker dev --var LOG_TOKEN:test`, then
+`ROOM_LOG_URL=http://localhost:8787 ROOM_LOG_TOKEN=test pnpm -s room-log <code>`.
+The Node server records nothing.
 
 ## Local development
 
@@ -104,6 +133,7 @@ Worker-only vars:
 |-----|---------|--------|
 | `ENABLE_ADMIN_EVENTS` | `"false"` | `"true"` registers the dashboard's `admin:*` / `admin:mock-*` testing tools. They let any client advance phases, inject players or change deaths, so keep them off outside local testing; off, those events are ignored. |
 | `MAX_CONNECTIONS_PER_ROOM` | `"80"` | Upgrades beyond this many open sockets in one room get a 503 (players, dashboard tabs and mock players all count). |
+| `LOG_TOKEN` | unset | The secret that reads the [room logs](#room-logs). Unset, nobody can. |
 | `ACCESS_TOKEN` | unset | When set (`wrangler secret put ACCESS_TOKEN`, or `--var` locally), `/room/<code>` and `/rooms` need `?token=<value>` and answer 401 otherwise, before any Durable Object is reached. Unset, they are open. |
 
 Clients append the token from `EXPO_PUBLIC_ACCESS_TOKEN` (mobile),
@@ -167,7 +197,7 @@ casual traffic out. Before sharing the URL beyond friends:
   themselves.
   A segment also ends only once: a repeated finish (double vote, a
   deadline racing the last action) is ignored.
-- **Only rooms are persisted, not games.** A deploy (or an eviction)
+- **Only rooms and their logs are persisted, not games.** A deploy (or an eviction)
   resets every live game; clients reconnect into the same room and are
   sent back to its join screen.
 - **The narrator is a dashboard tab.** There are no speakers on Workers:

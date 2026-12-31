@@ -11,7 +11,7 @@ import {
   roomUrl,
   type ServerFrame,
 } from '@repo/types';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GameRuntime } from '@/game-runtime';
 import type { WebSocketHost } from '@/server/websocket-host';
 import worker from '../src/index';
@@ -646,6 +646,113 @@ describe('time limits', () => {
       debateMs: 300_000,
       werewolfMs: 60_000,
     });
+  });
+});
+
+const LOG_TOKEN = 'log-s3cret';
+
+/** Asks for the log of a room's games, with `token` when given. */
+const requestLog = (
+  code: string,
+  token?: string,
+  workerEnv: Env & { LOG_TOKEN?: string } = { ...env, LOG_TOKEN }
+) =>
+  worker.fetch(
+    new Request(`${ORIGIN}/rooms/${code}/log`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    }),
+    workerEnv
+  );
+
+const readLog = async (code: string) =>
+  (await requestLog(code, LOG_TOKEN)).text();
+
+describe('room logs', () => {
+  it('tells its owner what is happening in a game', async () => {
+    const code = await newRoom();
+    const [player] = await startGame(code);
+    const joined = await player?.event('lobby:player-data');
+
+    const [, sessionToken] =
+      /"sessionToken":"([^"]+)"/.exec(JSON.stringify(joined)) ?? [];
+
+    const log = await readLog(code);
+
+    expect(log).toContain('ROOM OPENS');
+    expect(log).toMatch(/sends player:join \["Player 1"\]/);
+    expect(log).toContain('Player 1 sends lobby:start-game');
+    expect(log).toMatch(/roles dealt, alive: \["Player 1 \([A-Z]+\)"/);
+    expect(sessionToken).toBeDefined();
+    expect(log).not.toContain(sessionToken);
+  });
+
+  it('is closed to anyone else, players included', async () => {
+    const code = await newRoom();
+    await startGame(code);
+
+    const responses = await Promise.all([
+      requestLog(code),
+      requestLog(code, 'guess'),
+      requestLog(code, 'undefined', { ...env }),
+      requestLog(code, '', { ...env, LOG_TOKEN: '' }),
+      request(`/rooms/${code}/log`),
+    ]);
+
+    for (const response of responses) {
+      expect(response.status).toBe(401);
+      expect(await response.text()).not.toContain('Player');
+    }
+  });
+
+  it('answers 404 for a room without any', async () => {
+    expect((await requestLog('NEVERMADE', LOG_TOKEN)).status).toBe(404);
+    expect((await requestLog(await newRoom(), LOG_TOKEN)).status).toBe(404);
+  });
+
+  it('keeps every game played in the room, in order', async () => {
+    const code = await newRoom();
+    const [player] = await startGame(code);
+    await finishGame(code);
+    player?.emit('game:restart');
+    await player?.event('game:restarted');
+    player?.emit('player:join', 'Someone new');
+    await settle();
+
+    const log = await readLog(code);
+    expect(log.indexOf('GAME STARTS')).toBeLessThan(log.indexOf('GAME OVER'));
+    expect(log.indexOf('GAME OVER')).toBeLessThan(log.indexOf('NEW LOBBY'));
+    expect(log.indexOf('NEW LOBBY')).toBeLessThan(log.indexOf('Someone new'));
+  });
+
+  it('outlives the room, for a time', async () => {
+    const code = await newRoom();
+
+    for (const player of await startGame(code)) {
+      player.close();
+    }
+
+    await emptied(code);
+    await finishGame(code);
+    expect(await runDurableObjectAlarm(roomStub(code))).toBe(true);
+    expect(await isFound(code)).toBe(false);
+    expect(await readLog(code)).toContain('GAME OVER');
+
+    expect(await runDurableObjectAlarm(roomStub(code))).toBe(true);
+    expect((await requestLog(code, LOG_TOKEN)).status).toBe(404);
+  });
+
+  it('never stops a game when it cannot be stored', async () => {
+    const code = await newRoom();
+    const [player] = await startGame(code);
+    await runInDurableObject(roomStub(code), (instance, state) => {
+      vi.spyOn(state.storage, 'put').mockRejectedValue(new Error('full'));
+      instance['log'].flush();
+    });
+
+    player?.emit('lobby:start-game');
+    const refused = await player?.event('alert:action-error');
+    expect(refused?.args).toEqual(['Game already started']);
+    vi.restoreAllMocks();
   });
 });
 

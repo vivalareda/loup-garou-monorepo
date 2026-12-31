@@ -1,5 +1,5 @@
 import type { RoomInfo } from '@repo/types';
-import { hasAccess } from './access-token';
+import { hasAccess, mayReadLogs } from './access-token';
 import { newRoomCode } from './room-code';
 import {
   isWebSocketUpgrade,
@@ -9,8 +9,8 @@ import {
 
 export { GameRoom } from './game-room';
 
-/** `ACCESS_TOKEN` is a secret (or `--var`), so it is not in `Env`. */
-type WorkerEnv = Env & { ACCESS_TOKEN?: string };
+/** The tokens are secrets (or `--var`), so they are not in `Env`. */
+type WorkerEnv = Env & { ACCESS_TOKEN?: string; LOG_TOKEN?: string };
 
 /** A fresh code colliding with a live room is all but impossible. */
 const CREATE_ATTEMPTS = 5;
@@ -55,6 +55,27 @@ async function findRoom(env: Env, code: string) {
 }
 
 /**
+ * `GET /rooms/<code>/log`, for whoever has `LOG_TOKEN`. Not readable from
+ * another origin, unlike the rest of the room API.
+ */
+async function readLog(request: Request, env: WorkerEnv, code: string) {
+  if (!(await mayReadLogs(request, env.LOG_TOKEN))) {
+    return new Response('Missing or wrong log token', { status: 401 });
+  }
+
+  const log = await roomStub(env, code).readLog();
+
+  return log
+    ? new Response(log, {
+        headers: {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Cache-Control': 'no-store',
+        },
+      })
+    : new Response('No log for this room', { status: 404 });
+}
+
+/**
  * Serves the room API (`POST /rooms`, `GET /rooms/<code>`, see wire.ts)
  * and routes `/room/<code>` WebSocket upgrades to that room's Durable
  * Object, which refuses codes that were never created. Bad codes, plain
@@ -77,6 +98,10 @@ export default {
         'Invalid room code: use 1-64 letters, digits, - or _',
         400
       );
+    }
+
+    if (route.kind === 'log') {
+      return readLog(request, env, route.code);
     }
 
     if (route.kind === 'socket' && !isWebSocketUpgrade(request)) {

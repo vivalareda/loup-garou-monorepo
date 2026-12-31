@@ -33,6 +33,13 @@ Executes specific actions for each game segment and manages player interactions.
 #### 3. Game Class (`apps/server/src/core/game.ts`)
 Central game state management including players, roles, teams, and game mechanics.
 
+#### 4. Game Record (`apps/server/src/core/game-record.ts`)
+What happened in a room's games, one line per event, to explain a game
+afterwards: every event in and out (`WebSocketHost` reports them), and a note
+(`game.record.note(...)`) wherever the game decides something nobody is told.
+Add a note with every new rule of that kind. Only the Worker keeps it;
+`pnpm -s room-log <code>` prints it (see [its README](apps/worker/README.md#room-logs)).
+
 ## Segment Architecture Patterns
 
 ### Established Architecture Pattern

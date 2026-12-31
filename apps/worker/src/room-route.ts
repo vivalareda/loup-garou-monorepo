@@ -2,6 +2,7 @@ import { isRoomCode, parseRoomsRequest } from '@repo/types';
 
 const ROOM_PREFIX = '/room/';
 const TRAILING_SLASH = /\/$/;
+const LOG_PATH = /^\/rooms\/([^/]+)\/log$/;
 
 export type Route =
   /** `/room/<code>`: a WebSocket into that room's game. */
@@ -10,6 +11,8 @@ export type Route =
   | { kind: 'create' }
   /** `GET /rooms/<code>`: does that room exist? */
   | { kind: 'find'; code: string }
+  /** `GET /rooms/<code>/log`: what happened in its games, for the owner. */
+  | { kind: 'log'; code: string }
   | { kind: 'bad-code' }
   /** Anything else: the dashboard's static files. */
   | { kind: 'other' };
@@ -27,6 +30,14 @@ export function routeRequest(method: string, pathname: string): Route {
     return call.kind === 'find'
       ? { kind: 'find', code: call.code.toUpperCase() }
       : call;
+  }
+
+  const logCode = LOG_PATH.exec(pathname)?.[1];
+
+  if (method === 'GET' && logCode !== undefined) {
+    return isRoomCode(logCode)
+      ? { kind: 'log', code: logCode.toUpperCase() }
+      : { kind: 'bad-code' };
   }
 
   if (!pathname.startsWith(ROOM_PREFIX)) {

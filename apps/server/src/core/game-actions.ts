@@ -234,7 +234,7 @@ export class GameActions {
     this.discussionEndsAt = Date.now() + debateMs;
     this.discussionTimer = setTimeout(() => {
       this.segmentsManager.callVote().catch((error) => {
-        console.error('calling the vote failed:', error);
+        this.game.record.failed('calling the vote failed', error);
         this.startDayVote();
       });
     }, debateMs);

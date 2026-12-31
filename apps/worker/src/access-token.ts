@@ -7,10 +7,32 @@ async function sha256(text: string) {
 }
 
 /**
+ * Whether `given` is the `expected` secret. Both sides are hashed first so
+ * the constant-time compare also hides the secret's length.
+ */
+async function isSecret(given: string, expected: string) {
+  const [actual, wanted] = await Promise.all([sha256(given), sha256(expected)]);
+
+  return crypto.subtle.timingSafeEqual(actual, wanted);
+}
+
+/**
+ * Whether a request may read the log of a room's games, which holds their
+ * secrets: `Authorization: Bearer <LOG_TOKEN>`. Unlike `ACCESS_TOKEN`, no
+ * client is built with this one, and without it nobody may.
+ */
+export async function mayReadLogs(
+  request: Request,
+  logToken: string | undefined
+) {
+  const given = request.headers.get('Authorization');
+
+  return logToken && given ? isSecret(given, `Bearer ${logToken}`) : false;
+}
+
+/**
  * Whether a request may open a room. With no `ACCESS_TOKEN` configured
  * every request may (local dev); with one, `?token=` must match it.
- * Both sides are hashed first so the constant-time compare also hides
- * the token's length.
  *
  * A token compiled into the mobile app or the dashboard keeps random
  * scanners out; anyone holding a client build has it. It is not
@@ -27,10 +49,5 @@ export async function hasAccess(url: URL, accessToken: string | undefined) {
     return false;
   }
 
-  const [expected, actual] = await Promise.all([
-    sha256(accessToken),
-    sha256(given),
-  ]);
-
-  return crypto.subtle.timingSafeEqual(expected, actual);
+  return isSecret(given, accessToken);
 }

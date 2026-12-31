@@ -41,12 +41,31 @@ export const CLIPS = [
   'dawn/hunter-takes-last-shot',
   // After `victim-had-a-lover`: the lover is the hunter, who may shoot
   'dawn/grieving-lover-is-hunter',
-  // After the shot, when it takes a second lover along
+  // After the shot, when it takes a second lover along at dawn
   'dawn/hunter-shot-a-lover',
+  // After any other shot, by night or by day
+  'hunter/fires',
 
+  // Who the dead were, once everyone who falls has fallen: alone, tied by love
+  // or by the hunter's shot, or just several (see death-story.ts)
+  'reveal/villager',
+  'reveal/werewolf',
+  'reveal/seer',
+  'reveal/hunter',
+  'reveal/cupid',
+  'reveal/witch',
+  'reveal/lovers',
+  'reveal/hunter-and-target',
+  'reveal/hunter-lover-and-target',
+  'reveal/hunter-target-and-lover',
+  'reveal/several',
+
+  // Only when the room gives the debate a time limit
   'day/debate-begins',
   // Instead of `debate-begins`, when the hunter died at night
   'day/debate-begins-after-hunter',
+  // Right before the vote opens: at dawn, or once the debate's time is up
+  'day/vote-begins',
   'day/village-has-voted',
   // After `village-has-voted`: the table says who was voted out
   'day/someone-is-condemned',

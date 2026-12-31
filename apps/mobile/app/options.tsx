@@ -22,7 +22,11 @@ import { formatTimeLimit, ROLES } from '@/lib/game-labels';
 const limits = (...seconds: (number | null)[]) =>
   seconds.map((value) => ({ value, label: formatTimeLimit(value) }));
 
-const DEBATE_LIMITS = limits(null, 120, 300, 600);
+const DEBATE_LIMITS = [
+  { value: null, label: 'Aucune' },
+  ...limits(120, 300, 600),
+];
+
 const WEREWOLF_LIMITS = limits(null, 60, 120, 300);
 
 const asText = (count: number | null) => count?.toString() ?? '';
@@ -161,8 +165,8 @@ export default function Options() {
                 value={draft.debateSeconds}
               />
             }
-            hint="Ensuite, le vote s’ouvre tout seul. « Passer au vote » l’ouvre plus tôt."
-            label="Débat"
+            hint="Le temps de discuter avant que le vote s’ouvre tout seul. Sans durée, il s’ouvre dès le lever du jour."
+            label="Durée du débat"
           />
           <Option
             below={

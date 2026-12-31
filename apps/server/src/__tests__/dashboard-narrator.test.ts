@@ -42,6 +42,17 @@ describe('DashboardNarrator', () => {
     expect(io.emitted('narrator:play')).toBe(false);
   });
 
+  it('sends the cards to show along with the clip', () => {
+    narrator.attach('dash');
+    void narrator.play('reveal/several', ['SEER', 'WITCH']);
+
+    expect(io.eventsOf('narrator:play')[0]?.args).toEqual([
+      expect.any(String),
+      'reveal/several',
+      ['SEER', 'WITCH'],
+    ]);
+  });
+
   it('sends the clip only to the narrator and waits for done', async () => {
     narrator.attach('dash');
     const playing = narrator.play('werewolves/wake-up');

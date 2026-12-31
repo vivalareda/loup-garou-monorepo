@@ -1,3 +1,4 @@
+import type { Role } from '@repo/types';
 import type { Narrator } from '@/segments/narrator';
 import type { Broadcaster } from '@/server/broadcaster';
 
@@ -65,7 +66,7 @@ export class DashboardNarrator implements Narrator {
     }
   }
 
-  play(clip: string) {
+  play(clip: string, roles?: readonly Role[]) {
     const socketId = this.narratorSocketId;
 
     if (socketId === undefined) {
@@ -89,7 +90,13 @@ export class DashboardNarrator implements Narrator {
       }, this.clipTimeoutMs);
 
       this.inFlight.set(clipId, { socketId, finish });
-      this.io.to(socketId).emit('narrator:play', clipId, clip);
+      const listener = this.io.to(socketId);
+
+      if (roles) {
+        listener.emit('narrator:play', clipId, clip, roles);
+      } else {
+        listener.emit('narrator:play', clipId, clip);
+      }
     });
   }
 }

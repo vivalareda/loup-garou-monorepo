@@ -200,8 +200,13 @@ export type ServerToClientEvents = EventMap<{
   // TODO: remove this, temporary for testing
   'hunter:killed-player': (selectedPlayer: string) => void;
 
-  // Sent only to the registered narrator; it answers `narrator:done`
-  'narrator:play': (clipId: string, clip: string) => void;
+  // Sent only to the registered narrator; it answers `narrator:done`. `roles`
+  // are the cards to show, for `reveal/…`
+  'narrator:play': (
+    clipId: string,
+    clip: string,
+    roles?: readonly Role[]
+  ) => void;
 }>;
 
 export type ClientToServerEvents = EventMap<{
@@ -263,7 +268,6 @@ export type ClientToServerEvents = EventMap<{
 
   'day:player-voted': (targetPlayer: string) => void;
   // Any living player may end the day discussion and open the vote
-  'day:start-vote': () => void;
   'alert:hunter-died': () => void;
   'hunter:killed-player': (selectedPlayer: string) => void;
   'captain:picked-player': (targetSid: string) => void;
@@ -354,7 +358,6 @@ const clientEventNames: Record<keyof ClientToServerEvents, true> = {
   'witch:skipped-heal': true,
   'witch:skipped-poison': true,
   'day:player-voted': true,
-  'day:start-vote': true,
   'alert:hunter-died': true,
   'hunter:killed-player': true,
   'captain:picked-player': true,

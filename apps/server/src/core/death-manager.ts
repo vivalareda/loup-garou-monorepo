@@ -58,6 +58,10 @@ export class DeathManager {
     this.nightDepartures.push(departure);
   }
 
+  getNightDepartures(): readonly DeathInfo[] {
+    return this.nightDepartures;
+  }
+
   /** Hands over the night's departures, to be told once. */
   takeNightDepartures() {
     const departures = this.nightDepartures;

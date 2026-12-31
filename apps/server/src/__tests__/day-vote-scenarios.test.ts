@@ -75,6 +75,10 @@ describe('Post day-vote death scenarios (notes.md)', () => {
 
   const playedAudio = () => playAudioSpy.mock.calls.map((call) => call[0]);
 
+  /** Whose cards were turned over, one entry for each time. */
+  const shownRoles = () =>
+    playAudioSpy.mock.calls.map((call) => call[1]).filter(Boolean);
+
   it('village killed hunter → pauses for revenge pick, then kills the target', async () => {
     const hunter = addPlayer('Hunter', 'h-id', 'HUNTER');
     const villagerA = addPlayer('VillagerA', 'a-id', 'VILLAGER');
@@ -104,8 +108,11 @@ describe('Post day-vote death scenarios (notes.md)', () => {
       'day/village-has-voted',
       'day/someone-is-condemned',
       'day/hunter-takes-last-shot',
+      'hunter/fires',
+      'reveal/hunter-and-target',
       'end/villagers-won',
     ]);
+    expect(shownRoles()).toEqual([['HUNTER', 'WEREWOLF']]);
   });
 
   it('village killed lover → partner dies of grief', async () => {
@@ -124,10 +131,11 @@ describe('Post day-vote death scenarios (notes.md)', () => {
     expect(loverB.isAlive).toBe(false);
     expect(werewolf.isAlive).toBe(true);
     // One villager vs one werewolf left → the game goes on
-    expect(playedAudio().slice(0, 4)).toEqual([
+    expect(playedAudio().slice(0, 5)).toEqual([
       'day/village-has-voted',
       'day/someone-is-condemned',
       'day/victim-had-a-lover',
+      'reveal/lovers',
       'night/village-falls-asleep',
     ]);
   });
@@ -160,8 +168,11 @@ describe('Post day-vote death scenarios (notes.md)', () => {
       'day/someone-is-condemned',
       'day/victim-had-a-lover',
       'day/hunter-takes-last-shot',
+      'hunter/fires',
+      'reveal/hunter-lover-and-target',
       'end/villagers-won',
     ]);
+    expect(shownRoles()).toEqual([['HUNTER', 'VILLAGER', 'WEREWOLF']]);
   });
 
   it('village killed lover whose partner is the hunter → grieving hunter shoots', async () => {
@@ -191,8 +202,12 @@ describe('Post day-vote death scenarios (notes.md)', () => {
       'day/someone-is-condemned',
       'day/victim-had-a-lover',
       'day/grieving-lover-is-hunter',
+      'hunter/fires',
+      'reveal/hunter-lover-and-target',
       'end/villagers-won',
     ]);
+    // He comes first, whoever of the two died first
+    expect(shownRoles()).toEqual([['HUNTER', 'VILLAGER', 'WEREWOLF']]);
   });
 
   it("hunter's revenge target can itself be a lover → grief cascades", async () => {
@@ -215,6 +230,12 @@ describe('Post day-vote death scenarios (notes.md)', () => {
     expect(loverA.isAlive).toBe(false);
     expect(loverB.isAlive).toBe(false);
     expect(werewolf.isAlive).toBe(true);
+    expect(playedAudio().slice(2, 6)).toEqual([
+      'day/hunter-takes-last-shot',
+      'hunter/fires',
+      'day/victim-had-a-lover',
+      'reveal/hunter-target-and-lover',
+    ]);
   });
 
   it('day vote tie → nobody dies and the game moves on', async () => {

@@ -128,7 +128,7 @@ The game follows a structured sequence of segments that repeat each night/day cy
 6. **HUNTER** - A hunter doomed in the night takes his last shot
 
 ### Day Segments
-7. **DAY** - The deaths are announced, then the village debates and votes
+7. **DAY** - The deaths are announced, the cards of the dead turn over on the TV, then the vote opens by itself
 
 ## Socket Events
 
@@ -226,7 +226,7 @@ The creator's options (`LobbySettings`), all optional. The server checks them, a
 | `expectedPlayers` | none | The game starts by itself once this many are connected |
 | `werewolfCount` | 1 per 3 players | Capped by `maxWerewolfCount` |
 | `hasCaptain` | `true` | A captain settles tied votes |
-| `debateSeconds` | none | The vote opens by itself after this long; "Passer au vote" still opens it earlier |
+| `debateSeconds` | none | Time to talk before the vote opens. Without it, the vote opens as soon as the narrator calls it |
 | `werewolfSeconds` | none | Without an agreement by then, the most voted victim dies (nobody on a tie) |
 | `buzzOnTurn` | `true` | Phones buzz as soon as their player has something to answer |
 | `optionalRoles` | none | Those of `OPTIONAL_ROLES` to deal |

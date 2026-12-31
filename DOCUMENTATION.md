@@ -123,12 +123,13 @@ The game follows a structured sequence of segments that repeat each night/day cy
 
 ### Night Segments (Every Night)
 3. **SEER** - Seer investigates a player's role
-4. **WEREWOLF** - Werewolves agree on a victim
-5. **WITCH-HEAL**, **WITCH-POISON** - Witch can use each potion once
-6. **HUNTER** - A hunter doomed in the night takes his last shot
+4. **GUARD** - The guard, when one was dealt, protects a player from the werewolves
+5. **WEREWOLF** - Werewolves agree on a victim
+6. **WITCH-HEAL**, **WITCH-POISON** - Witch can use each potion once
+7. **HUNTER** - A hunter doomed in the night takes his last shot
 
 ### Day Segments
-7. **DAY** - The deaths are announced, then the village debates and votes
+8. **DAY** - The deaths are announced, then the village debates and votes
 
 ## Socket Events
 
@@ -154,6 +155,9 @@ What every phone shows, living or dead, until the next night. A reconnecting pla
 #### Cupid Events
 - **`cupid:pick-required`** `()` - Prompts Cupid to select lovers
 
+#### Guard Events
+- **`guard:pick-required`** `(targets: PlayerListItem[])` - Prompts the guard to protect one of the players, sent again when these change
+
 #### Werewolf Events  
 - **`werewolf:pick-required`** `()` - Prompts werewolves to vote for victim
 - **`werewolf:current-votes`** `(voteTallies: VoteTallies)` - Broadcasts current vote status to werewolves
@@ -178,6 +182,9 @@ What every phone shows, living or dead, until the next night. A reconnecting pla
 #### Cupid Events
 - **`cupid:lovers-pick`** `(selectedPlayers: string[])` - Cupid submits lover selection
 
+#### Guard Events
+- **`guard:picked-player`** `(targetSid: string)` - The guard protects a player for the night
+
 #### Werewolf Events
 - **`werewolf:player-voted`** `(targetPlayer: string)` - Werewolf votes for victim, replacing their previous vote
 - **`werewolf:player-update-vote`** `(targetPlayer: string, oldVote: string)` - Werewolf changes their vote
@@ -198,6 +205,7 @@ What every phone shows, living or dead, until the next night. A reconnecting pla
 - **HUNTER** - Can eliminate another player upon death  
 - **CUPID** - Selects two lovers, other than themself, on the first night
 - **WITCH** - Has healing and poison potions (one-time use each)
+- **GUARD** (Salvateur, optional) - Protects one player from the werewolves each night
 
 #### Werewolf Team  
 - **WEREWOLF** - Eliminates villagers each night
@@ -213,7 +221,7 @@ Based on player count (`apps/server/src/core/role-assignment.ts`), from 4 to
 - The remaining players are Villagers
 
 ### Optional Roles
-Roles the creator may turn on, listed in `OPTIONAL_ROLES` (`packages/types/src/role.ts`), which is empty for now. An entry there, with the role in `roles`, its description and its label (`apps/mobile/lib/game-labels.ts`), is enough for its switch to appear in the options, for the waiting room to name it, and for it to be dealt. What the role does is up to the server's segments. The type checker lists the other places that need it: its icon, its animation and the dashboard's badge.
+Roles the creator may turn on, listed in `OPTIONAL_ROLES` (`packages/types/src/role.ts`). An entry there, with the role in `roles`, its description and its label (`apps/mobile/lib/game-labels.ts`), is enough for its switch to appear in the options, for the waiting room to name it, and for it to be dealt. What the role does is up to the server's segments. The type checker lists the other places that need it: its icon, its animation and the dashboard's badge.
 
 ### Lobby Settings
 The creator's options (`LobbySettings`), all optional. The server checks them, and a missing one has its default:
@@ -236,6 +244,17 @@ The two time limits are kept between 30 seconds and an hour. The day vote has no
 1. Cupid selects two players on the first night
 2. If one lover dies, the other dies immediately  
 3. A werewolf and a villager in love win together, against everyone else
+
+#### Guard (Salvateur)
+An optional role (`GUARD`).
+
+1. Each night, after the Seer and before the werewolves, the guard protects one
+   living player, themself included, but not the one they protected the night
+   before. A night without a choice protects nobody and lifts that restriction
+2. When the werewolves choose the protected player, nobody dies of them. The
+   protection stops neither poison, nor the hunter's shot, nor grief
+3. Nobody is told, not even the guard. The Witch hears of no victim, so she keeps
+   her healing potion
 
 #### Captain
 A title on top of the secret role, on unless the lobby's creator turns it off

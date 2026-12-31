@@ -19,6 +19,7 @@ export type PendingPrompt =
   | { kind: 'CUPID' }
   | { kind: 'LOVERS'; partnerName: string }
   | { kind: 'SEER' }
+  | { kind: 'GUARD'; targets: PlayerListItem[] }
   | { kind: 'WEREWOLF'; targets: PlayerListItem[] }
   | { kind: 'WITCH-HEAL'; victimSid: string; victimName: string }
   | { kind: 'WITCH-POISON' }
@@ -158,6 +159,11 @@ export type ServerToClientEvents = EventMap<{
   'seer:pick-required': () => void;
   'seer:vision-result': (playerName: string, role: Role) => void;
 
+  // Who the guard may protect: the living, themself included, but not whoever
+  // they protected last night. Sent again when one of them leaves or
+  // reconnects
+  'guard:pick-required': (targets: PlayerListItem[]) => void;
+
   'werewolf:pick-required': () => void;
   'werewolf:current-votes': (currentvotes: WerewolvesVoteState) => void;
   'werewolf:voting-complete': () => void;
@@ -249,6 +255,8 @@ export type ClientToServerEvents = EventMap<{
 
   'seer:picked-player': (targetSid: string) => void;
 
+  'guard:picked-player': (targetSid: string) => void;
+
   'werewolf:player-voted': (targetPlayer: string) => void;
 
   'witch:healed-player': () => void;
@@ -299,6 +307,7 @@ const serverEventNames: Record<keyof ServerToClientEvents, true> = {
   'alert:action-error': true,
   'seer:pick-required': true,
   'seer:vision-result': true,
+  'guard:pick-required': true,
   'werewolf:pick-required': true,
   'werewolf:current-votes': true,
   'werewolf:voting-complete': true,
@@ -343,6 +352,7 @@ const clientEventNames: Record<keyof ClientToServerEvents, true> = {
   'cupid:lovers-pick': true,
   'alert:lover-closed-alert': true,
   'seer:picked-player': true,
+  'guard:picked-player': true,
   'werewolf:player-voted': true,
   'witch:healed-player': true,
   'witch:poisoned-player': true,

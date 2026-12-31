@@ -141,6 +141,21 @@ describe('useGameStore socket listeners', () => {
     );
   });
 
+  it('knows this player, whom the roster leaves out', () => {
+    usePlayerStore.getState().setPlayer({
+      type: 'game',
+      name: 'Alice',
+      socketId: 'alice-sid',
+      role: 'GUARD',
+      isAlive: true,
+    });
+    useGameStore.setState({ playersList: [] });
+
+    expect(useGameStore.getState().getPlayerNameFromSid('alice-sid')).toBe(
+      'Alice'
+    );
+  });
+
   it('closes the stale prompt modal when its phase times out', () => {
     useGameStore.getState().initializeSocketListeners(server.socket);
     useModalStore.getState().setModalState({ type: 'HUNTER', open: true });

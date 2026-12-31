@@ -23,6 +23,12 @@ const GAMES = [
   ...SEEDS.slice(0, 4).map((seed) => ({ seed, playerCount: MAX_PLAYER_COUNT })),
 ];
 
+/** From seven players up, there is a seat for an optional role. */
+const GAMES_WITH_A_GUARD = SEEDS.slice(0, 40).map((seed) => ({
+  seed: 100 + seed,
+  playerCount: 7 + (seed % 8),
+}));
+
 const STEP_MS = 1000;
 const MAX_STEPS = 4 * 60 * 60;
 
@@ -49,6 +55,7 @@ const PROMPTS = {
   'cupid:pick-required': 'cupid:lovers-pick',
   'alert:player-is-lover': 'alert:lover-closed-alert',
   'seer:pick-required': 'seer:picked-player',
+  'guard:pick-required': 'guard:picked-player',
   'werewolf:pick-required': 'werewolf:player-voted',
   'witch:can-heal': 'witch:healed-player',
   'witch:pick-poison-player': 'witch:poisoned-player',
@@ -65,6 +72,7 @@ const PROMPT_OF_KIND = {
   CUPID: 'cupid:pick-required',
   LOVERS: 'alert:player-is-lover',
   SEER: 'seer:pick-required',
+  GUARD: 'guard:pick-required',
   WEREWOLF: 'werewolf:pick-required',
   'WITCH-HEAL': 'witch:can-heal',
   'WITCH-POISON': 'witch:pick-poison-player',
@@ -84,6 +92,7 @@ class CarelessPlayer {
   private backInSteps = 0;
   private roster = new Map<string, string>();
   private hunterTargets: string[] = [];
+  private guardTargets: string[] = [];
   private captainTargets: string[] = [];
 
   constructor(phone: Phone, role: Role, random: Random) {
@@ -144,6 +153,11 @@ class CarelessPlayer {
       this.hunterTargets = targets.map((target) => target.socketId);
     }
 
+    if (event === 'guard:pick-required') {
+      const [targets] = this.phone.last('guard:pick-required');
+      this.guardTargets = targets.map((target) => target.socketId);
+    }
+
     if (event === 'captain:pick-required') {
       const [targets] = this.phone.last('captain:pick-required');
       this.captainTargets = targets.map((target) => target.socketId);
@@ -177,6 +191,10 @@ class CarelessPlayer {
 
       if (pendingPrompt?.kind === 'HUNTER') {
         this.hunterTargets = pendingPrompt.targets.map((t) => t.socketId);
+      }
+
+      if (pendingPrompt?.kind === 'GUARD') {
+        this.guardTargets = pendingPrompt.targets.map((t) => t.socketId);
       }
 
       if (pendingPrompt?.kind === 'CAPTAIN') {
@@ -219,6 +237,7 @@ class CarelessPlayer {
       ],
       'alert:player-is-lover': [],
       'seer:pick-required': [target],
+      'guard:pick-required': [pickFrom(this.guardTargets, this.random)],
       // They look at the lowest socket ID, or could never agree by chance
       'werewolf:pick-required': [this.agreedVictim()],
       'witch:can-heal': [],
@@ -418,13 +437,21 @@ afterEach(() => {
 });
 
 describe('games among careless players', () => {
-  it.each(GAMES)(
-    'seed $seed with $playerCount players ends, and every phone knows how',
+  it.each([
+    ...GAMES.map((game) => ({ ...game, optionalRoles: [] })),
+    ...GAMES_WITH_A_GUARD.map((game) => ({
+      ...game,
+      optionalRoles: ['GUARD' as const],
+    })),
+  ])(
+    'seed $seed with $playerCount players and $optionalRoles ends, and every phone knows how',
     { timeout: 60_000 },
-    async ({ seed, playerCount }) => {
+    async ({ seed, playerCount, optionalRoles }) => {
       const random = seededRandom(seed);
 
-      const roles = buildRolesList(playerCount).toSorted(() => random() - 0.5);
+      const roles = buildRolesList(playerCount, null, optionalRoles).toSorted(
+        () => random() - 0.5
+      );
 
       const table = seatTable(roles, 13_000, {
         // One in four has an app from before the captain

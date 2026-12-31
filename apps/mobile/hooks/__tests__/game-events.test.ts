@@ -116,6 +116,27 @@ describe('registerGameEventListeners', () => {
     });
   });
 
+  it('asks the guard whom to protect, as those they may choose change', () => {
+    register();
+    useGameStore.getState().initializeSocketListeners(server.socket);
+    usePlayerStore.getState().setPlayer(alice);
+    const bob = { name: 'Bob', socketId: 'bob-sid' };
+    const self = { name: alice.name, socketId: alice.socketId };
+
+    server.send('guard:pick-required', [bob, self]);
+    const { modalState } = useModalStore.getState();
+    expect(modalState).toMatchObject({ type: 'GUARD' });
+    expect(useGameStore.getState().guardTargets).toEqual([bob, self]);
+
+    // Bob left: the same prompt stays open, without him
+    server.send('guard:pick-required', [self]);
+    expect(useModalStore.getState().modalState).toBe(modalState);
+    expect(useGameStore.getState().guardTargets).toEqual([self]);
+
+    server.send('game:phase-timed-out', 'GUARD');
+    expect(useModalStore.getState().modalState.open).toBe(false);
+  });
+
   it('asks the captain to choose among the tied players, as they change', () => {
     register();
     useGameStore.getState().initializeSocketListeners(server.socket);

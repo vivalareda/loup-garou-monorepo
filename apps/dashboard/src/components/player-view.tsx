@@ -16,6 +16,7 @@ const ROLE_BADGE_CLASSES: Record<Role, string> = {
   HUNTER: 'bg-orange-100 text-orange-800',
   CUPID: 'bg-pink-100 text-pink-800',
   VILLAGER: 'bg-green-100 text-green-800',
+  GUARD: 'bg-sky-100 text-sky-800',
 };
 
 function getStatusClassName(
@@ -60,6 +61,7 @@ export function PlayerView() {
     simulateAllDayVotes,
     startDayVote,
     pickSeerTarget,
+    protectAsGuard,
     settleTieAsCaptain,
   } = useMockPlayerStore();
 
@@ -335,6 +337,27 @@ export function PlayerView() {
                           🔮 {player.name}
                         </Button>
                       ))}
+                  </div>
+                </div>
+              )}
+              {activePlayer.guardTargets.length > 0 && (
+                <div>
+                  <div className="mb-2 text-xs font-medium text-gray-500">
+                    Guard - Protect one player tonight
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {activePlayer.guardTargets.map((target) => (
+                      <Button
+                        key={target.socketId}
+                        onClick={() =>
+                          protectAsGuard(activePlayer.id, target.socketId)
+                        }
+                        size="sm"
+                        variant="outline"
+                      >
+                        🛡️ {target.name}
+                      </Button>
+                    ))}
                   </div>
                 </div>
               )}

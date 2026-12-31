@@ -175,6 +175,7 @@ export class GameEvents {
       this.setupCupidEvents(socket);
       this.setupLoversEvents(socket);
       this.setupSeerEvents(socket);
+      this.setupGuardEvents(socket);
       this.setupWerewolfEvents(socket);
       this.setupWitchEvents(socket);
       this.setupDayVoteEvents(socket);
@@ -539,6 +540,7 @@ export class GameEvents {
 
     // The captain may be choosing them, by the ID they had until now
     this.eventsActions.refreshCaptainDecision();
+    this.refreshGuardTargets();
 
     // A wolf coming back mid-vote also needs the current tallies
     if (
@@ -678,6 +680,47 @@ export class GameEvents {
       socket.emit('seer:vision-result', target.getName(), target.getRole());
       this.segmentsManager.finishSegment();
     });
+  }
+
+  setupGuardEvents(socket: Connection) {
+    socket.on('guard:picked-player', (targetSid: string) => {
+      const guard = this.game.getSpecialRolePlayer('GUARD');
+
+      if (
+        !this.segmentsManager.isAwaitingAction('GUARD') ||
+        !guard ||
+        guard.getSocketId() !== socket.id ||
+        !guard.isAlive
+      ) {
+        socket.emit('alert:action-error', 'Guard action is not allowed now');
+        console.warn(`guard:picked-player rejected from ${socket.id}`);
+
+        return;
+      }
+
+      const targets = this.game.getGuardTargets();
+      const target = this.game.getPlayerBySocketId(targetSid);
+
+      if (!target || !targets.some(({ socketId }) => socketId === targetSid)) {
+        socket.emit('alert:action-error', 'Invalid Guard target');
+        console.warn(
+          `guard:picked-player rejected: invalid target ${targetSid}`
+        );
+        socket.emit('guard:pick-required', targets);
+
+        return;
+      }
+
+      this.game.protectPlayer(target);
+      this.segmentsManager.finishSegment();
+    });
+  }
+
+  /** Whoever the guard is choosing among just left, or has a new socket ID. */
+  private refreshGuardTargets() {
+    if (this.segmentsManager.isAwaitingAction('GUARD')) {
+      this.segmentsManager.getGameActions().guardAction();
+    }
   }
 
   setupWerewolfEvents(socket: Connection) {
@@ -1159,6 +1202,7 @@ export class GameEvents {
 
     this.askVotersAgain(player, 'werewolf:pick-required');
     this.reevaluatePhaseCompletion();
+    this.refreshGuardTargets();
   }
 
   /** Nothing else ends the wait for the last shot of a hunter who left. */
@@ -1263,6 +1307,16 @@ export class GameEvents {
         const seer = this.game.getSpecialRolePlayer('SEER');
 
         if (!seer?.isAlive) {
+          this.segmentsManager.finishSegment();
+        }
+
+        break;
+      }
+
+      case 'GUARD': {
+        const guard = this.game.getSpecialRolePlayer('GUARD');
+
+        if (!guard?.isAlive) {
           this.segmentsManager.finishSegment();
         }
 
@@ -1382,6 +1436,10 @@ export class GameEvents {
         return this.loversPrompt(player);
       case 'SEER':
         return player.role === 'SEER' ? { kind: 'SEER' } : undefined;
+      case 'GUARD':
+        return player.role === 'GUARD'
+          ? { kind: 'GUARD', targets: this.game.getGuardTargets() }
+          : undefined;
       case 'WEREWOLF':
         return player.role === 'WEREWOLF'
           ? { kind: 'WEREWOLF', targets: this.game.getVillagersList() }

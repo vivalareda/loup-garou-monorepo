@@ -2,6 +2,7 @@ export const segments = [
   'CUPID',
   'LOVERS',
   'SEER',
+  'GUARD',
   'WEREWOLF',
   'WITCH',
   'HUNTER',

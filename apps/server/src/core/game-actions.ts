@@ -223,7 +223,8 @@ export class GameActions {
   openDay() {
     const debateMs = this.getDebateMs();
 
-    if (debateMs === null) {
+    // Someone may have left for good since the dawn was told
+    if (debateMs === null || this.game.isVotePointless()) {
       this.startDayVote();
 
       return;
@@ -233,12 +234,28 @@ export class GameActions {
     this.io.emit('game:countdown', 'DAY-DISCUSSION', debateMs);
     this.discussionEndsAt = Date.now() + debateMs;
     this.discussionTimer = setTimeout(() => {
+      this.discussionTimer = null;
       this.segmentsManager.callVote().catch((error) => {
         this.game.record.failed('calling the vote failed', error);
         this.startDayVote();
       });
     }, debateMs);
     this.discussionTimer.unref?.();
+  }
+
+  /**
+   * Stops the clock of the debate: it is up to the caller to call the vote.
+   * False when there is no debate, or when its time was up already.
+   */
+  stopDebateTimer() {
+    if (!this.discussionTimer) {
+      return false;
+    }
+
+    clearTimeout(this.discussionTimer);
+    this.discussionTimer = null;
+
+    return true;
   }
 
   /**
@@ -294,11 +311,7 @@ export class GameActions {
   private endDiscussion() {
     this.discussionOpen = false;
 
-    if (this.discussionTimer) {
-      clearTimeout(this.discussionTimer);
-      this.discussionTimer = null;
-    }
-
+    this.stopDebateTimer();
     this.discussionEndsAt = null;
   }
 }

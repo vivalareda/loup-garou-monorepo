@@ -180,6 +180,13 @@ export class EventsActions {
   async tryCompleteDayVote() {
     const gameActions = this.segmentsManager.getGameActions();
 
+    // Nothing left to debate either: the day ends as if its time was up
+    if (this.game.isVotePointless() && gameActions.stopDebateTimer()) {
+      await this.segmentsManager.callVote();
+
+      return;
+    }
+
     if (gameActions.isDayVotingOpen() && this.game.isVotePointless()) {
       gameActions.closeDayVote();
       await this.dayVoteResolution.runWithoutVoters();

@@ -17,6 +17,9 @@ const ROLES: Role[] = [
 
 const IDIOT = 6;
 
+/** How long a phone that dropped keeps its seat. */
+const GRACE_MS = 5 * 60_000;
+
 type Night = {
   victim?: Phone | undefined;
   poisoned?: Phone | undefined;
@@ -62,7 +65,7 @@ async function playNightTurns(table: Table, { victim, poisoned }: Night) {
   }
 
   await table.untilPrompted(wolf, 'werewolf:pick-required');
-  wolf.send('werewolf:player-voted', victim?.sid);
+  devour(table, victim);
 
   if (table.livingNames().includes(witch.name)) {
     await table.untilPrompted(witch, 'witch:can-heal');
@@ -73,6 +76,17 @@ async function playNightTurns(table: Table, { victim, poisoned }: Night) {
       witch.send('witch:poisoned-player', poisoned.sid);
     } else {
       witch.send('witch:skipped-poison');
+    }
+  }
+}
+
+/** The living werewolves all choose `victim`. */
+function devour(table: Table, victim: Phone | undefined) {
+  for (const phone of living(table)) {
+    const player = table.runtime.game.getPlayerBySocketId(phone.sid);
+
+    if (player?.role === 'WEREWOLF') {
+      phone.send('werewolf:player-voted', victim?.sid);
     }
   }
 }
@@ -441,10 +455,44 @@ describe('the village idiot dies like anyone else', () => {
   });
 });
 
+/** Plays the first night and its dawn, up to a debate with a time limit. */
+async function playUntilDebate(table: Table) {
+  const gameActions = table.runtime.segmentsManager.getGameActions();
+  const cupid = table.phone(1);
+  await table.untilPrompted(cupid, 'cupid:pick-required');
+  const lovers = [table.phone(2), table.phone(4)];
+  cupid.send(
+    'cupid:lovers-pick',
+    lovers.map((lover) => lover.sid)
+  );
+  await table.untilPrompted(table.phone(4), 'alert:player-is-lover');
+
+  for (const lover of lovers) {
+    lover.send('alert:lover-closed-alert');
+  }
+
+  await playNightTurns(table, { victim: table.phone(5) });
+
+  while (!gameActions.isDiscussionActive()) {
+    await vi.advanceTimersByTimeAsync(500);
+  }
+}
+
+/** Waits until the grace of a dropped phone ran out. */
+async function playUntilGone(table: Table, phone: Phone) {
+  while (table.livingNames().includes(phone.name)) {
+    await vi.advanceTimersByTimeAsync(500);
+  }
+}
+
 /** The village pardons its idiot, and loses these players the same day. */
-async function pardonAndLose(table: Table, seats: readonly number[]) {
+async function pardonAndLose(
+  table: Table,
+  seats: readonly number[],
+  night?: Night
+) {
   const { game } = table.runtime;
-  await playUntilVote(table);
+  await playUntilVote(table, night);
   await pardon(table);
 
   for (const seat of seats) {
@@ -482,6 +530,52 @@ describe('a game around the village idiot', () => {
     );
   });
 
+  it('skips the vote of two werewolves left with them, up to their win', async () => {
+    const table = seatTable([...ROLES, 'WEREWOLF']);
+    const [wolf, idiot, other] = [0, IDIOT, 7].map(table.phone);
+    await pardonAndLose(table, [2, 3, 4]);
+    await table.untilPrompted(wolf, 'werewolf:pick-required');
+    devour(table, table.phone(1));
+    const asked = other.count('day:voting-phase-start');
+    await table.untilPrompted(other, 'werewolf:pick-required');
+    expect(table.livingNames()).toEqual(['p0', 'p6', 'p7']);
+    expect(other.count('day:voting-phase-start')).toBe(asked);
+
+    devour(table, idiot);
+    await table.untilPhase('FINISHED');
+    expect(table.livingNames()).toEqual(['p0', 'p7']);
+    expect(table.runtime.game.getLastGameResult()?.winningFaction).toBe(
+      'werewolves'
+    );
+  });
+
+  it('keeps the vote when one of the two werewolves is in love with them', async () => {
+    const table = seatTable([...ROLES, 'WEREWOLF']);
+    const [wolf, idiot, other] = [0, IDIOT, 7].map(table.phone);
+    await pardonAndLose(table, [2, 3, 4], { lovers: [idiot, other] });
+    await table.untilPrompted(wolf, 'werewolf:pick-required');
+    devour(table, table.phone(1));
+    await table.untilPrompted(other, 'day:voting-phase-start');
+    expect(table.livingNames()).toEqual(['p0', 'p6', 'p7']);
+  });
+
+  it('ends the vote when a departure leaves two werewolves with them', async () => {
+    const table = seatTable([...ROLES, 'WEREWOLF']);
+    const [wolf, last, other] = [0, 1, 7].map(table.phone);
+    await pardonAndLose(table, [2, 3]);
+    await table.untilPrompted(wolf, 'werewolf:pick-required');
+    devour(table, table.phone(4));
+    await table.untilPrompted(wolf, 'day:voting-phase-start');
+    const asked = wolf.count('day:voting-phase-start');
+    wolf.send('day:player-voted', last.sid);
+    // The other werewolf has not voted yet
+    last.drop();
+    await table.untilPhase('WEREWOLF');
+    expect(table.livingNames()).toEqual(['p0', 'p6', 'p7']);
+    expect(wolf.count('day:voting-phase-start')).toBe(asked);
+    expect(other.count('day:voting-phase-start')).toBe(asked);
+  });
+
   it('ends the vote when a departure leaves a werewolf alone with them', async () => {
     const table = seatTable(ROLES);
     const [wolf, last] = [table.phone(0), table.phone(1)];
@@ -496,6 +590,142 @@ describe('a game around the village idiot', () => {
     expect(table.livingNames()).toEqual(['p0', 'p6']);
     // Not asked again when the one they voted for left: nobody else is there
     expect(wolf.count('day:voting-phase-start')).toBe(asked + 1);
+  });
+
+  it('takes the choice back from a werewolf captain when a departure leaves only werewolves with them', async () => {
+    const table = seatTable([...ROLES, 'WEREWOLF'], CLIP_MS, { captains: [7] });
+    const [wolf, last, captain] = [0, 1, 7].map(table.phone);
+    await pardonAndLose(table, [2, 3]);
+    await table.untilPrompted(wolf, 'werewolf:pick-required');
+    devour(table, table.phone(4));
+    await table.untilPrompted(wolf, 'day:voting-phase-start');
+    wolf.send('day:player-voted', last.sid);
+    last.send('day:player-voted', captain.sid);
+    captain.send('day:player-voted', wolf.sid);
+    await table.untilPrompted(captain, 'captain:pick-required');
+    const asked = captain.count('captain:pick-required');
+    last.drop();
+    await table.untilPhase('WEREWOLF');
+    expect(table.livingNames()).toEqual(['p0', 'p6', 'p7']);
+    expect(captain.count('captain:pick-required')).toBe(asked);
+  });
+
+  it('spares the werewolf tied with a werewolf captain when only they are left with them', async () => {
+    const table = seatTable([...ROLES, 'WEREWOLF', 'VILLAGER'], CLIP_MS, {
+      captains: [7],
+    });
+
+    const [wolf, first, second, captain] = [0, 1, 4, 7].map(table.phone);
+    await pardonAndLose(table, [2, 3]);
+    await table.untilPrompted(wolf, 'werewolf:pick-required');
+    devour(table, table.phone(8));
+    await table.untilPrompted(wolf, 'day:voting-phase-start');
+    wolf.send('day:player-voted', captain.sid);
+    first.send('day:player-voted', captain.sid);
+    second.send('day:player-voted', wolf.sid);
+    first.drop();
+    second.drop();
+    // They leave for good while the narrator says that the captain is spared
+    await vi.advanceTimersByTimeAsync(GRACE_MS - CLIP_MS / 2);
+    captain.send('day:player-voted', wolf.sid);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(lastClip(table)).toBe('day/captain-is-spared');
+    await table.untilPhase('WEREWOLF');
+    expect(table.livingNames()).toEqual(['p0', 'p6', 'p7']);
+  });
+
+  it('asks nobody to vote again while the last villager is about to die of grief', async () => {
+    const table = seatTable([...ROLES, 'WEREWOLF']);
+    // The witch and the seer are in love
+    const [wolf, witch, seer, other] = [0, 2, 4, 7].map(table.phone);
+    await pardonAndLose(table, [3]);
+    await playNight(table, { victim: table.phone(1) });
+    wolf.send('day:player-voted', witch.sid);
+    seer.send('day:player-voted', wolf.sid);
+    const asked = wolf.count('day:voting-phase-start');
+    witch.drop();
+    await playUntilGone(table, witch);
+    expect(table.livingNames()).toEqual(['p0', 'p4', 'p6', 'p7']);
+    wolf.send('day:player-voted', other.sid);
+    other.send('day:player-voted', wolf.sid);
+    await table.untilPhase('WEREWOLF');
+    expect(table.livingNames()).toEqual(['p0', 'p6', 'p7']);
+    expect(wolf.count('day:voting-phase-start')).toBe(asked);
+  });
+
+  it('cuts the debate short when a departure leaves only werewolves with them', async () => {
+    const table = seatTable([...ROLES, 'WEREWOLF'], CLIP_MS, {
+      settings: {
+        expectedPlayers: null,
+        werewolfCount: null,
+        debateSeconds: 1800,
+      },
+    });
+
+    const [wolf, last] = [0, 1].map(table.phone);
+    const { game, segmentsManager } = table.runtime;
+    const gameActions = segmentsManager.getGameActions();
+    await playUntilDebate(table);
+    const idiot = game.getPlayerBySocketId(table.phone(IDIOT).sid);
+
+    if (idiot) {
+      game.pardonIdiot(idiot);
+    }
+
+    for (const seat of [2, 3, 4]) {
+      const player = game.getPlayerBySocketId(table.phone(seat).sid);
+
+      if (player) {
+        game.handlePlayerDeath(player);
+      }
+    }
+
+    expect(gameActions.isDiscussionActive()).toBe(true);
+    const asked = wolf.count('day:voting-phase-start');
+    last.drop();
+    await table.untilPhase('WEREWOLF');
+    expect(table.livingNames()).toEqual(['p0', 'p6', 'p7']);
+    expect(wolf.count('day:voting-phase-start')).toBe(asked);
+    expect(
+      table.clips.filter((clip) => clip === 'day/nobody-is-executed')
+    ).toHaveLength(1);
+  });
+
+  it('keeps the vote when a departure leaves one of the werewolves in love with them', async () => {
+    const table = seatTable([...ROLES, 'WEREWOLF']);
+    const [wolf, last, idiot, other] = [0, 1, IDIOT, 7].map(table.phone);
+    await pardonAndLose(table, [2, 3], { lovers: [idiot, other] });
+    await table.untilPrompted(wolf, 'werewolf:pick-required');
+    devour(table, table.phone(4));
+    await table.untilPrompted(wolf, 'day:voting-phase-start');
+    wolf.send('day:player-voted', last.sid);
+    last.drop();
+    await table.untilPrompted(wolf, 'day:voting-phase-start');
+    expect(table.phase()).toBe('DAY');
+    expect(table.livingNames()).toEqual(['p0', 'p6', 'p7']);
+  });
+
+  it('keeps the vote of two werewolves left with an idiot nobody has pardoned', async () => {
+    const table = seatTable([...ROLES, 'WEREWOLF']);
+    const { game } = table.runtime;
+    const wolf = table.phone(0);
+    await playUntilVote(table);
+
+    for (const seat of [2, 3, 4]) {
+      const player = game.getPlayerBySocketId(table.phone(seat).sid);
+
+      if (player) {
+        game.handlePlayerDeath(player);
+      }
+    }
+
+    table.phone(1).drop();
+    await playUntilGone(table, table.phone(1));
+    expect(table.livingNames()).toEqual(['p0', 'p6', 'p7']);
+    wolf.send('day:player-voted', table.phone(IDIOT).sid);
+    await vi.advanceTimersByTimeAsync(CLIP_MS * 3);
+    expect(table.phase()).toBe('DAY');
+    expect(game.isVotePointless()).toBe(false);
   });
 
   it('forgets the pardon when it restarts', async () => {

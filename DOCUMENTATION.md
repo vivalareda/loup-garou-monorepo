@@ -264,10 +264,13 @@ Roles the creator may turn on, listed in `OPTIONAL_ROLES` (`packages/types/src/r
    captain again
 4. Everything else kills them like anyone else. If they had been pardoned, the
    narrator has another line for their card, which everyone knows already
-5. They count as a living villager for the victory conditions. When only a
-   werewolf is left with a pardoned one, nobody can be voted for
-   (`Game.isVotePointless`): the day ends without a debate or a vote, and the
-   werewolf eats them the next night
+5. They count as a living villager for the victory conditions. When only
+   werewolves are left with a pardoned one, however many they are, they have
+   nobody to vote for but each other (`Game.isVotePointless`): the day ends
+   without a debate or a vote, and they eat the idiot the next night. A werewolf
+   in love with the idiot still needs the others gone, so then the vote stays.
+   When a departure leaves only them, the debate, the vote or the captain's
+   choice under way ends at once, and nobody is executed
 
 ### Lobby Settings
 The creator's options (`LobbySettings`), all optional. The server checks them, and a missing one has its default:

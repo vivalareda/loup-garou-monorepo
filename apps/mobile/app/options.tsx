@@ -22,8 +22,8 @@ import { formatTimeLimit } from '@/lib/game-labels';
 const limits = (...seconds: (number | null)[]) =>
   seconds.map((value) => ({ value, label: formatTimeLimit(value) }));
 
-const DEBATE_LIMITS = limits(null, 120, 300, 600, 900);
-const WEREWOLF_LIMITS = limits(null, 60, 120, 180, 300);
+const DEBATE_LIMITS = limits(null, 120, 300, 600);
+const WEREWOLF_LIMITS = limits(null, 60, 120, 300);
 
 const asText = (count: number | null) => count?.toString() ?? '';
 
@@ -74,6 +74,12 @@ export default function Options() {
   const change = (changes: Partial<LobbySettings>) =>
     setDraft((current) => ({ ...current, ...changes }));
 
+  /** The refusal is about these numbers: it goes once one changes. */
+  const edit = (setInput: (input: string) => void) => (input: string) => {
+    setError(null);
+    setInput(input);
+  };
+
   const handleSave = () => {
     const parsed = parseLobbySettings(players, werewolves, draft);
 
@@ -106,7 +112,7 @@ export default function Options() {
                 accessibilityLabel="Nombre de joueurs (facultatif)"
                 keyboardType="number-pad"
                 maxLength={2}
-                onChangeText={setPlayers}
+                onChangeText={edit(setPlayers)}
                 placeholder="Libre"
                 value={players}
               />
@@ -120,7 +126,7 @@ export default function Options() {
                 accessibilityLabel="Nombre de loups-garous (facultatif)"
                 keyboardType="number-pad"
                 maxLength={2}
-                onChangeText={setWerewolves}
+                onChangeText={edit(setWerewolves)}
                 placeholder="Auto"
                 value={werewolves}
               />

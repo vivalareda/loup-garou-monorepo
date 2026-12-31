@@ -43,6 +43,7 @@ export default function DeathScreen() {
         {/* The votes take the room of the art, and most of the screen */}
         <View style={hasVoted ? styles.top : styles.center}>
           <FateHeading
+            isCompact={hasVoted}
             art={!hasVoted && role && <FallenRoleIcon name={role} size={180} />}
             line={cause && DEATH_LINES[cause]}
             title="Vous êtes mort"
@@ -65,7 +66,7 @@ const styles = StyleSheet.create({
   center: { flex: 1, justifyContent: 'center' },
   top: { paddingTop: 16 },
   news: { paddingHorizontal: 24, paddingVertical: 16 },
-  votes: { flex: 1 },
+  votes: { flex: 1, justifyContent: 'center' },
   hint: {
     fontFamily: 'BebasNeue_400Regular',
     fontSize: 18,

@@ -34,9 +34,7 @@ function Tally({ targetName, voterNames }: VoteTally) {
   return (
     <View accessible style={styles.tally}>
       <View style={styles.accused}>
-        <Text numberOfLines={1} style={styles.accusedName}>
-          {targetName}
-        </Text>
+        <Text style={styles.accusedName}>{targetName}</Text>
         <Text style={styles.count}>
           {voterNames.length} {voterNames.length > 1 ? 'votes' : 'vote'}
         </Text>
@@ -47,9 +45,8 @@ function Tally({ targetName, voterNames }: VoteTally) {
 }
 
 /**
- * Once the vote is closed, the panel fills the height it is given and scrolls
- * the votes, with their outcome always in view below. Until then it is only
- * as high as its few lines.
+ * As high as its lines. When a big village's votes don't fit in the height
+ * left on the screen, they scroll, with their outcome always in view below.
  */
 export function VillageNewsPanel({ news }: { news: VillageNews }) {
   const { nightDeaths, dayDeaths, dayVotes } = news;
@@ -65,7 +62,10 @@ export function VillageNewsPanel({ news }: { news: VillageNews }) {
           <Text style={styles.title}>
             {dayVotes.length > 0 ? 'Le village a voté' : 'Personne n’a voté'}
           </Text>
-          <ScrollView contentContainerStyle={styles.tallies}>
+          <ScrollView
+            contentContainerStyle={styles.tallies}
+            style={styles.scroll}
+          >
             {tallyVotes(dayVotes).map((tally) => (
               <Tally key={tally.targetName} {...tally} />
             ))}
@@ -90,11 +90,12 @@ const styles = StyleSheet.create({
     borderColor: '#4d4966',
     backgroundColor: 'rgba(23, 22, 41, 0.85)',
   },
-  votePanel: { flex: 1, gap: 12, paddingVertical: 16 },
+  votePanel: { flexShrink: 1, gap: 12, paddingVertical: 16 },
+  scroll: { flexGrow: 0, flexShrink: 1 },
   title: {
     fontFamily: 'BebasNeue_400Regular',
     fontSize: 18,
-    letterSpacing: 2,
+    letterSpacing: 1.2,
     color: CARD_COLORS.lilac,
     textAlign: 'center',
   },
@@ -111,12 +112,15 @@ const styles = StyleSheet.create({
   accused: { flexDirection: 'row', alignItems: 'baseline', gap: 12 },
   accusedName: {
     flex: 1,
+    // On web, a long name would otherwise not break, and squeeze the count
+    minWidth: 0,
     fontFamily: 'BebasNeue_400Regular',
     fontSize: 24,
     letterSpacing: 1.2,
     color: CARD_COLORS.cream,
   },
   count: {
+    flexShrink: 0,
     fontFamily: 'BebasNeue_400Regular',
     fontSize: 18,
     letterSpacing: 1,

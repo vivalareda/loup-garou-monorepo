@@ -1,5 +1,5 @@
 import { isGamePlayer } from '@repo/types';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { RoleCard } from '@/components/role-card';
 import { VillageNewsPanel } from '@/components/village-news';
@@ -26,6 +26,9 @@ export default function GameInterface() {
     isCaptain,
     news,
   } = useGameStore();
+
+  /** The height the news and the button leave to the card, once measured. */
+  const [cardRoom, setCardRoom] = useState<number>();
 
   // Socket listeners (game events + store listeners) are mounted once in
   // app/(game)/_layout.tsx so they outlive this screen; refresh the roster
@@ -64,12 +67,16 @@ export default function GameInterface() {
   return (
     <Backdrop variant="moonlit">
       {news && hasVoted ? (
-        <View className="flex-1 px-6 py-4">
+        <View className="flex-1 justify-center px-6 py-4">
           <VillageNewsPanel news={news} />
         </View>
       ) : (
-        <View className="flex-1 items-center justify-center px-6">
+        <View
+          className="flex-1 items-center justify-center px-6"
+          onLayout={(event) => setCardRoom(event.nativeEvent.layout.height)}
+        >
           <RoleCard
+            availableHeight={cardRoom}
             isCaptain={isCaptain}
             loverPartnerName={loverPartnerName}
             role={player.role}

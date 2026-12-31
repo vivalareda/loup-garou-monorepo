@@ -17,11 +17,23 @@ import { type Phone, seatTable, type Table } from '../helpers/table';
  */
 const SEEDS = Array.from({ length: 60 }, (_, index) => index + 1);
 
+type ChaosGame = {
+  seed: number;
+  playerCount: number;
+  optionalRoles?: readonly Role[];
+};
+
 /** Sixty small games, and a few with every seat taken. */
-const GAMES = [
+const GAMES: ChaosGame[] = [
   ...SEEDS.map((seed) => ({ seed, playerCount: 4 + (seed % 9) })),
   ...SEEDS.slice(0, 4).map((seed) => ({ seed, playerCount: MAX_PLAYER_COUNT })),
 ];
+
+const IDIOT_GAMES: ChaosGame[] = SEEDS.map((seed) => ({
+  seed,
+  playerCount: 7 + (seed % 6),
+  optionalRoles: ['VILLAGE_IDIOT'],
+}));
 
 const STEP_MS = 1000;
 const MAX_STEPS = 4 * 60 * 60;
@@ -418,13 +430,15 @@ afterEach(() => {
 });
 
 describe('games among careless players', () => {
-  it.each(GAMES)(
+  it.each([...GAMES, ...IDIOT_GAMES])(
     'seed $seed with $playerCount players ends, and every phone knows how',
     { timeout: 60_000 },
-    async ({ seed, playerCount }) => {
+    async ({ seed, playerCount, optionalRoles }) => {
       const random = seededRandom(seed);
 
-      const roles = buildRolesList(playerCount).toSorted(() => random() - 0.5);
+      const roles = buildRolesList(playerCount, null, optionalRoles).toSorted(
+        () => random() - 0.5
+      );
 
       const table = seatTable(roles, 13_000, {
         // One in four has an app from before the captain

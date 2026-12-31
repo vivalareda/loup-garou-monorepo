@@ -29,6 +29,8 @@ export type WitchStrategy = 'always' | 'never' | 'random';
 export interface SimOptions {
   playerCount?: number;
   playerNames?: string[];
+  /** The optional roles to deal. None by default. */
+  optionalRoles?: readonly Role[];
   /** Force this player NAME to be the HUNTER via DEV_FORCE_HUNTER. */
   forceHunterName?: string | null;
   lovers?: LoversSpec;
@@ -138,6 +140,7 @@ export class GameSimulator {
     this.opts = {
       playerCount: options.playerCount ?? 6,
       playerNames: options.playerNames ?? [],
+      optionalRoles: options.optionalRoles ?? [],
       forceHunterName: options.forceHunterName ?? null,
       lovers: options.lovers ?? 'random',
       witchHealStrategy: options.witchHealStrategy ?? 'random',
@@ -233,7 +236,7 @@ export class GameSimulator {
     // forceHunterName is set, DEV_FORCE_HUNTER controls WHICH player gets
     // the hunter: `indexOf('HUNTER')` finds its slot in the shuffled pool and
     // splices it, so exactly one hunter is dealt — the forced one.
-    this.game.assignRoles();
+    this.game.assignRoles(null, this.opts.optionalRoles);
     this.game.alertPlayersOfRoles();
     this.game.startCaptaincy();
 
@@ -439,8 +442,12 @@ export class GameSimulator {
     }
 
     // Day vote: every alive player votes a single random target, or now and
-    // then half of them another one, for the captain to settle the tie.
-    const alive = this.game.getAlivePlayers();
+    // then half of them another one, for the captain to settle the tie. A
+    // pardoned idiot neither votes nor is voted for.
+    const alive = this.game
+      .getAlivePlayers()
+      .filter((player) => player.canVoteByDay);
+
     const target = this.pickDayVoteTarget(alive);
 
     if (!target) {

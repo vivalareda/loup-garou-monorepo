@@ -74,6 +74,8 @@ const body = StyleSheet.create({
 type PromptContext = {
   /** The other living players, who most prompts choose among. */
   others: PlayerListItem[];
+  /** The village idiot, once pardoned: can't be voted for. */
+  pardonedIdiotName: string | null;
   villagers: PlayerListItem[];
   hunterTargets: PlayerListItem[];
   captainTargets: PlayerListItem[];
@@ -188,7 +190,12 @@ function buildPrompt(type: PromptType, context: PromptContext): ModalData {
         type: 'selection',
         title: 'Qui voulez-vous éliminer ?',
         icon: 'VILLAGER',
-        data: socketIds(context.others), // No self-votes
+        // No self-votes
+        data: socketIds(
+          context.others.filter(
+            ({ name }) => name !== context.pardonedIdiotName
+          )
+        ),
         selectionCount: 1,
         confirmLabel: 'Voter',
         onConfirm: (pick: string) => socket.emit('day:player-voted', pick),
@@ -210,6 +217,7 @@ export function PromptPresenter() {
 
   const {
     playersList,
+    pardonedIdiotName,
     villagersList,
     hunterTargets,
     captainTargets,
@@ -234,6 +242,7 @@ export function PromptPresenter() {
     openModal(
       buildPrompt(modalState.type, {
         others: playersList,
+        pardonedIdiotName,
         villagers: villagersList,
         hunterTargets,
         captainTargets,
@@ -248,6 +257,7 @@ export function PromptPresenter() {
     role,
     isAlive,
     playersList,
+    pardonedIdiotName,
     villagersList,
     hunterTargets,
     captainTargets,

@@ -51,6 +51,9 @@ export const CLIPS = [
   // The same when they are tied themself. Then either the only other tied
   // player dies, or they choose among the others
   'day/captain-is-spared',
+  // Instead of `someone-is-condemned`, after a vote or the captain's choice:
+  // the condemned is the village idiot, who lives on
+  'day/idiot-is-pardoned',
   // Instead of all of these, when nobody settles a tie
   'day/nobody-is-executed',
   // After the vote, or someone leaving: their lover dies of grief

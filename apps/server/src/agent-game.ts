@@ -78,6 +78,11 @@ const act = (
   const selfId = snapshot.self.socketId;
   const target = pick(snapshot.players, selfId);
 
+  const accused = pick(
+    snapshot.players.filter(({ name }) => name !== snapshot.pardonedIdiotName),
+    selfId
+  );
+
   if (prompt.kind === 'CUPID') {
     const choices = snapshot.players
       .filter((p) => p.isAlive && p.socketId !== selfId)
@@ -93,7 +98,7 @@ const act = (
 
     if (victim) client.socket.emit('werewolf:player-voted', victim.socketId);
   } else if (prompt.kind === 'DAY-VOTE') {
-    if (target) client.socket.emit('day:player-voted', target.socketId);
+    if (accused) client.socket.emit('day:player-voted', accused.socketId);
   } else if (prompt.kind === 'SEER') {
     if (target) client.socket.emit('seer:picked-player', target.socketId);
   } else if (prompt.kind === 'WITCH-HEAL') {

@@ -150,6 +150,7 @@ What every phone shows, living or dead, until the next night. A reconnecting pla
 - **`night:deaths-announced`** `(deaths: DeathInfo[])` - Who died in the night (empty: nobody), once the narrator has said it. Without the cause, which only the dead player's own phone gets
 - **`day:votes-revealed`** `(votes: DayVote[])` - Who voted for whom, once the vote is closed. Nothing about the votes is sent before
 - **`day:deaths-announced`** `(deaths: DeathInfo[])` - Who died during the day so far: the vote, then the deaths that follow from it
+- **`day:idiot-pardoned`** `(playerName: string)` - The village condemned its idiot, who lives on without a vote
 
 #### Cupid Events
 - **`cupid:pick-required`** `()` - Prompts Cupid to select lovers
@@ -198,6 +199,7 @@ What every phone shows, living or dead, until the next night. A reconnecting pla
 - **HUNTER** - Can eliminate another player upon death  
 - **CUPID** - Selects two lovers, other than themself, on the first night
 - **WITCH** - Has healing and poison potions (one-time use each)
+- **VILLAGE_IDIOT** (optional) - Survives being voted out, once revealed, but no longer votes
 
 #### Werewolf Team  
 - **WEREWOLF** - Eliminates villagers each night
@@ -213,7 +215,19 @@ Based on player count (`apps/server/src/core/role-assignment.ts`), from 4 to
 - The remaining players are Villagers
 
 ### Optional Roles
-Roles the creator may turn on, listed in `OPTIONAL_ROLES` (`packages/types/src/role.ts`), which is empty for now. An entry there, with the role in `roles`, its description and its label (`apps/mobile/lib/game-labels.ts`), is enough for its switch to appear in the options, for the waiting room to name it, and for it to be dealt. What the role does is up to the server's segments. The type checker lists the other places that need it: its icon, its animation and the dashboard's badge.
+Roles the creator may turn on, listed in `OPTIONAL_ROLES` (`packages/types/src/role.ts`), which the Village Idiot is in. An entry there, with the role in `roles`, its description and its label (`apps/mobile/lib/game-labels.ts`), is enough for its switch to appear in the options, for the waiting room to name it, and for it to be dealt. What the role does is up to the server's segments. The type checker lists the other places that need it: its icon, its animation and the dashboard's badge.
+
+#### Village Idiot (`VILLAGE_IDIOT`)
+1. When the village condemns them, by its vote or by the captain's choice after
+   a tie, everyone is told who they are and they live on: nobody dies, and night
+   falls (`day:idiot-pardoned`, then `pardonedIdiotName` in `game:snapshot`)
+2. From then on they neither vote nor can be voted for
+   (`Player.canVoteByDay`), and the vote doesn't wait for them. They still take
+   part in the debate
+3. If they were the captain, another one is drawn at once, and they are never
+   captain again
+4. Everything else kills them like anyone else, and they count as a living
+   villager for the victory conditions
 
 ### Lobby Settings
 The creator's options (`LobbySettings`), all optional. The server checks them, and a missing one has its default:

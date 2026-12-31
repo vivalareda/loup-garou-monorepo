@@ -75,6 +75,8 @@ type GameData = {
   hunterTargets: PlayerListItem[];
   /** This player is the captain: only their own phone knows. */
   isCaptain: boolean;
+  /** The village idiot, once everyone knows them: they no longer vote. */
+  pardonedIdiotName: string | null;
   /** The tied players the captain chooses among (from the server). */
   captainTargets: PlayerListItem[];
   /** The Seer's latest vision (from seer:vision-result). */
@@ -106,6 +108,7 @@ type GameState = GameData & {
   setWerewolvesVictim: (victimName: string | null) => void;
   setHunterTargets: (targets: PlayerListItem[]) => void;
   setIsCaptain: (isCaptain: boolean) => void;
+  setPardonedIdiotName: (name: string | null) => void;
   setCaptainTargets: (targets: PlayerListItem[]) => void;
   setSeerVision: (vision: { playerName: string; role: Role } | null) => void;
   setCountdown: (countdown: LocalCountdown | null) => void;
@@ -142,6 +145,7 @@ const createInitialGameState = (): GameData => ({
   werewolvesVictim: null,
   hunterTargets: [],
   isCaptain: false,
+  pardonedIdiotName: null,
   captainTargets: [],
   seerVision: null,
   countdown: null,
@@ -180,6 +184,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   setWerewolvesVictim: (victimName) => set({ werewolvesVictim: victimName }),
   setHunterTargets: (targets) => set({ hunterTargets: targets }),
   setIsCaptain: (isCaptain) => set({ isCaptain }),
+  setPardonedIdiotName: (name) => set({ pardonedIdiotName: name }),
   setCaptainTargets: (targets) => set({ captainTargets: targets }),
   setSeerVision: (vision) => set({ seerVision: vision }),
   setCountdown: (countdown) => set({ countdown }),
@@ -310,6 +315,18 @@ export const useGameStore = create<GameState>((set, get) => ({
       }
     });
 
+    // The outcome of the vote, and of the captain's choice if there was a tie
+    socket.on('day:idiot-pardoned', (pardonedIdiotName) => {
+      set((state) => ({
+        pardonedIdiotName,
+        news: {
+          ...(state.news ?? NO_NEWS),
+          pardonedIdiotName,
+          tieCaptainName: undefined,
+        },
+      }));
+    });
+
     socket.on('captain:badge-changed', (isCaptain) => {
       set({ isCaptain });
     });
@@ -330,6 +347,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     socket.off('day:deaths-announced');
     socket.off('day:votes-revealed');
     socket.off('day:vote-tie');
+    socket.off('day:idiot-pardoned');
     socket.off('captain:badge-changed');
   },
 

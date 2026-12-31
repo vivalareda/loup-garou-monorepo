@@ -132,8 +132,13 @@ function PromptSheet({
 }) {
   const closeModal = useModalStore((state) => state.closeModal);
 
-  const { villagersList, playersList, getPlayerNameFromSid, werewolfVotes } =
-    useGameStore();
+  const {
+    villagersList,
+    playersList,
+    getPlayerNameFromSid,
+    werewolfVotes,
+    pardonedIdiotName,
+  } = useGameStore();
 
   const insets = useSafeAreaInsets();
   const { height: screenHeight } = useWindowDimensions();
@@ -305,6 +310,8 @@ function PromptSheet({
                 const selected = selection.includes(item);
                 const locked = !(selected || data.werewolfModal) && isFull;
                 const votes = werewolfVotes[item] ?? 0;
+                const name = getPlayerNameFromSid(item);
+                const isKnownIdiot = name === pardonedIdiotName;
 
                 return (
                   <View key={item} style={styles.cell}>
@@ -317,19 +324,24 @@ function PromptSheet({
                       onPress={() => toggle(item)}
                       style={({ pressed }) => [
                         styles.tile,
+                        isKnownIdiot && styles.tileWithRole,
                         selected && styles.tileSelected,
                         locked && styles.tileLocked,
                         pressed && styles.tilePressed,
                       ]}
                     >
+                      {isKnownIdiot && (
+                        <RoleIcon name="VILLAGE_IDIOT" size={30} />
+                      )}
                       <Text
                         numberOfLines={1}
                         style={[
                           styles.tileName,
+                          isKnownIdiot && styles.tileNameWithRole,
                           selected && styles.tileNameSelected,
                         ]}
                       >
-                        {getPlayerNameFromSid(item)}
+                        {name}
                       </Text>
                       {data.werewolfModal && votes > 0 && (
                         <View style={styles.voteBadge}>
@@ -402,6 +414,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(193, 187, 217, 0.16)',
   },
+  tileWithRole: { flexDirection: 'row', gap: 8 },
   tileSelected: {
     backgroundColor: CARD_COLORS.cream,
     borderColor: CARD_COLORS.cream,
@@ -414,6 +427,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1.5,
     color: CARD_COLORS.cream,
   },
+  tileNameWithRole: { flexShrink: 1 },
   tileNameSelected: { color: '#151322' },
   voteBadge: {
     position: 'absolute',

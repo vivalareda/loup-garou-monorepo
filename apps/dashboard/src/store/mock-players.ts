@@ -35,6 +35,8 @@ export type MockPlayer = {
   showDayVoteModal: boolean;
   dayVoteTarget: string | null;
   canVote: boolean;
+  /** The village idiot, once pardoned: no longer votes nor is voted for. */
+  pardonedIdiotName: string | null;
   // Hunter state
   showHunterModal: boolean;
   hunterTargets: PlayerListItem[];
@@ -115,6 +117,7 @@ const createGameState = () => ({
   showDayVoteModal: false,
   dayVoteTarget: null,
   canVote: false,
+  pardonedIdiotName: null,
   showHunterModal: false,
   hunterTargets: [],
   isCaptain: false,
@@ -203,6 +206,7 @@ function createPlayerSocket(
       player: snapshot.self,
       status: isGamePlayer(snapshot.self) ? 'in-game' : 'waiting',
       isCaptain: snapshot.isCaptain ?? false,
+      pardonedIdiotName: snapshot.pardonedIdiotName ?? null,
       captainTargets: [],
       debate: null,
     });
@@ -417,7 +421,8 @@ function createPlayerSocket(
     if (
       currentPlayer?.player &&
       isGamePlayer(currentPlayer.player) &&
-      currentPlayer.player.isAlive
+      currentPlayer.player.isAlive &&
+      currentPlayer.pardonedIdiotName !== name
     ) {
       getState().updatePlayerData(id, {
         showDayVoteModal: true,
@@ -426,7 +431,7 @@ function createPlayerSocket(
       getState().askPlayer(id, 'DAY-VOTE');
     } else {
       console.log(
-        `☀️ [DAY VOTE] Skipping day vote modal for dead player ${name}`
+        `☀️ [DAY VOTE] Skipping day vote modal for dead or pardoned player ${name}`
       );
     }
   });
@@ -474,6 +479,10 @@ function createPlayerSocket(
         '🎯 [HUNTER] Skipping hunter modal - player is not a hunter or not found'
       );
     }
+  });
+
+  socket.on('day:idiot-pardoned', (pardonedIdiotName) => {
+    getState().updatePlayerData(id, { pardonedIdiotName });
   });
 
   socket.on('captain:badge-changed', (isCaptain) => {
@@ -896,7 +905,8 @@ export const useMockPlayerStore = create<MockPlayerStore>((set, get) => ({
         player.status === 'in-game' &&
         player.player &&
         isGamePlayer(player.player) &&
-        player.player.isAlive
+        player.player.isAlive &&
+        player.name !== player.pardonedIdiotName
     );
 
     if (alivePlayers.length === 0) {

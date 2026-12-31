@@ -1,6 +1,9 @@
 import type { DeathInfo, VillageNews } from '@repo/types';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { CARD_COLORS } from '@/components/role-card-art';
+import { RoleIcon } from '@/components/role-icons';
+import { useGameStore } from '@/hooks/use-game-store';
+import { usePlayerStore } from '@/hooks/use-player-store';
 import { describeTie, listNames } from '@/lib/tie-line';
 import { deathsTitle, tallyVotes, type VoteTally } from '@/lib/village-news';
 
@@ -44,12 +47,51 @@ function Tally({ targetName, voterNames }: VoteTally) {
   );
 }
 
+/** The vote's outcome when it condemned the village idiot, who lives on. */
+function IdiotPardoned({ name }: { name: string }) {
+  return (
+    <View style={styles.pardon}>
+      <RoleIcon name="VILLAGE_IDIOT" size={72} />
+      <Text style={styles.title}>Gracié par le village</Text>
+      <Text style={styles.names}>{name}</Text>
+      <Text style={styles.pardonRule}>
+        L’Idiot du village reste en jeu, mais ne vote plus.
+      </Text>
+    </View>
+  );
+}
+
+/**
+ * Why the vote of a later day goes on without them, while they live. One short
+ * line, for the card to keep its room on a small phone.
+ */
+function KnownIdiot() {
+  const { pardonedIdiotName, playersList } = useGameStore();
+  const { player, isAlive } = usePlayerStore();
+  const isSelf = player?.name === pardonedIdiotName;
+
+  const isKnown = isSelf
+    ? isAlive
+    : playersList.some(({ name }) => name === pardonedIdiotName);
+
+  return (
+    isKnown && (
+      <View style={styles.knownIdiot}>
+        <RoleIcon name="VILLAGE_IDIOT" size={24} />
+        <Text style={styles.knownIdiotText}>
+          {isSelf ? 'Vous ne votez plus' : `${pardonedIdiotName} ne vote plus`}
+        </Text>
+      </View>
+    )
+  );
+}
+
 /**
  * As high as its lines. When a big village's votes don't fit in the height
  * left on the screen, they scroll, with their outcome always in view below.
  */
 export function VillageNewsPanel({ news }: { news: VillageNews }) {
-  const { nightDeaths, dayDeaths, dayVotes } = news;
+  const { nightDeaths, dayDeaths, dayVotes, pardonedIdiotName } = news;
   const tie = describeTie(news);
 
   return (
@@ -72,9 +114,13 @@ export function VillageNewsPanel({ news }: { news: VillageNews }) {
           </ScrollView>
         </>
       ) : (
-        <Deaths deaths={nightDeaths} when="night" />
+        <>
+          <Deaths deaths={nightDeaths} when="night" />
+          <KnownIdiot />
+        </>
       )}
       {tie && <Text style={styles.tie}>{tie}</Text>}
+      {pardonedIdiotName && <IdiotPardoned name={pardonedIdiotName} />}
       {dayDeaths.length > 0 && <Deaths deaths={dayDeaths} when="day" />}
     </View>
   );
@@ -106,6 +152,25 @@ const styles = StyleSheet.create({
     letterSpacing: 1.2,
     color: CARD_COLORS.cream,
     textAlign: 'center',
+  },
+  pardon: { alignItems: 'center' },
+  pardonRule: {
+    fontSize: 15,
+    lineHeight: 21,
+    color: CARD_COLORS.lilac,
+    textAlign: 'center',
+  },
+  knownIdiot: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  knownIdiotText: {
+    flexShrink: 1,
+    fontSize: 14,
+    lineHeight: 20,
+    color: CARD_COLORS.lilac,
   },
   tallies: { gap: 14 },
   tally: { gap: 2 },

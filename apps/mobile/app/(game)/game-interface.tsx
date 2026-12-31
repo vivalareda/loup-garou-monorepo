@@ -24,6 +24,7 @@ export default function GameInterface() {
     setActionError,
     loverPartnerName,
     isCaptain,
+    pardonedIdiotName,
     news,
   } = useGameStore();
 
@@ -78,6 +79,7 @@ export default function GameInterface() {
           <RoleCard
             availableHeight={cardRoom}
             isCaptain={isCaptain}
+            isPardonedIdiot={player.name === pardonedIdiotName}
             loverPartnerName={loverPartnerName}
             role={player.role}
           />

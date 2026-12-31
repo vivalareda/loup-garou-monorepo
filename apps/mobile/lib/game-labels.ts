@@ -8,6 +8,7 @@ export const ROLES: Record<Role, { label: string }> = {
   CUPID: { label: 'Cupidon' },
   HUNTER: { label: 'Chasseur' },
   SEER: { label: 'Voyante' },
+  VILLAGE_IDIOT: { label: 'Idiot du village' },
 };
 
 /** "Sans limite", "5 min", "1 min 30", "45 s". */

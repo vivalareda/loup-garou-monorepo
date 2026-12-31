@@ -8,7 +8,7 @@ Loup-Garou is a digital adaptation of the popular party game where players are s
 
 **Game Features:**
 - Real-time multiplayer gameplay via WebSockets
-- Multiple character roles (Villager, Werewolf, Seer, Hunter, Cupid, Witch)
+- Multiple character roles (Villager, Werewolf, Seer, Hunter, Cupid, Witch), and an optional one (Village Idiot)
 - Audio-guided game segments
 - Interactive role assignments and special actions
 - Cross-platform mobile support

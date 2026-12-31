@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { togglePick } from '@/lib/picks';
+import { packPick, togglePick } from '@/lib/picks';
 
 describe('togglePick', () => {
   const choices = ['ann', 'bob', 'carl'];
@@ -20,5 +20,27 @@ describe('togglePick', () => {
     expect(togglePick(['bob'], 'ann', { choices: now, limit: 1 })).toEqual([
       'ann',
     ]);
+  });
+});
+
+describe('packPick', () => {
+  const pack = {
+    choices: ['bob', 'carl'],
+    voters: { carl: ['Wolf', 'Ann'] },
+    ownName: 'Ann',
+  };
+
+  it('is the last tap, before the server has counted it', () => {
+    expect(packPick(['bob'], pack)).toEqual(['bob']);
+  });
+
+  it('is the vote the server holds, once a reconnection lost the tap', () => {
+    expect(packPick([], pack)).toEqual(['carl']);
+    expect(packPick(['carl-before'], pack)).toEqual(['carl']);
+  });
+
+  it('is nobody for a werewolf who has not voted, or an older server', () => {
+    expect(packPick([], { ...pack, ownName: 'Eve' })).toEqual([]);
+    expect(packPick([], { ...pack, voters: {} })).toEqual([]);
   });
 });

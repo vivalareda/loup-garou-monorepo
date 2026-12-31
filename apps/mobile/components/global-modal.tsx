@@ -28,7 +28,8 @@ import {
   type ModalState,
   useModalStore,
 } from '@/hooks/use-modal-store';
-import { togglePick } from '@/lib/picks';
+import { usePlayerStore } from '@/hooks/use-player-store';
+import { packPick, togglePick } from '@/lib/picks';
 import { socket } from '@/utils/sockets';
 
 /**
@@ -133,8 +134,15 @@ function PromptSheet({
 }) {
   const closeModal = useModalStore((state) => state.closeModal);
 
-  const { villagersList, playersList, getPlayerNameFromSid, werewolfVotes } =
-    useGameStore();
+  const {
+    villagersList,
+    playersList,
+    getPlayerNameFromSid,
+    werewolfVotes,
+    werewolfVoters,
+  } = useGameStore();
+
+  const ownName = usePlayerStore((state) => state.player?.name);
 
   const insets = useSafeAreaInsets();
   const { height: screenHeight } = useWindowDimensions();
@@ -146,7 +154,13 @@ function PromptSheet({
   const choices = Array.isArray(data.data) ? data.data : null;
 
   // A picked player may have died or left since
-  const selection = picked.filter((item) => choices?.includes(item));
+  const selection = data.werewolfModal
+    ? packPick(picked, {
+        choices: choices ?? [],
+        voters: werewolfVoters,
+        ownName,
+      })
+    : picked.filter((item) => choices?.includes(item));
 
   const isFull =
     data.selectionCount !== undefined &&
@@ -301,6 +315,7 @@ function PromptSheet({
                 const selected = selection.includes(item);
                 const locked = !(selected || data.werewolfModal) && isFull;
                 const votes = werewolfVotes[item] ?? 0;
+                const voterNames = werewolfVoters[item]?.join(', ');
 
                 return (
                   <View key={item} style={styles.cell}>
@@ -313,6 +328,9 @@ function PromptSheet({
                       onPress={() => toggle(item)}
                       style={({ pressed }) => [
                         styles.tile,
+                        data.werewolfModal &&
+                          totalWerewolves > 2 &&
+                          styles.packTile,
                         selected && styles.tileSelected,
                         locked && styles.tileLocked,
                         pressed && styles.tilePressed,
@@ -327,6 +345,16 @@ function PromptSheet({
                       >
                         {getPlayerNameFromSid(item)}
                       </Text>
+                      {data.werewolfModal && voterNames && (
+                        <Text
+                          style={[
+                            styles.voters,
+                            selected && styles.votersSelected,
+                          ]}
+                        >
+                          {voterNames}
+                        </Text>
+                      )}
                       {data.werewolfModal && votes > 0 && (
                         <View style={styles.voteBadge}>
                           <Text style={styles.voteText}>
@@ -388,16 +416,21 @@ const styles = StyleSheet.create({
   gridBox: { marginHorizontal: -CELL_GAP / 2, marginTop: 18 - CELL_GAP / 2 },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   cell: { width: '50%', padding: CELL_GAP / 2 },
+  // Grows with the names of a big pack
   tile: {
-    height: 64,
+    minHeight: 64,
+    flexGrow: 1,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 10,
+    paddingVertical: 6,
     backgroundColor: '#2b2745',
     borderWidth: 1,
     borderColor: 'rgba(193, 187, 217, 0.16)',
   },
+  // Room for two lines of voters, so the tiles stay put while a pack votes
+  packTile: { minHeight: 80 },
   tileSelected: {
     backgroundColor: CARD_COLORS.cream,
     borderColor: CARD_COLORS.cream,
@@ -411,10 +444,20 @@ const styles = StyleSheet.create({
     color: CARD_COLORS.cream,
   },
   tileNameSelected: { color: '#151322' },
+  voters: {
+    // As wide as the tile, so that a long name breaks instead of sticking out
+    alignSelf: 'stretch',
+    fontSize: 13,
+    lineHeight: 16,
+    color: CARD_COLORS.lilac,
+    textAlign: 'center',
+  },
+  votersSelected: { color: '#4d4966' },
+  // On the tile's corner, in the gutter, clear of a long name
   voteBadge: {
     position: 'absolute',
-    top: 6,
-    right: 6,
+    top: -CELL_GAP / 2,
+    right: -CELL_GAP / 2,
     paddingHorizontal: 6,
     borderRadius: 6,
     backgroundColor: '#ed4841',

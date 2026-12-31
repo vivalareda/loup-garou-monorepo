@@ -173,11 +173,15 @@ describe('registerGameEventListeners', () => {
 
   it('forgets the previous vote when the werewolves are asked again', () => {
     register();
-    useGameStore.setState({ werewolfVotes: { 'bob-sid': 2 } });
+    useGameStore.setState({
+      werewolfVotes: { 'bob-sid': 1 },
+      werewolfVoters: { 'bob-sid': ['Ann'] },
+    });
 
     server.send('werewolf:pick-required');
 
     expect(useGameStore.getState().werewolfVotes).toEqual({});
+    expect(useGameStore.getState().werewolfVoters).toEqual({});
   });
 
   it('defers the death redirect while a modal is open', () => {

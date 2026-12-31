@@ -157,7 +157,7 @@ casual traffic out. Before sharing the URL beyond friends:
   the in-memory game. A finished game clears its deadlines, and when the
   last socket leaves a lobby or a finished game the room resets itself,
   so the object can be evicted (its expiry alarm wakes it later). A game in progress is kept (players have
-  the 90s reconnect grace), and its timers keep the object awake.
+  the 5-minute reconnect grace), and its timers keep the object awake.
 - **Resets are safe mid-narration.** A game generation
   (`segments/game-generation.ts`, bumped on finish and reset) is checked
   by `AudioManager.playAudio` after every clip: a clip that outlives its

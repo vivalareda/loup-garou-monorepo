@@ -8,6 +8,7 @@ import {
   type PlayerListItem,
   type Role,
   type VillageNews,
+  type WerewolvesVoters,
   type WerewolvesVoteState,
 } from '@repo/types';
 import type { RealtimeClient } from '@repo/realtime';
@@ -54,6 +55,8 @@ type GameData = {
 
   // Werewolf voting state
   werewolfVotes: WerewolvesVoteState;
+  /** Whose votes these are; a server older than the app never says. */
+  werewolfVoters: WerewolvesVoters;
   currentPhase: GamePhase;
   /** What the village was told today: null at night. */
   news: VillageNews | null;
@@ -100,7 +103,10 @@ type GameState = GameData & {
   setVillagersList: (villagers: PlayerListItem[]) => void;
 
   // Werewolf voting actions
-  setWerewolfVotes: (votes: WerewolvesVoteState) => void;
+  setWerewolfVotes: (
+    votes: WerewolvesVoteState,
+    voters?: WerewolvesVoters
+  ) => void;
   setCurrentPhase: (phase: GamePhase) => void;
   setNews: (news: VillageNews | null) => void;
   setWerewolvesVictim: (victimName: string | null) => void;
@@ -134,6 +140,7 @@ const createInitialGameState = (): GameData => ({
   villagersList: [],
   roleAssigned: null,
   werewolfVotes: {},
+  werewolfVoters: {},
   currentPhase: 'LOBBY',
   news: null,
   hostSocketId: null,
@@ -174,7 +181,8 @@ export const useGameStore = create<GameState>((set, get) => ({
     })),
 
   // Werewolf voting actions
-  setWerewolfVotes: (votes) => set({ werewolfVotes: votes }),
+  setWerewolfVotes: (votes, voters = {}) =>
+    set({ werewolfVotes: votes, werewolfVoters: voters }),
   setCurrentPhase: (phase) => set({ currentPhase: phase }),
   setNews: (news) => set({ news }),
   setWerewolvesVictim: (victimName) => set({ werewolvesVictim: victimName }),
@@ -241,12 +249,12 @@ export const useGameStore = create<GameState>((set, get) => ({
     });
 
     // Werewolf voting listeners
-    socket.on('werewolf:current-votes', (currentVotes) => {
-      set({ werewolfVotes: currentVotes });
+    socket.on('werewolf:current-votes', (votes, voters) => {
+      get().setWerewolfVotes(votes, voters);
     });
 
     socket.on('werewolf:voting-complete', () => {
-      set({ werewolfVotes: {} });
+      get().setWerewolfVotes({});
       const { modalState, closeModal } = useModalStore.getState();
 
       if (modalState.open && modalState.type === 'WEREWOLVES') {
@@ -292,10 +300,6 @@ export const useGameStore = create<GameState>((set, get) => ({
       }));
     });
 
-    socket.on('day:votes-revealed', (dayVotes) => {
-      set((state) => ({ news: { ...(state.news ?? NO_NEWS), dayVotes } }));
-    });
-
     // Without a captain's name, it also takes back the one given before
     socket.on('day:vote-tie', (dayVoteTie, tieCaptainName) => {
       set((state) => ({
@@ -328,7 +332,6 @@ export const useGameStore = create<GameState>((set, get) => ({
     socket.off('game:phase-timed-out');
     socket.off('night:deaths-announced');
     socket.off('day:deaths-announced');
-    socket.off('day:votes-revealed');
     socket.off('day:vote-tie');
     socket.off('captain:badge-changed');
   },

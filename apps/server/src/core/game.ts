@@ -1,5 +1,4 @@
 import type {
-  DayVote,
   DeathCause,
   DeathInfo,
   GameEndResult,
@@ -7,6 +6,7 @@ import type {
   PlayerListItem,
   Role,
   VillageNews,
+  WerewolvesVoters,
   WerewolvesVoteState,
   WinningFaction,
 } from '@repo/types';
@@ -579,13 +579,29 @@ export class Game {
     return this.calculateWerewolfVoteTallies();
   }
 
+  /** The names behind the tallies, for the werewolves only. */
+  private getWerewolfVoters(): WerewolvesVoters {
+    const voters = this.werewolfVotes.votersByTarget(
+      this.getRequiredWerewolfVotes().requiredSids
+    );
+
+    return Object.fromEntries(
+      Object.entries(voters).map(([targetSid, voterSids]) => [
+        targetSid,
+        voterSids.map((sid) => this.players.get(sid)?.getName() ?? '?'),
+      ])
+    );
+  }
+
+  /** Tells the living werewolves, and nobody else, who votes for whom. */
   broadcastWerewolfVotes() {
     const voteTallies = this.getWerewolfVoteTallies();
+    const voters = this.getWerewolfVoters();
 
     for (const werewolf of this.getLivingWerewolves()) {
       this.io
         .to(werewolf.getSocketId())
-        .emit('werewolf:current-votes', voteTallies);
+        .emit('werewolf:current-votes', voteTallies, voters);
     }
   }
 
@@ -799,21 +815,6 @@ export class Game {
   /** A new night: the day's news is over. */
   clearNews() {
     this.news = null;
-  }
-
-  /** The vote is over: tells everyone who voted for whom. */
-  revealDayVotes() {
-    const nameOf = (sid: string) => this.players.get(sid)?.getName() ?? '?';
-
-    const dayVotes = this.dayVotes
-      .entries()
-      .map(([voterSid, targetSid]): DayVote => ({
-        voterName: nameOf(voterSid),
-        targetName: nameOf(targetSid),
-      }));
-
-    this.news = { ...(this.news ?? noNews()), dayVotes };
-    this.io.emit('day:votes-revealed', dayVotes);
   }
 
   /** Someone died during the day: tells everyone, and who else has today. */

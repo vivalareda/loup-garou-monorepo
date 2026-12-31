@@ -263,7 +263,7 @@ game completes without driving six physical phones, and it verifies tasks 22-27.
 - [x] Add a reconnect/rejoin event that associates a new socket with the existing player.
 - [x] Do not immediately kill a player on a temporary transport disconnect. Add a grace
       period and a documented policy after it expires. (`DISCONNECT_GRACE_MS`,
-      default 90s; while it runs the player is not required for phase completion;
+      default 5 minutes; while it runs the player is not required for phase completion;
       on expiry the previous disconnect-equals-death policy applies.)
 - [x] Add a server game-state snapshot containing only information that player is allowed
       to see: lifecycle, phase, public roster/alive state, own role, own pending prompt,

@@ -1,4 +1,8 @@
-import type { PlayerListItem, WerewolvesVoteState } from '@repo/types';
+import type {
+  PlayerListItem,
+  WerewolvesVoters,
+  WerewolvesVoteState,
+} from '@repo/types';
 import { useCallback, useEffect, useState } from 'react';
 import { useMockPlayerStore } from '@/store/mock-players';
 
@@ -17,6 +21,7 @@ export function WerewolfVotingModal({
 }: WerewolfVotingModalProps) {
   const { players, activePlayerId } = useMockPlayerStore();
   const [votes, setVotes] = useState<WerewolvesVoteState>({});
+  const [voters, setVoters] = useState<WerewolvesVoters>({});
   const [playerVote, setPlayerVote] = useState('');
   const [isVotingComplete, setIsVotingComplete] = useState(false);
 
@@ -29,8 +34,12 @@ export function WerewolfVotingModal({
       return;
     }
 
-    const handleVotesUpdate = (currentVotes: WerewolvesVoteState) => {
+    const handleVotesUpdate = (
+      currentVotes: WerewolvesVoteState,
+      currentVoters: WerewolvesVoters = {}
+    ) => {
       setVotes(currentVotes);
+      setVoters(currentVoters);
     };
 
     const handleVotingComplete = () => {
@@ -56,6 +65,7 @@ export function WerewolfVotingModal({
     setIsVotingComplete(false);
     setPlayerVote('');
     setVotes({});
+    setVoters({});
   }, []);
 
   if (!isOpen) {
@@ -178,7 +188,12 @@ export function WerewolfVotingModal({
                     onClick={() => handleVote(player.name)}
                     type="button"
                   >
-                    <span className="font-medium">{player.name}</span>
+                    <span className="min-w-0">
+                      <span className="font-medium">{player.name}</span>
+                      <span className="block text-xs text-gray-600">
+                        {voters[player.socketId]?.join(', ')}
+                      </span>
+                    </span>
                     <div className="flex items-center gap-2">
                       {voteCount > 0 && (
                         <span className="rounded-full bg-red-500 px-2 py-1 text-xs text-white">

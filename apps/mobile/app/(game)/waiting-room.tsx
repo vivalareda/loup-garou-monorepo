@@ -1,7 +1,6 @@
 import {
   type LobbySettings,
   MIN_PLAYER_COUNT,
-  playersNeededFor,
   type Role,
   werewolfCountFor,
 } from '@repo/types';
@@ -21,6 +20,7 @@ import { formatRoomCode } from '@/hooks/room';
 import { useConnectionStore } from '@/hooks/use-connection-store';
 import { useGameStore } from '@/hooks/use-game-store';
 import { usePlayerStore } from '@/hooks/use-player-store';
+import { describeExtraRoles } from '@/lib/extra-roles';
 import { formatTimeLimit, ROLES } from '@/lib/game-labels';
 import { rooms } from '@/utils/rooms';
 import { socket } from '@/utils/sockets';
@@ -142,17 +142,24 @@ function Fact({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** The optional roles the creator turned on, and how many players they take. */
+/** The optional roles the creator turned on, and how many of them are dealt. */
 function ExtraRoles({
   roles,
   playerCount,
+  isOpen,
   werewolfCount,
 }: {
   roles: readonly Role[];
   playerCount: number;
+  isOpen: boolean;
   werewolfCount: number | null;
 }) {
-  const needed = playersNeededFor(roles.length, werewolfCount);
+  const line = describeExtraRoles({
+    roleCount: roles.length,
+    playerCount,
+    isOpen,
+    werewolfCount,
+  });
 
   return (
     <View>
@@ -162,13 +169,7 @@ function ExtraRoles({
           {roles.map((role) => ROLES[role].label).join(', ')}
         </Text>
       </View>
-      {playerCount < needed && (
-        <Text style={[styles.hint, styles.warning]}>
-          {roles.length > 1
-            ? `Il faut ${needed} joueurs pour les avoir tous ; à moins, le hasard choisit.`
-            : `Il faut ${needed} joueurs pour l’avoir.`}
-        </Text>
-      )}
+      {line && <Text style={styles.hint}>{line}</Text>}
     </View>
   );
 }
@@ -314,6 +315,7 @@ export default function WaitingRoom() {
           )}
           {optionalRoles.length > 0 && (
             <ExtraRoles
+              isOpen={expectedPlayers === null}
               playerCount={expectedPlayers ?? joinedCount}
               roles={optionalRoles}
               werewolfCount={werewolfCount}

@@ -1,3 +1,4 @@
+import { OPTIONAL_ROLES } from '@repo/types';
 import type { Role } from '@repo/types';
 import { describe, expect, it } from 'vitest';
 
@@ -153,5 +154,38 @@ describe('random games with the village idiot', () => {
     }
 
     expect(pardons).toBeGreaterThan(5);
+  });
+
+  it('holds with every optional role at once', async () => {
+    const heard = new Set<string>();
+
+    for (let seed = 3000; seed < 3000 + 2 * GAMES; seed++) {
+      const sim = new GameSimulator({
+        flush,
+        rng: mulberry32(seed),
+        playerCount: 11 + (seed % 6),
+        optionalRoles: OPTIONAL_ROLES.map(({ role }) => role),
+      });
+
+      await sim.run();
+      assertCompleted(sim);
+      assertDeathAudioInvariants(sim);
+      assertClipsExist(sim);
+
+      for (const clip of sim.audioLog) {
+        heard.add(clip);
+      }
+    }
+
+    // Each role had its moment
+    expect([...heard]).toEqual(
+      expect.arrayContaining([
+        'elder/powers-are-lost',
+        'guard/wakes-up',
+        'day/scapegoat-pays',
+        'day/only-the-chosen-vote',
+        'day/idiot-is-pardoned',
+      ])
+    );
   });
 });

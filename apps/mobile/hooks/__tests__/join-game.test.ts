@@ -71,6 +71,7 @@ describe('parseLobbySettings', () => {
           debateSeconds: 300,
           werewolfSeconds: null,
           buzzOnTurn: false,
+          optionalRoles: [],
         },
       });
     }

@@ -23,6 +23,30 @@ export const roleDescriptions: Record<Role, string> = {
     'Vous avez deux potions : une de guérison pour sauver un joueur attaqué par un loup-garou, et une de poison pour éliminer un joueur. Utilisez-les judicieusement.',
 };
 
+/** A role the lobby's creator may add to the game. */
+export type OptionalRole = {
+  role: Role;
+  /** What it does, on one line, for the options screen. */
+  rule: string;
+};
+
+/**
+ * Every optional role, off by default. The options screen, the waiting room,
+ * the server's check of the settings and the dealing all read this list. Each
+ * one that is on is dealt once and takes a villager's place.
+ */
+export const OPTIONAL_ROLES: readonly OptionalRole[] = [];
+
+/** The `chosen` roles that are optional ones, each once. */
+export function knownOptionalRoles(
+  chosen: readonly string[],
+  optionalRoles = OPTIONAL_ROLES
+): Role[] {
+  return optionalRoles.flatMap(({ role }) =>
+    chosen.includes(role) ? [role] : []
+  );
+}
+
 export function getRoleDescription(role: Role): string {
   return roleDescriptions[role];
 }

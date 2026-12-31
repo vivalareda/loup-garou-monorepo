@@ -209,7 +209,11 @@ Based on player count (`apps/server/src/core/role-assignment.ts`), from 4 to
 - **Werewolves**: the number the lobby's creator chose (capped by `maxWerewolfCount`), else 1 per 3 players, rounded down
 - **Always**: 1 Cupid, 1 Witch, 1 Hunter
 - **5+ players**: 1 Seer
+- **Optional roles** the creator turned on: one of each, as long as seats are left (`optionalRoleSeats`); chance picks which when there are too few
 - The remaining players are Villagers
+
+### Optional Roles
+Roles the creator may turn on, listed in `OPTIONAL_ROLES` (`packages/types/src/role.ts`), which is empty for now. An entry there, with the role in `roles`, its description and its label (`apps/mobile/lib/game-labels.ts`), is enough for its switch to appear in the options, for the waiting room to name it, and for it to be dealt. What the role does is up to the server's segments. The type checker lists the other places that need it: its icon, its animation and the dashboard's badge.
 
 ### Lobby Settings
 The creator's options (`LobbySettings`), all optional. The server checks them, and a missing one has its default:
@@ -222,6 +226,7 @@ The creator's options (`LobbySettings`), all optional. The server checks them, a
 | `debateSeconds` | none | The vote opens by itself after this long; "Passer au vote" still opens it earlier |
 | `werewolfSeconds` | none | Without an agreement by then, the most voted victim dies (nobody on a tie) |
 | `buzzOnTurn` | `true` | Phones buzz as soon as their player has something to answer |
+| `optionalRoles` | none | Those of `OPTIONAL_ROLES` to deal |
 
 The two time limits are kept between 30 seconds and an hour. The day vote has no time limit: it closes once every connected living player has voted.
 

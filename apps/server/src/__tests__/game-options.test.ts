@@ -106,6 +106,7 @@ describe('what the creator chose', () => {
       debateSeconds: 300,
       werewolfSeconds: 120,
       buzzOnTurn: false,
+      optionalRoles: [],
     };
 
     const table = seat(chosen);
@@ -148,6 +149,11 @@ describe('what the creator chose', () => {
       debateSeconds: kept,
       werewolfSeconds: kept,
     });
+  });
+
+  it('cannot turn on a role that is not an optional one', () => {
+    const table = seat({ ...NO_LIMITS, optionalRoles: ['WEREWOLF', 'SEER'] });
+    expect(roomSettings(table).optionalRoles).toEqual([]);
   });
 
   it('counts from the first player only', () => {

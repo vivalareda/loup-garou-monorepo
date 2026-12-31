@@ -4,6 +4,7 @@ import {
   DEFAULT_LOBBY_SETTINGS,
   type GamePhase,
   isPlayerCount,
+  knownOptionalRoles,
   type LobbySettings,
   MAX_PLAYER_COUNT,
   MAX_TIME_LIMIT_SECONDS,
@@ -34,6 +35,7 @@ const isLobbySettings = Schema.is(
     debateSeconds: Schema.optional(Schema.NullOr(Schema.Number)),
     werewolfSeconds: Schema.optional(Schema.NullOr(Schema.Number)),
     buzzOnTurn: Schema.optional(Schema.Boolean),
+    optionalRoles: Schema.optional(Schema.Array(Schema.String)),
   })
 );
 
@@ -61,6 +63,7 @@ function sanitizeSettings(settings: LobbySettings): Settings {
     debateSeconds,
     werewolfSeconds,
     buzzOnTurn,
+    optionalRoles,
   } = { ...DEFAULT_LOBBY_SETTINGS, ...settings };
 
   return {
@@ -68,6 +71,7 @@ function sanitizeSettings(settings: LobbySettings): Settings {
     debateSeconds: sanitizeTimeLimit(debateSeconds),
     werewolfSeconds: sanitizeTimeLimit(werewolfSeconds),
     buzzOnTurn,
+    optionalRoles: knownOptionalRoles(optionalRoles),
     expectedPlayers:
       expectedPlayers !== null && isPlayerCount(expectedPlayers)
         ? expectedPlayers
@@ -402,7 +406,10 @@ export class GameEvents {
   }
 
   private startGame() {
-    this.game.assignRoles(this.settings.werewolfCount);
+    this.game.assignRoles(
+      this.settings.werewolfCount,
+      this.settings.optionalRoles
+    );
     this.game.alertPlayersOfRoles();
     this.sendWerewolfTargets();
 

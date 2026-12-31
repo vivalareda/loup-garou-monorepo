@@ -1,6 +1,8 @@
 import {
   type LobbySettings,
   MIN_PLAYER_COUNT,
+  playersNeededFor,
+  type Role,
   werewolfCountFor,
 } from '@repo/types';
 import { useRouter } from 'expo-router';
@@ -18,7 +20,7 @@ import { formatRoomCode } from '@/hooks/room';
 import { useConnectionStore } from '@/hooks/use-connection-store';
 import { useGameStore } from '@/hooks/use-game-store';
 import { usePlayerStore } from '@/hooks/use-player-store';
-import { formatTimeLimit } from '@/lib/game-labels';
+import { formatTimeLimit, ROLES } from '@/lib/game-labels';
 import { rooms } from '@/utils/rooms';
 import { socket } from '@/utils/sockets';
 
@@ -139,6 +141,37 @@ function Fact({ label, value }: { label: string; value: string }) {
   );
 }
 
+/** The optional roles the creator turned on, and how many players they take. */
+function ExtraRoles({
+  roles,
+  playerCount,
+  werewolfCount,
+}: {
+  roles: readonly Role[];
+  playerCount: number;
+  werewolfCount: number | null;
+}) {
+  const needed = playersNeededFor(roles.length, werewolfCount);
+
+  return (
+    <View>
+      <View style={[styles.countRow, styles.extraRoles]}>
+        <Text style={styles.eyebrow}>Rôles en plus</Text>
+        <Text style={[styles.count, styles.roleNames]}>
+          {roles.map((role) => ROLES[role].label).join(', ')}
+        </Text>
+      </View>
+      {playerCount < needed && (
+        <Text style={[styles.hint, styles.warning]}>
+          {roles.length > 1
+            ? `Il faut ${needed} joueurs pour les avoir tous ; à moins, le hasard choisit.`
+            : `Il faut ${needed} joueurs pour l’avoir.`}
+        </Text>
+      )}
+    </View>
+  );
+}
+
 /** A joined player's seat. */
 function Seat({
   name,
@@ -184,6 +217,7 @@ export default function WaitingRoom() {
     hasCaptain,
     debateSeconds,
     werewolfSeconds,
+    optionalRoles = [],
   } = lobbySettings;
 
   // Not while it is unknown: an older server never says
@@ -263,6 +297,13 @@ export default function WaitingRoom() {
           )}
           {hasCaptain !== undefined && (
             <Fact label="Capitaine" value={hasCaptain ? 'Oui' : 'Non'} />
+          )}
+          {optionalRoles.length > 0 && (
+            <ExtraRoles
+              playerCount={expectedPlayers ?? joinedCount}
+              roles={optionalRoles}
+              werewolfCount={werewolfCount}
+            />
           )}
           {/* The usual game has no time limit, and says nothing of it */}
           {debateSeconds && (
@@ -351,6 +392,8 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
     color: CREAM,
   },
+  extraRoles: { gap: 16 },
+  roleNames: { flex: 1, textAlign: 'right' },
   noNarrator: {
     gap: 2,
     paddingHorizontal: 12,

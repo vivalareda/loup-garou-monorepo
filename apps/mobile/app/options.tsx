@@ -1,4 +1,4 @@
-import { type LobbySettings } from '@repo/types';
+import { type LobbySettings, OPTIONAL_ROLES, type Role } from '@repo/types';
 import { Redirect, useRouter } from 'expo-router';
 import { type ReactNode, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -17,7 +17,7 @@ import { Banner } from '@/components/ui';
 import { useConnectionStore } from '@/hooks/use-connection-store';
 import { parseLobbySettings } from '@/hooks/use-join-game';
 import { useOptionsStore } from '@/hooks/use-options-store';
-import { formatTimeLimit } from '@/lib/game-labels';
+import { formatTimeLimit, ROLES } from '@/lib/game-labels';
 
 const limits = (...seconds: (number | null)[]) =>
   seconds.map((value) => ({ value, label: formatTimeLimit(value) }));
@@ -73,6 +73,13 @@ export default function Options() {
 
   const change = (changes: Partial<LobbySettings>) =>
     setDraft((current) => ({ ...current, ...changes }));
+
+  const setRole = (role: Role, isOn: boolean) =>
+    setDraft((current) => {
+      const others = current.optionalRoles.filter((other) => other !== role);
+
+      return { ...current, optionalRoles: isOn ? [...others, role] : others };
+    });
 
   /** The refusal is about these numbers: it goes once one changes. */
   const edit = (setInput: (input: string) => void) => (input: string) => {
@@ -180,6 +187,30 @@ export default function Options() {
             hint="Le téléphone vibre dès que c’est à vous, et pas seulement si vous tardez."
             label="Vibrer à chaque tour"
           />
+          {OPTIONAL_ROLES.length > 0 && (
+            <>
+              <View>
+                <EntryHeading>Rôles</EntryHeading>
+                <Text style={[styles.hint, styles.centered]}>
+                  Chacun prend la place d’un villageois.
+                </Text>
+              </View>
+              {OPTIONAL_ROLES.map(({ role, rule }) => (
+                <Option
+                  control={
+                    <EntrySwitch
+                      accessibilityLabel={`Jouer avec : ${ROLES[role].label}`}
+                      onChange={(isOn) => setRole(role, isOn)}
+                      value={draft.optionalRoles.includes(role)}
+                    />
+                  }
+                  hint={rule}
+                  key={role}
+                  label={ROLES[role].label}
+                />
+              ))}
+            </>
+          )}
         </View>
       </ScrollView>
 
@@ -213,5 +244,6 @@ const styles = StyleSheet.create({
     color: CREAM,
   },
   hint: { fontSize: 13, lineHeight: 18, color: '#a59fbe' },
+  centered: { textAlign: 'center' },
   footer: { paddingHorizontal: 28, paddingTop: 12, gap: 4 },
 });

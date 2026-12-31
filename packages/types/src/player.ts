@@ -45,13 +45,16 @@ export function isPlayerCount(count: number) {
   );
 }
 
+/** The roles every game has from 5 players: Cupid, Witch, Hunter and Seer. */
+const SPECIAL_ROLE_COUNT = 4;
+
 /**
  * The most werewolves `playerCount` players can have: the special roles keep
  * their seats, and the werewolves start as a minority, or they would have
  * won already.
  */
 export function maxWerewolfCount(playerCount: number) {
-  const besidesSpecialRoles = playerCount - 4;
+  const besidesSpecialRoles = playerCount - SPECIAL_ROLE_COUNT;
   const minority = Math.ceil(playerCount / 2) - 1;
 
   return Math.max(1, Math.min(besidesSpecialRoles, minority));
@@ -66,6 +69,39 @@ export function werewolfCountFor(playerCount: number, chosen: number | null) {
     chosen ?? Math.floor(playerCount / 3),
     maxWerewolfCount(playerCount)
   );
+}
+
+/**
+ * How many seats the werewolves and the special roles leave to villagers, and
+ * so to optional roles: these come last, and never cost a werewolf.
+ */
+export function optionalRoleSeats(
+  playerCount: number,
+  chosenWerewolves: number | null
+) {
+  return Math.max(
+    0,
+    playerCount -
+      werewolfCountFor(playerCount, chosenWerewolves) -
+      SPECIAL_ROLE_COUNT
+  );
+}
+
+/** The fewest players among whom `roleCount` optional roles are all dealt. */
+export function playersNeededFor(
+  roleCount: number,
+  chosenWerewolves: number | null
+) {
+  let playerCount = MIN_PLAYER_COUNT;
+
+  while (
+    playerCount < MAX_PLAYER_COUNT &&
+    optionalRoleSeats(playerCount, chosenWerewolves) < roleCount
+  ) {
+    playerCount += 1;
+  }
+
+  return playerCount;
 }
 
 /** What a lobby's creator may set; null leaves the default. */
@@ -91,6 +127,8 @@ export type LobbySettings = {
    * not only when they take long to answer. On by default.
    */
   buzzOnTurn?: boolean;
+  /** The optional roles (`OPTIONAL_ROLES`) to deal. None by default. */
+  optionalRoles?: readonly Role[];
 };
 
 /** What a lobby is played with when its creator changes nothing. */
@@ -101,6 +139,7 @@ export const DEFAULT_LOBBY_SETTINGS = {
   debateSeconds: null,
   werewolfSeconds: null,
   buzzOnTurn: true,
+  optionalRoles: [],
 } as const satisfies Required<LobbySettings>;
 
 /** The shortest and longest time limits a creator may set, in seconds. */

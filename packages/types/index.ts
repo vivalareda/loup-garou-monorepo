@@ -30,17 +30,25 @@ export {
   maxWerewolfCount,
   MIN_PLAYER_COUNT,
   MIN_TIME_LIMIT_SECONDS,
+  optionalRoleSeats,
   type Player,
   type PlayerGetters,
   type PlayerListItem,
   type PlayerSetters,
+  playersNeededFor,
   type RevealedPlayer,
   type WaitingRoomPlayer,
   werewolfCountFor,
   type WinningFaction,
 } from './src/player';
 
-export { getRoleDescription, type Role } from './src/role';
+export {
+  getRoleDescription,
+  knownOptionalRoles,
+  OPTIONAL_ROLES,
+  type OptionalRole,
+  type Role,
+} from './src/role';
 
 export type { SegmentType, segments } from './src/segment';
 

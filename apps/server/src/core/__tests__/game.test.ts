@@ -1,4 +1,6 @@
+import type { Role } from '@repo/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { newHost } from '@/__tests__/helpers/fake-socket';
 import { DeathManager } from '@/core/death-manager';
 import { Game } from '@/core/game';
 import type { Broadcaster } from '@/server/broadcaster';
@@ -473,5 +475,24 @@ describe('Game class', () => {
         game.assignRoles();
       }).not.toThrow();
     });
+  });
+});
+
+describe('optional roles', () => {
+  it('are dealt to someone, in a villager’s place', () => {
+    const name: string = 'BAKER';
+    // SAFETY: dealing treats a role as a name, and this one only exists here
+    const baker = name as Role;
+    const game = new Game(newHost(), new DeathManager());
+
+    for (let seat = 0; seat < 8; seat++) {
+      game.addPlayer(`p${seat}`, `sid-${seat}`);
+    }
+
+    game.assignRoles(null, [baker]);
+    const roles = [...game.getPlayerList().values()].map((p) => p.getRole());
+
+    expect(roles.filter((role) => role === baker)).toHaveLength(1);
+    expect(roles.filter((role) => role === 'VILLAGER')).toHaveLength(1);
   });
 });

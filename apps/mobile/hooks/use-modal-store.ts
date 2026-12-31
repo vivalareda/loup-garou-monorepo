@@ -12,6 +12,7 @@ export type ModalState =
   | { type: 'WITCH-POISON'; open: true }
   | { type: 'HUNTER'; open: true }
   | { type: 'DAY-VOTE'; open: true }
+  | { type: 'CAPTAIN'; open: true }
   | { open: false };
 
 type ModalType = 'confirm' | 'selection' | 'yes-no';
@@ -22,7 +23,7 @@ export type ModalData = {
   title?: string;
   /** The role badge on the sheet's top edge; left out for news that asks
    * nothing of the player (the lovers' alert). */
-  icon?: RoleIconName;
+  icon?: RoleIconName | 'CAPTAIN';
   data: string[] | React.ReactNode;
   selectionCount?: number;
   buttonDelay?: number;

@@ -92,6 +92,29 @@ describe('useGameStore socket listeners', () => {
     });
   });
 
+  it('names the captain only while a tie is theirs to settle', () => {
+    useGameStore.getState().initializeSocketListeners(server.socket);
+    server.send('day:vote-tie', ['Carl', 'Bob'], 'Alice');
+    expect(useGameStore.getState().news?.tieCaptainName).toBe('Alice');
+
+    // The captain left the game before choosing
+    server.send('day:vote-tie', ['Carl', 'Bob']);
+    expect(useGameStore.getState().news).toEqual({
+      nightDeaths: [],
+      dayDeaths: [],
+      dayVoteTie: ['Carl', 'Bob'],
+    });
+  });
+
+  it('gives and takes back the captain’s star', () => {
+    useGameStore.getState().initializeSocketListeners(server.socket);
+    server.send('captain:badge-changed', true);
+    expect(useGameStore.getState().isCaptain).toBe(true);
+
+    server.send('captain:badge-changed', false);
+    expect(useGameStore.getState().isCaptain).toBe(false);
+  });
+
   it('returns a placeholder instead of throwing for an unknown socketId', () => {
     useGameStore.setState({
       playersList: [{ name: 'Alice', socketId: 'alice-sid' }],

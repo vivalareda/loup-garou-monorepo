@@ -167,7 +167,7 @@ export default function WaitingRoom() {
     actionError,
   } = useGameStore();
 
-  const { expectedPlayers, werewolfCount } = lobbySettings;
+  const { expectedPlayers, werewolfCount, hasCaptain } = lobbySettings;
   // Not while it is unknown: an older server never says
   const narratorMissing = hasNarrator === false;
 
@@ -244,6 +244,12 @@ export default function WaitingRoom() {
             <View style={styles.countRow}>
               <Text style={styles.eyebrow}>Loups-garous</Text>
               <Text style={styles.count}>{werewolfCount}</Text>
+            </View>
+          )}
+          {hasCaptain !== undefined && (
+            <View style={styles.countRow}>
+              <Text style={styles.eyebrow}>Capitaine</Text>
+              <Text style={styles.count}>{hasCaptain ? 'Oui' : 'Non'}</Text>
             </View>
           )}
           <Seat

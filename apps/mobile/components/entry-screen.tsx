@@ -150,6 +150,31 @@ export function EntryField({ style, ...props }: TextInputProps) {
   );
 }
 
+/** A yes or no next to the fields, changed by a tap. */
+export function EntrySwitch({
+  value,
+  onChange,
+  accessibilityLabel,
+}: {
+  value: boolean;
+  onChange: (value: boolean) => void;
+  accessibilityLabel: string;
+}) {
+  return (
+    <Pressable
+      accessibilityLabel={accessibilityLabel}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: value }}
+      onPress={() => onChange(!value)}
+      style={[styles.field, styles.switch]}
+    >
+      <Text style={[styles.switchLabel, !value && styles.switchOff]}>
+        {value ? 'Oui' : 'Non'}
+      </Text>
+    </Pressable>
+  );
+}
+
 /**
  * `cream` is the screen's main action, raised on a darker lip; `outline`
  * the second one; `text` a way back.
@@ -224,6 +249,9 @@ const styles = StyleSheet.create({
     color: '#fff4e1',
     textAlign: 'center',
   },
+  switch: { alignItems: 'center', justifyContent: 'center' },
+  switchLabel: { fontSize: 20, fontWeight: '500', color: '#fff4e1' },
+  switchOff: { color: '#a59fbe' },
   button: {
     height: 58,
     borderRadius: 14,

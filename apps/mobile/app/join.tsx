@@ -6,6 +6,7 @@ import {
   EntryField,
   EntryHeading,
   EntryScreen,
+  EntrySwitch,
 } from '@/components/entry-screen';
 import { Banner } from '@/components/ui';
 import { useConnectionStore } from '@/hooks/use-connection-store';
@@ -24,7 +25,8 @@ import { socket } from '@/utils/sockets';
  * The room's code is shown only in the waiting room, once joined: a room's
  * creator cannot share it before being in, so they are always its first
  * player and therefore its host. They may also set how many players to
- * expect, for the game to start by itself, and how many werewolves to deal.
+ * expect, for the game to start by itself, how many werewolves to deal, and
+ * whether a captain settles tied votes.
  */
 export default function JoinRoom() {
   const router = useRouter();
@@ -33,6 +35,7 @@ export default function JoinRoom() {
   const [name, setName] = useState('');
   const [playerCount, setPlayerCount] = useState('');
   const [werewolfCount, setWerewolfCount] = useState('');
+  const [hasCaptain, setHasCaptain] = useState(true);
   const [joinError, setJoinError] = useState<string | null>(null);
   const [isJoining, setIsJoining] = useState(false);
   const { setPlayer } = usePlayerStore();
@@ -113,7 +116,7 @@ export default function JoinRoom() {
     }
 
     const parsed = isCreator
-      ? parseLobbySettings(playerCount, werewolfCount)
+      ? parseLobbySettings(playerCount, werewolfCount, hasCaptain)
       : null;
 
     if (parsed?.ok === false) {
@@ -192,12 +195,21 @@ export default function JoinRoom() {
               value={werewolfCount}
             />
           </View>
+          <View style={styles.setting}>
+            <Text style={styles.label}>Capitaine</Text>
+            <EntrySwitch
+              accessibilityLabel="Jouer avec un capitaine"
+              onChange={setHasCaptain}
+              value={hasCaptain}
+            />
+          </View>
         </View>
       )}
       {isCreator && (
         <Text style={styles.hint}>
           Avec un nombre de joueurs, la partie démarre toute seule dès que tout
-          le monde est là. Auto : un loup-garou pour trois joueurs.
+          le monde est là. Auto : un loup-garou pour trois joueurs. Le
+          capitaine, tiré au sort, tranche les égalités.
         </Text>
       )}
       <EntryButton

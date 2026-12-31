@@ -21,6 +21,7 @@ import {
   CardBackArt,
   CardFrontArt,
 } from '@/components/role-card-art';
+import { CaptainBadge } from '@/components/captain-badge';
 import { RoleIcon } from '@/components/role-icons';
 import { ROLES } from '@/lib/game-labels';
 import { palette } from '@/lib/palette';
@@ -28,7 +29,8 @@ import { palette } from '@/lib/palette';
 /**
  * The player's secret role card: a moonlit forest on its back, the role's
  * icon and rules on its face. A tap flips it for a few seconds, then it
- * turns back by itself so the role never stays on screen.
+ * turns back by itself so the role never stays on screen. The captain's has a
+ * star on its top edge, whichever face is up.
  */
 
 const SHOW_FOR_MS = 3000;
@@ -92,9 +94,11 @@ function CardFront({
 export function RoleCard({
   role,
   loverPartnerName,
+  isCaptain,
 }: {
   role: Role;
   loverPartnerName: string | null;
+  isCaptain: boolean;
 }) {
   const { width, height } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
@@ -108,6 +112,7 @@ export function RoleCard({
   // Leaves room for the vote button under the card on a short phone
   const cardWidth = Math.min(width * 0.81, height * 0.42, 352);
   const cardHeight = cardWidth * 1.5;
+  const badgeSize = cardWidth * 0.27;
 
   useEffect(
     () => () => {
@@ -174,7 +179,11 @@ export function RoleCard({
     <View style={styles.root}>
       <Pressable
         accessibilityHint="Montre votre rôle quelques secondes"
-        accessibilityLabel="Votre carte de rôle"
+        accessibilityLabel={
+          isCaptain
+            ? 'Votre carte de rôle. Vous êtes le capitaine'
+            : 'Votre carte de rôle'
+        }
         accessibilityRole="button"
         onPress={reveal}
         onPressIn={() => {
@@ -190,26 +199,43 @@ export function RoleCard({
         <Animated.View
           style={[{ width: cardWidth, height: cardHeight }, pressStyle]}
         >
-          {/* A screen reader only reaches the face that is showing, so it
+          {/* The faces turn in a box of their own: iOS would otherwise swing
+              half of the card in front of the captain's star */}
+          <View collapsable={false} style={StyleSheet.absoluteFill}>
+            {/* A screen reader only reaches the face that is showing, so it
               can't read the role out while the card is face down */}
-          <Animated.View
-            accessibilityElementsHidden={isShown}
-            importantForAccessibility={isShown ? 'no-hide-descendants' : 'auto'}
-            style={[StyleSheet.absoluteFill, styles.face, backStyle]}
-          >
-            <CardBackArt />
-          </Animated.View>
-          <Animated.View
-            accessibilityElementsHidden={!isShown}
-            importantForAccessibility={isShown ? 'auto' : 'no-hide-descendants'}
-            style={[StyleSheet.absoluteFill, styles.face, frontStyle]}
-          >
-            <CardFront
-              loverPartnerName={loverPartnerName}
-              role={role}
-              width={cardWidth}
-            />
-          </Animated.View>
+            <Animated.View
+              accessibilityElementsHidden={isShown}
+              importantForAccessibility={
+                isShown ? 'no-hide-descendants' : 'auto'
+              }
+              style={[StyleSheet.absoluteFill, styles.face, backStyle]}
+            >
+              <CardBackArt />
+            </Animated.View>
+            <Animated.View
+              accessibilityElementsHidden={!isShown}
+              importantForAccessibility={
+                isShown ? 'auto' : 'no-hide-descendants'
+              }
+              style={[StyleSheet.absoluteFill, styles.face, frontStyle]}
+            >
+              <CardFront
+                loverPartnerName={loverPartnerName}
+                role={role}
+                width={cardWidth}
+              />
+            </Animated.View>
+          </View>
+          {/* Mostly above the edge, clear of the ornament and the role */}
+          {isCaptain && (
+            <View
+              pointerEvents="none"
+              style={[styles.captainBadge, { top: -0.6 * badgeSize }]}
+            >
+              <CaptainBadge size={badgeSize} />
+            </View>
+          )}
         </Animated.View>
       </Pressable>
 
@@ -234,6 +260,7 @@ export function RoleCard({
 const styles = StyleSheet.create({
   root: { alignItems: 'center', gap: 28 },
   face: { backfaceVisibility: 'hidden' },
+  captainBadge: { position: 'absolute', alignSelf: 'center' },
   frontContent: {
     flex: 1,
     alignItems: 'center',

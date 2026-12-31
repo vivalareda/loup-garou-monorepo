@@ -50,6 +50,10 @@ function applyPendingPrompt(prompt: PendingPrompt) {
       useGameStore.getState().setHunterTargets(prompt.targets);
       setModalState({ type: 'HUNTER', open: true });
       break;
+    case 'CAPTAIN':
+      useGameStore.getState().setCaptainTargets(prompt.targets);
+      setModalState({ type: 'CAPTAIN', open: true });
+      break;
     default:
       throw new Error(`Unknown prompt: ${prompt satisfies never}`);
   }
@@ -107,6 +111,7 @@ export function applyGameSnapshot(
 
   gameStore.setNews(snapshot.news ?? null);
   gameStore.setLoverPartnerName(snapshot.loverName ?? null);
+  gameStore.setIsCaptain(snapshot.isCaptain ?? false);
   // A redirect deferred before the disconnect: this snapshot routes instead
   gameStore.setPendingRedirect(false);
 

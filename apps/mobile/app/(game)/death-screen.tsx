@@ -4,15 +4,17 @@ import { StyleSheet, Text, View } from 'react-native';
 import { BLOOD, FateHeading } from '@/components/fate-heading';
 import { CARD_COLORS } from '@/components/role-card-art';
 import { FallenRoleIcon } from '@/components/role-icons';
-import { Backdrop } from '@/components/ui';
+import { Backdrop, Banner } from '@/components/ui';
 import { useGameStore } from '@/hooks/use-game-store';
 import { usePlayerStore } from '@/hooks/use-player-store';
 import { DEATH_LINES } from '@/lib/game-labels';
+import { describeTie } from '@/lib/tie-line';
 
 /** Where the dead wait out the rest of the game: their fallen role, how they died. */
 export default function DeathScreen() {
   const { player } = usePlayerStore();
   const { news } = useGameStore();
+  const tie = news && describeTie(news);
   const role = player && isGamePlayer(player) ? player.role : null;
 
   const ownDeath = [
@@ -43,6 +45,11 @@ export default function DeathScreen() {
             titleColor={BLOOD}
           />
         </View>
+        {tie && (
+          <Banner className="mx-6 mb-6" tone="info">
+            {tie}
+          </Banner>
+        )}
         <Text style={styles.hint}>Les morts ne parlent pas</Text>
       </View>
     </Backdrop>

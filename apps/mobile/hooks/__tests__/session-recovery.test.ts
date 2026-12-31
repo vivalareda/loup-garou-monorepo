@@ -156,6 +156,31 @@ describe('applyGameSnapshot', () => {
     });
   });
 
+  it('gives the captain their star and their choice back', () => {
+    const targets = [{ name: 'Wolf', socketId: 'wolf-sid' }];
+
+    applyGameSnapshot(
+      {
+        ...baseSnapshot,
+        phase: 'DAY',
+        isCaptain: true,
+        pendingPrompt: { kind: 'CAPTAIN', targets },
+      },
+      router,
+      sessions
+    );
+
+    expect(useGameStore.getState().isCaptain).toBe(true);
+    expect(useGameStore.getState().captainTargets).toEqual(targets);
+    expect(useModalStore.getState().modalState).toMatchObject({
+      type: 'CAPTAIN',
+    });
+
+    // No longer the captain, in a later snapshot
+    applyGameSnapshot(baseSnapshot, router, sessions);
+    expect(useGameStore.getState().isCaptain).toBe(false);
+  });
+
   it('restores the news and the other lover', () => {
     const news = { nightDeaths: [], dayDeaths: [], dayVoteTie: ['Ann', 'Bob'] };
 

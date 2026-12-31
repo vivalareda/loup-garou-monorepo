@@ -18,15 +18,23 @@ describe('submitJoin', () => {
   it('trims the name and emits player:join', () => {
     expect(submitJoin(server.socket, '  Alice  ')).toBe(true);
     expect(server.emitted()).toEqual([
-      { event: 'player:join', args: ['Alice', null] },
+      { event: 'player:join', args: ['Alice', null, { canBeCaptain: true }] },
     ]);
   });
 
   it("sends the creator's settings along", () => {
-    const settings = { expectedPlayers: 12, werewolfCount: 3 };
+    const settings = {
+      expectedPlayers: 12,
+      werewolfCount: 3,
+      hasCaptain: false,
+    };
+
     submitJoin(server.socket, 'Alice', settings);
     expect(server.emitted()).toEqual([
-      { event: 'player:join', args: ['Alice', settings] },
+      {
+        event: 'player:join',
+        args: ['Alice', settings, { canBeCaptain: true }],
+      },
     ]);
   });
 
@@ -48,9 +56,9 @@ describe('parseLobbySettings', () => {
   ])(
     'reads %j players and %j werewolves',
     (players, werewolves, expectedPlayers, werewolfCount) => {
-      expect(parseLobbySettings(players, werewolves)).toEqual({
+      expect(parseLobbySettings(players, werewolves, true)).toEqual({
         ok: true,
-        settings: { expectedPlayers, werewolfCount },
+        settings: { expectedPlayers, werewolfCount, hasCaptain: true },
       });
     }
   );
@@ -65,7 +73,7 @@ describe('parseLobbySettings', () => {
     ['8', '4', 'À 8 joueurs, 3 loups-garous au maximum.'],
     ['4', '2', 'À 4 joueurs, 1 loup-garou au maximum.'],
   ])('refuses %j players and %j werewolves', (players, werewolves, error) => {
-    expect(parseLobbySettings(players, werewolves)).toEqual({
+    expect(parseLobbySettings(players, werewolves, true)).toEqual({
       ok: false,
       error,
     });

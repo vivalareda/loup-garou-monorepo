@@ -76,6 +76,7 @@ type PromptContext = {
   others: PlayerListItem[];
   villagers: PlayerListItem[];
   hunterTargets: PlayerListItem[];
+  captainTargets: PlayerListItem[];
   werewolvesVictim: string | null;
   seerVision: { playerName: string; role: Role } | null;
   loverPartnerName: string | null;
@@ -172,6 +173,16 @@ function buildPrompt(type: PromptType, context: PromptContext): ModalData {
         confirmLabel: 'Tirer',
         onConfirm: (pick: string) => socket.emit('hunter:killed-player', pick),
       };
+    case 'CAPTAIN':
+      return {
+        type: 'selection',
+        title: 'Égalité ! Capitaine, qui éliminez-vous ?',
+        icon: 'CAPTAIN',
+        data: socketIds(context.captainTargets),
+        selectionCount: 1,
+        confirmLabel: 'Trancher',
+        onConfirm: (pick: string) => socket.emit('captain:picked-player', pick),
+      };
     case 'DAY-VOTE':
       return {
         type: 'selection',
@@ -201,6 +212,7 @@ export function PromptPresenter() {
     playersList,
     villagersList,
     hunterTargets,
+    captainTargets,
     werewolvesVictim,
     seerVision,
     loverPartnerName,
@@ -224,6 +236,7 @@ export function PromptPresenter() {
         others: playersList,
         villagers: villagersList,
         hunterTargets,
+        captainTargets,
         werewolvesVictim,
         seerVision,
         loverPartnerName,
@@ -237,6 +250,7 @@ export function PromptPresenter() {
     playersList,
     villagersList,
     hunterTargets,
+    captainTargets,
     werewolvesVictim,
     seerVision,
     loverPartnerName,

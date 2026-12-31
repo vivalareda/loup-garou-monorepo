@@ -116,6 +116,28 @@ describe('registerGameEventListeners', () => {
     });
   });
 
+  it('asks the captain to choose among the tied players, as they change', () => {
+    register();
+    useGameStore.getState().initializeSocketListeners(server.socket);
+    const ann = { name: 'Ann', socketId: 'ann-sid' };
+    const bob = { name: 'Bob', socketId: 'bob-sid' };
+
+    server.send('day:vote-tie', ['Ann', 'Bob'], 'Alice');
+    server.send('captain:pick-required', [ann, bob]);
+    const { modalState } = useModalStore.getState();
+    expect(modalState).toMatchObject({ type: 'CAPTAIN' });
+    expect(useGameStore.getState().captainTargets).toEqual([ann, bob]);
+
+    // Ann left: the same prompt stays open, without her
+    server.send('captain:pick-required', [bob]);
+    expect(useModalStore.getState().modalState).toBe(modalState);
+    expect(useGameStore.getState().captainTargets).toEqual([bob]);
+
+    // Bob too: nobody is left to choose
+    server.send('day:vote-tie', ['Ann', 'Bob']);
+    expect(useModalStore.getState().modalState.open).toBe(false);
+  });
+
   it('names the victim to the witch, even when it is herself', () => {
     register();
     usePlayerStore.getState().setPlayer(alice);
@@ -189,6 +211,7 @@ describe('registerGameEventListeners', () => {
       werewolvesVictim: 'Bob',
       pendingRedirect: true,
       gameResult: gameEndResult,
+      isCaptain: true,
     });
     useModalStore.getState().setModalState({ type: 'DAY-VOTE', open: true });
 
@@ -203,6 +226,7 @@ describe('registerGameEventListeners', () => {
     expect(gameState.werewolvesVictim).toBeNull();
     expect(gameState.pendingRedirect).toBe(false);
     expect(gameState.gameResult).toBeNull();
+    expect(gameState.isCaptain).toBe(false);
 
     expect(usePlayerStore.getState().player).toBeNull();
     expect(usePlayerStore.getState().isAlive).toBe(true);

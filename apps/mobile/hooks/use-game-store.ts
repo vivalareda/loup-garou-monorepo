@@ -27,7 +27,7 @@ const PHASE_PROMPT_MODALS: Partial<Record<GamePhase, string[]>> = {
   'WITCH-HEAL': ['WITCH-HEAL'],
   'WITCH-POISON': ['WITCH-POISON'],
   HUNTER: ['HUNTER'],
-  DAY: ['DAY-VOTE'],
+  DAY: ['DAY-VOTE', 'CAPTAIN'],
 };
 
 /** The game's data, everything `resetGame` restores. */
@@ -58,6 +58,10 @@ type GameData = {
   werewolvesVictim: string | null;
   /** Who the hunter may take along (from the server). */
   hunterTargets: PlayerListItem[];
+  /** This player is the captain: only their own phone knows. */
+  isCaptain: boolean;
+  /** The tied players the captain chooses among (from the server). */
+  captainTargets: PlayerListItem[];
   /** The Seer's latest vision (from seer:vision-result). */
   seerVision: { playerName: string; role: Role } | null;
   /** The running deadline, as a local-clock end timestamp. */
@@ -87,6 +91,8 @@ type GameState = GameData & {
   setNews: (news: VillageNews | null) => void;
   setWerewolvesVictim: (victimName: string | null) => void;
   setHunterTargets: (targets: PlayerListItem[]) => void;
+  setIsCaptain: (isCaptain: boolean) => void;
+  setCaptainTargets: (targets: PlayerListItem[]) => void;
   setSeerVision: (vision: { playerName: string; role: Role } | null) => void;
   setCountdown: (
     countdown: { phase: CountdownPhase; endsAt: number } | null
@@ -122,6 +128,8 @@ const createInitialGameState = (): GameData => ({
   hasNarrator: null,
   werewolvesVictim: null,
   hunterTargets: [],
+  isCaptain: false,
+  captainTargets: [],
   seerVision: null,
   countdown: null,
   phaseTimedOut: null,
@@ -158,6 +166,8 @@ export const useGameStore = create<GameState>((set, get) => ({
   setNews: (news) => set({ news }),
   setWerewolvesVictim: (victimName) => set({ werewolvesVictim: victimName }),
   setHunterTargets: (targets) => set({ hunterTargets: targets }),
+  setIsCaptain: (isCaptain) => set({ isCaptain }),
+  setCaptainTargets: (targets) => set({ captainTargets: targets }),
   setSeerVision: (vision) => set({ seerVision: vision }),
   setCountdown: (countdown) => set({ countdown }),
   setPhaseTimedOut: (phase) => set({ phaseTimedOut: phase }),
@@ -267,10 +277,27 @@ export const useGameStore = create<GameState>((set, get) => ({
       }));
     });
 
-    socket.on('day:vote-tie', (tiedPlayerNames) => {
-      set((state) => ({
-        news: { ...(state.news ?? NO_NEWS), dayVoteTie: tiedPlayerNames },
-      }));
+    socket.on('day:vote-tie', (dayVoteTie, tieCaptainName) => {
+      set((state) => {
+        const { nightDeaths, dayDeaths } = state.news ?? NO_NEWS;
+
+        return {
+          news: tieCaptainName
+            ? { nightDeaths, dayDeaths, dayVoteTie, tieCaptainName }
+            : { nightDeaths, dayDeaths, dayVoteTie },
+        };
+      });
+
+      // Every tied player left before the captain chose one
+      const { modalState, closeModal } = useModalStore.getState();
+
+      if (!tieCaptainName && modalState.open && modalState.type === 'CAPTAIN') {
+        closeModal();
+      }
+    });
+
+    socket.on('captain:badge-changed', (isCaptain) => {
+      set({ isCaptain });
     });
   },
 
@@ -288,6 +315,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     socket.off('night:deaths-announced');
     socket.off('day:deaths-announced');
     socket.off('day:vote-tie');
+    socket.off('captain:badge-changed');
   },
 
   getPlayerNameFromSid: (socketId: string) => {

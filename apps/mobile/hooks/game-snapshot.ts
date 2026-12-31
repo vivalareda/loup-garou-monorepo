@@ -126,6 +126,7 @@ export function applyGameSnapshot(
   gameStore.setLoverPartnerName(snapshot.loverName ?? null);
   gameStore.setIsCaptain(snapshot.isCaptain ?? false);
   gameStore.setArePowersLost(snapshot.arePowersLost ?? false);
+  gameStore.setIsSpareLifeLost(snapshot.isSpareLifeLost ?? false);
   gameStore.setPardonedIdiotName(snapshot.pardonedIdiotName ?? null);
   // A redirect deferred before the disconnect: this snapshot routes instead
   gameStore.setPendingRedirect(false);

@@ -215,6 +215,24 @@ describe('useGameStore socket listeners', () => {
     expect(useGameStore.getState().arePowersLost).toBe(false);
   });
 
+  it('remembers that the Ancien’s spare life is gone, until the next game', () => {
+    useGameStore.getState().initializeSocketListeners(server.socket);
+    server.send('night:deaths-announced', []);
+    const { news } = useGameStore.getState();
+    const { modalState } = useModalStore.getState();
+    server.send('elder:spare-life-lost');
+    expect(useGameStore.getState().isSpareLifeLost).toBe(true);
+    // Nothing that shows while the card is face down
+    expect(useGameStore.getState().news).toBe(news);
+    expect(useModalStore.getState().modalState).toBe(modalState);
+
+    server.send('game:phase-changed', 'WEREWOLF');
+    expect(useGameStore.getState().isSpareLifeLost).toBe(true);
+
+    useGameStore.getState().resetGame();
+    expect(useGameStore.getState().isSpareLifeLost).toBe(false);
+  });
+
   it('returns a placeholder instead of throwing for an unknown socketId', () => {
     useGameStore.setState({
       playersList: [{ name: 'Alice', socketId: 'alice-sid' }],

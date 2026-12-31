@@ -196,6 +196,7 @@ export class GameActions {
     }
 
     this.game.renewCaptain();
+    this.game.tellElderOfSpareLifeLoss();
 
     return true;
   }

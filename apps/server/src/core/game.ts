@@ -70,6 +70,8 @@ export class Game {
   private witchHasPoisonPotion = true;
   /** The Ancien's one spare life against the werewolves. */
   private elderHasSpareLife = true;
+  /** They know that it is gone: not before the dawn is told. */
+  private isSpareLifeLossTold = false;
   /** The Ancien whose death cost the villagers their powers (see `arePowersLost`). */
   private fallenElder: Player | null = null;
   private isPowerLossAnnounced = false;
@@ -125,6 +127,7 @@ export class Game {
     this.witchHasHealPotion = true;
     this.witchHasPoisonPotion = true;
     this.elderHasSpareLife = true;
+    this.isSpareLifeLossTold = false;
     this.fallenElder = null;
     this.isPowerLossAnnounced = false;
     this.lastGameResult = null;
@@ -1093,6 +1096,28 @@ export class Game {
     }
 
     this.losePowersIfElder(elder, cause);
+  }
+
+  /**
+   * The dawn is told: the Ancien, if they are still alive, learns once that
+   * the werewolves took their spare life. Nobody else ever does.
+   */
+  tellElderOfSpareLifeLoss() {
+    const elder = this.getSpecialRolePlayer('ELDER');
+
+    if (this.elderHasSpareLife || this.isSpareLifeLossTold || !elder?.isAlive) {
+      return;
+    }
+
+    this.isSpareLifeLossTold = true;
+    this.io.to(elder.getSocketId()).emit('elder:spare-life-lost');
+  }
+
+  /** Whether `player` is the Ancien, and was told their spare life is gone. */
+  knowsSpareLifeIsLost(player: Player) {
+    return (
+      this.isSpareLifeLossTold && this.getSpecialRolePlayer('ELDER') === player
+    );
   }
 
   /** `player` dies of `cause`: do the villagers lose their powers of it? */

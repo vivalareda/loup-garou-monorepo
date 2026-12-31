@@ -1443,6 +1443,10 @@ export class GameEvents {
       snapshot.arePowersLost = true;
     }
 
+    if (this.game.knowsSpareLifeIsLost(player)) {
+      snapshot.isSpareLifeLost = true;
+    }
+
     const pardonedIdiot = this.game.getPardonedIdiot();
 
     if (pardonedIdiot) {

@@ -92,22 +92,42 @@ function buzz() {
   });
 }
 
+/** What the card says of its role, as the game has left it. */
+function describeRole(
+  role: Role,
+  {
+    arePowersLost,
+    isSpareLifeLost,
+  }: { arePowersLost: boolean; isSpareLifeLost: boolean }
+) {
+  if (arePowersLost && POWERS_LOST_WITH_ELDER.includes(role)) {
+    return 'Vous avez perdu votre pouvoir à la mort de l’Ancien. Aidez le village à éliminer les loups-garous.';
+  }
+
+  if (isSpareLifeLost && role === 'ELDER') {
+    return 'Vous avez survécu à une attaque des loups-garous : la prochaine vous sera fatale. Et si le village, la sorcière ou le chasseur vous tue, tous les villageois perdent leurs pouvoirs.';
+  }
+
+  return getRoleDescription(role);
+}
+
 function CardFront({
   role,
   loverPartnerName,
   arePowersLost,
+  isSpareLifeLost,
   width,
   arrival,
 }: {
   role: Role;
   loverPartnerName: string | null;
   arePowersLost: boolean;
+  isSpareLifeLost: boolean;
   width: number;
   /** Set on the reveal: milliseconds since the face came into view. */
   arrival: SharedValue<number> | null;
 }) {
   const descriptionSize = Math.min(15, width * 0.05);
-  const isPowerLost = arePowersLost && POWERS_LOST_WITH_ELDER.includes(role);
 
   const nameStyle = [
     styles.roleName,
@@ -122,9 +142,7 @@ function CardFront({
           { fontSize: descriptionSize, lineHeight: descriptionSize * 1.45 },
         ]}
       >
-        {isPowerLost
-          ? 'Vous avez perdu votre pouvoir à la mort de l’Ancien. Aidez le village à éliminer les loups-garous.'
-          : getRoleDescription(role)}
+        {describeRole(role, { arePowersLost, isSpareLifeLost })}
       </Text>
       {loverPartnerName && (
         <View style={styles.lover}>
@@ -178,6 +196,7 @@ export function RoleCard({
   loverPartnerName,
   isCaptain,
   arePowersLost,
+  isSpareLifeLost,
   isPardonedIdiot,
   isUnseen,
   onSeen,
@@ -187,6 +206,8 @@ export function RoleCard({
   loverPartnerName: string | null;
   isCaptain: boolean;
   arePowersLost: boolean;
+  /** The Ancien survived the werewolves once: only the card's face says so. */
+  isSpareLifeLost: boolean;
   /** The village pardoned them: their role is no secret any more. */
   isPardonedIdiot: boolean;
   /** The role was just dealt: the first turn is its reveal. */
@@ -448,6 +469,7 @@ export function RoleCard({
                   // A pardoned idiot has already used theirs
                   arePowersLost={arePowersLost && !isPardonedIdiot}
                   arrival={face === 'first' ? arrival : null}
+                  isSpareLifeLost={isSpareLifeLost}
                   loverPartnerName={loverPartnerName}
                   role={role}
                   width={cardWidth}

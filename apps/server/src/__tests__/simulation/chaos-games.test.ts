@@ -18,17 +18,46 @@ import { type Phone, seatTable, type Table } from '../helpers/table';
  */
 const SEEDS = Array.from({ length: 60 }, (_, index) => index + 1);
 
-/** Sixty small games, and a few with every seat taken. No optional roles. */
-const GAMES = [
-  ...SEEDS.map((seed) => ({ seed, playerCount: 4 + (seed % 9) })),
-  ...SEEDS.slice(0, 4).map((seed) => ({ seed, playerCount: MAX_PLAYER_COUNT })),
-];
+const NO_OPTIONAL_ROLES: Role[] = [];
+const EVERY_OPTIONAL_ROLE = OPTIONAL_ROLES.map(({ role }) => role);
 
-/** More games, with every optional role dealt that there is a seat for. */
-const GAMES_WITH_OPTIONAL_ROLES = SEEDS.map((seed) => ({
-  seed: 1000 + seed,
-  playerCount: 6 + (seed % 9),
-}));
+/**
+ * Small games, a few with every seat taken, some with a scapegoat, and more
+ * with every optional role that there is a seat for. In a split village, the
+ * votes often tie.
+ */
+const GAMES = [
+  ...SEEDS.map((seed) => ({
+    seed,
+    playerCount: 4 + (seed % 9),
+    optionalRoles: NO_OPTIONAL_ROLES,
+    isVillageSplit: false,
+  })),
+  ...SEEDS.slice(0, 4).map((seed) => ({
+    seed,
+    playerCount: MAX_PLAYER_COUNT,
+    optionalRoles: NO_OPTIONAL_ROLES,
+    isVillageSplit: false,
+  })),
+  ...SEEDS.map((seed) => ({
+    seed: 100 + seed,
+    playerCount: 9 + (seed % 6),
+    optionalRoles: ['SCAPEGOAT'] satisfies Role[],
+    isVillageSplit: true,
+  })),
+  ...SEEDS.map((seed) => ({
+    seed: 1000 + seed,
+    playerCount: 6 + (seed % 9),
+    optionalRoles: EVERY_OPTIONAL_ROLE,
+    isVillageSplit: false,
+  })),
+  ...SEEDS.map((seed) => ({
+    seed: 2000 + seed,
+    playerCount: 10 + (seed % 7),
+    optionalRoles: EVERY_OPTIONAL_ROLE,
+    isVillageSplit: true,
+  })),
+];
 
 const STEP_MS = 1000;
 const MAX_STEPS = 4 * 60 * 60;
@@ -62,6 +91,7 @@ const PROMPTS = {
   'witch:pick-poison-player': 'witch:poisoned-player',
   'hunter:pick-required': 'hunter:killed-player',
   'captain:pick-required': 'captain:picked-player',
+  'scapegoat:pick-required': 'scapegoat:picked-voters',
   'day:voting-phase-start': 'day:player-voted',
 } satisfies Partial<Record<keyof ServerToClientEvents, string>>;
 
@@ -79,6 +109,7 @@ const PROMPT_OF_KIND = {
   'WITCH-POISON': 'witch:pick-poison-player',
   HUNTER: 'hunter:pick-required',
   CAPTAIN: 'captain:pick-required',
+  SCAPEGOAT: 'scapegoat:pick-required',
   'DAY-VOTE': 'day:voting-phase-start',
 } as const;
 
@@ -95,11 +126,21 @@ class CarelessPlayer {
   private hunterTargets: string[] = [];
   private guardTargets: string[] = [];
   private captainTargets: string[] = [];
+  private scapegoatTargets: string[] = [];
 
-  constructor(phone: Phone, role: Role, random: Random) {
+  /** Whether the village only suspects two players, so that votes often tie. */
+  private readonly isVillageSplit: boolean;
+
+  constructor(
+    phone: Phone,
+    role: Role,
+    random: Random,
+    isVillageSplit: boolean
+  ) {
     this.phone = phone;
     this.role = role;
     this.random = random;
+    this.isVillageSplit = isVillageSplit;
     // As the app does when its game screen mounts
     phone.send('lobby:get-players-list');
   }
@@ -164,6 +205,11 @@ class CarelessPlayer {
       this.captainTargets = targets.map((target) => target.socketId);
     }
 
+    if (event === 'scapegoat:pick-required') {
+      const [targets] = this.phone.last('scapegoat:pick-required');
+      this.scapegoatTargets = targets.map((target) => target.socketId);
+    }
+
     if (event === 'lobby:player-died') {
       this.roster.delete(String(args[0]));
     }
@@ -201,6 +247,10 @@ class CarelessPlayer {
       if (pendingPrompt?.kind === 'CAPTAIN') {
         this.captainTargets = pendingPrompt.targets.map((t) => t.socketId);
       }
+
+      if (pendingPrompt?.kind === 'SCAPEGOAT') {
+        this.scapegoatTargets = pendingPrompt.targets.map((t) => t.socketId);
+      }
     }
   }
 
@@ -209,10 +259,12 @@ class CarelessPlayer {
     const neverAnswers = this.random() < 0.1;
     const answerInSteps = Math.ceil(this.random() * 15);
 
-    // One in ten never answers: the deadline has to. The hunter and the
-    // captain have none, so they only take very long
+    // One in ten never answers: the deadline has to. The hunter, the captain
+    // and the scapegoat have none, so they only take very long
     const hasNoDeadline =
-      prompt === 'hunter:pick-required' || prompt === 'captain:pick-required';
+      prompt === 'hunter:pick-required' ||
+      prompt === 'captain:pick-required' ||
+      prompt === 'scapegoat:pick-required';
 
     this.answerInSteps =
       neverAnswers && hasNoDeadline
@@ -245,7 +297,16 @@ class CarelessPlayer {
       'witch:pick-poison-player': [target],
       'hunter:pick-required': [pickFrom(this.hunterTargets, this.random)],
       'captain:pick-required': [pickFrom(this.captainTargets, this.random)],
-      'day:voting-phase-start': [target],
+      'scapegoat:pick-required': [
+        this.scapegoatTargets
+          .toSorted(() => this.random() - 0.5)
+          .slice(0, Math.ceil(this.random() * 3)),
+      ],
+      'day:voting-phase-start': [
+        this.isVillageSplit
+          ? pickFrom(others.toSorted().slice(0, 2), this.random)
+          : target,
+      ],
     };
 
     if (prompt === 'witch:can-heal' && this.random() < 0.5) {
@@ -462,22 +523,19 @@ afterEach(() => {
 });
 
 describe('games among careless players', () => {
-  it.each([
-    ...GAMES.map((game) => ({ ...game, optionalRoles: [] })),
-    ...GAMES_WITH_OPTIONAL_ROLES.map((game) => ({
-      ...game,
-      optionalRoles: OPTIONAL_ROLES.map(({ role }) => role),
-    })),
-  ])(
-    'seed $seed with $playerCount players ends, and every phone knows how',
+  it.each(GAMES)(
+    'seed $seed with $playerCount players and $optionalRoles ends, and every phone knows how',
     { timeout: 60_000 },
-    async ({ seed, playerCount, optionalRoles }) => {
+    async ({ seed, playerCount, optionalRoles, isVillageSplit }) => {
       const random = seededRandom(seed);
       vi.spyOn(Math, 'random').mockImplementation(random);
 
-      const roles = buildRolesList(playerCount, null, optionalRoles).toSorted(
-        () => random() - 0.5
-      );
+      // A single werewolf then, for the village to live long enough to tie
+      const roles = buildRolesList(
+        playerCount,
+        isVillageSplit ? 1 : null,
+        optionalRoles
+      ).toSorted(() => random() - 0.5);
 
       const table = seatTable(roles, 13_000, {
         // One in four has an app from before the captain
@@ -490,7 +548,12 @@ describe('games among careless players', () => {
 
       const players = table.phones.map(
         (phone, seat) =>
-          new CarelessPlayer(phone, roles[seat] ?? 'VILLAGER', random)
+          new CarelessPlayer(
+            phone,
+            roles[seat] ?? 'VILLAGER',
+            random,
+            isVillageSplit
+          )
       );
 
       // A dashboard: never plays, never drops, hears what everyone hears

@@ -137,6 +137,22 @@ describe('registerGameEventListeners', () => {
     expect(useModalStore.getState().modalState.open).toBe(false);
   });
 
+  it('asks the scapegoat who votes tomorrow, as the living change', () => {
+    register();
+    const ann = { name: 'Ann', socketId: 'ann-sid' };
+    const bob = { name: 'Bob', socketId: 'bob-sid' };
+
+    server.send('scapegoat:pick-required', [ann, bob]);
+    const { modalState } = useModalStore.getState();
+    expect(modalState).toMatchObject({ type: 'SCAPEGOAT' });
+    expect(useGameStore.getState().scapegoatTargets).toEqual([ann, bob]);
+
+    // Ann left: the same prompt stays open, without her
+    server.send('scapegoat:pick-required', [bob]);
+    expect(useModalStore.getState().modalState).toBe(modalState);
+    expect(useGameStore.getState().scapegoatTargets).toEqual([bob]);
+  });
+
   it('asks the captain to choose among the tied players, as they change', () => {
     register();
     useGameStore.getState().initializeSocketListeners(server.socket);

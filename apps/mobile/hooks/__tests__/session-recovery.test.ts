@@ -213,6 +213,25 @@ describe('applyGameSnapshot', () => {
     expect(useGameStore.getState().arePowersLost).toBe(false);
   });
 
+  it('gives the scapegoat their choice back', () => {
+    const targets = [{ name: 'Wolf', socketId: 'wolf-sid' }];
+
+    applyGameSnapshot(
+      {
+        ...baseSnapshot,
+        phase: 'DAY',
+        pendingPrompt: { kind: 'SCAPEGOAT', targets },
+      },
+      router,
+      sessions
+    );
+
+    expect(useGameStore.getState().scapegoatTargets).toEqual(targets);
+    expect(useModalStore.getState().modalState).toMatchObject({
+      type: 'SCAPEGOAT',
+    });
+  });
+
   it('restores the news and the other lover', () => {
     const news = { nightDeaths: [], dayDeaths: [], dayVoteTie: ['Ann', 'Bob'] };
 

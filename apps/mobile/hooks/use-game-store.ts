@@ -29,7 +29,7 @@ const PHASE_PROMPT_MODALS: Partial<Record<GamePhase, string[]>> = {
   'WITCH-HEAL': ['WITCH-HEAL'],
   'WITCH-POISON': ['WITCH-POISON'],
   HUNTER: ['HUNTER'],
-  DAY: ['DAY-VOTE', 'CAPTAIN'],
+  DAY: ['DAY-VOTE', 'CAPTAIN', 'SCAPEGOAT'],
 };
 
 /** What the game waits for, and when it stops: null when it never does. */
@@ -82,6 +82,8 @@ type GameData = {
   captainTargets: PlayerListItem[];
   /** The villagers lost their powers for good (the Ancien was killed). */
   arePowersLost: boolean;
+  /** Who the scapegoat may let vote tomorrow (from the server). */
+  scapegoatTargets: PlayerListItem[];
   /** The Seer's latest vision (from seer:vision-result). */
   seerVision: { playerName: string; role: Role } | null;
   countdown: LocalCountdown | null;
@@ -114,6 +116,7 @@ type GameState = GameData & {
   setIsCaptain: (isCaptain: boolean) => void;
   setCaptainTargets: (targets: PlayerListItem[]) => void;
   setArePowersLost: (arePowersLost: boolean) => void;
+  setScapegoatTargets: (targets: PlayerListItem[]) => void;
   setSeerVision: (vision: { playerName: string; role: Role } | null) => void;
   setCountdown: (countdown: LocalCountdown | null) => void;
   setLobbySettings: (settings: LobbySettings) => void;
@@ -152,6 +155,7 @@ const createInitialGameState = (): GameData => ({
   isCaptain: false,
   captainTargets: [],
   arePowersLost: false,
+  scapegoatTargets: [],
   seerVision: null,
   countdown: null,
   phaseTimedOut: null,
@@ -192,6 +196,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   setIsCaptain: (isCaptain) => set({ isCaptain }),
   setCaptainTargets: (targets) => set({ captainTargets: targets }),
   setArePowersLost: (arePowersLost) => set({ arePowersLost }),
+  setScapegoatTargets: (targets) => set({ scapegoatTargets: targets }),
   setSeerVision: (vision) => set({ seerVision: vision }),
   setCountdown: (countdown) => set({ countdown }),
   setLobbySettings: (lobbySettings) => set({ lobbySettings }),
@@ -321,6 +326,16 @@ export const useGameStore = create<GameState>((set, get) => ({
       }
     });
 
+    socket.on('day:scapegoat-pays', (dayVoteTie, tieScapegoatName) => {
+      set((state) => ({
+        news: { ...(state.news ?? NO_NEWS), dayVoteTie, tieScapegoatName },
+      }));
+    });
+
+    socket.on('day:vote-limited', (voteLimit) => {
+      set((state) => ({ news: { ...(state.news ?? NO_NEWS), voteLimit } }));
+    });
+
     socket.on('captain:badge-changed', (isCaptain) => {
       set({ isCaptain });
     });
@@ -348,6 +363,8 @@ export const useGameStore = create<GameState>((set, get) => ({
     socket.off('day:deaths-announced');
     socket.off('day:votes-revealed');
     socket.off('day:vote-tie');
+    socket.off('day:scapegoat-pays');
+    socket.off('day:vote-limited');
     socket.off('captain:badge-changed');
     socket.off('elder:powers-lost');
   },

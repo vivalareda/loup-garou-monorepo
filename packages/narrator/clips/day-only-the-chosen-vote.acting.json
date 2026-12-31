@@ -1,0 +1,31 @@
+{
+  "sky": [{ "at": 0, "sun": 0.95, "over": 2 }],
+  "beats": [
+    {
+      "from": 0,
+      "to": 1.2,
+      "gaze": [0, 0],
+      "head": [3, 4, 0],
+      "in": 0.2,
+      "browOuterUp": 0.45,
+      "eyeWide": 0.2
+    },
+    {
+      "from": 1.5,
+      "to": 4.3,
+      "gaze": [0, 0],
+      "head": [2, -4, 0],
+      "lean": 0.8,
+      "browDown": 0.45,
+      "eyeSquint": 0.35
+    },
+    {
+      "from": 4.6,
+      "to": 5.6,
+      "gaze": [0, 0],
+      "head": [7, 0, 0],
+      "lids": 0.25,
+      "browInnerUp": 0.3
+    }
+  ]
+}

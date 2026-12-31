@@ -16,6 +16,7 @@ const ANIMATIONS = {
   WITCH: require('../assets/role-animations/witch.json'),
   ELDER: require('../assets/role-animations/elder.json'),
   GUARD: require('../assets/role-animations/guard.json'),
+  SCAPEGOAT: require('../assets/role-animations/scapegoat.json'),
   LOVER: require('../assets/role-animations/lovers.json'),
 } satisfies Record<RoleIconName, LottieViewProps['source']>;
 

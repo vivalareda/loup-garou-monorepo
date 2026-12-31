@@ -173,6 +173,10 @@ What every phone shows, living or dead, until the next night. A reconnecting pla
 
 #### Ancien Events
 - **`elder:powers-lost`** `(elderName: string)` - The villagers lost their powers for good, `elderName` being the Ancien their own side killed
+#### Scapegoat Events
+- **`day:scapegoat-pays`** `(tiedPlayerNames: string[], scapegoatName: string)` - The day vote ended in a tie, and the living scapegoat dies for it
+- **`scapegoat:pick-required`** `(targets: PlayerListItem[])` - Prompts the scapegoat to choose who may vote the next day
+- **`day:vote-limited`** `(limit: VoteLimit)` - Who may vote, today or tomorrow, among the living; sent again when one of them dies
 
 ### Client to Server Events
 
@@ -198,6 +202,9 @@ What every phone shows, living or dead, until the next night. A reconnecting pla
 #### Captain Events
 - **`captain:picked-player`** `(targetSid: string)` - The captain eliminates one of the tied players
 
+#### Scapegoat Events
+- **`scapegoat:picked-voters`** `(voterSids: string[])` - The scapegoat names everyone who may vote the next day
+
 ## Roles & Game Mechanics
 
 ### Available Roles
@@ -210,6 +217,7 @@ What every phone shows, living or dead, until the next night. A reconnecting pla
 - **WITCH** - Has healing and poison potions (one-time use each)
 - **ELDER** (Ancien, optional) - Survives the first werewolf attack; see [Ancien](#ancien)
 - **GUARD** (Salvateur, optional) - Protects one player from the werewolves each night
+- **SCAPEGOAT** (optional) - Dies instead of the tied players, then chooses who votes the next day
 
 #### Werewolf Team  
 - **WEREWOLF** - Eliminates villagers each night
@@ -288,6 +296,19 @@ A title on top of the secret role, on unless the lobby's creator turns it off
 3. Everyone is told right after the death, and who the Ancien was, but not how
    they died. Poison takes effect in the night, so a hunter who dies that same
    night doesn't shoot
+#### Scapegoat
+An optional role.
+
+1. While they are alive, a tied day vote kills them, tied or not, and spares the
+   tied players. The captain settles nothing. Everyone is told
+2. Before dying, they choose at least one living player, other than themself:
+   only those may vote the next day. There is no time limit
+3. When they leave the game before choosing, everyone votes the next day
+4. The choice is public and lasts one day. Players without the vote still take
+   part in the debate and can still be voted for
+5. When none of the chosen players is left to vote, nobody is executed
+6. Two chosen players can tie: the captain settles it, even without the right to
+   vote
 
 #### Team Victory Conditions
 - **Villagers**: Eliminate all werewolves

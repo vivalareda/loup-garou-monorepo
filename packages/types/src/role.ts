@@ -7,6 +7,7 @@ export const roles = [
   'witch',
   'elder',
   'guard',
+  'scapegoat',
 ] as const;
 
 export type Role = Uppercase<(typeof roles)[number]>;
@@ -27,6 +28,8 @@ export const roleDescriptions: Record<Role, string> = {
     'Vous survivez à la première attaque des loups-garous. Mais si le village, la sorcière ou le chasseur vous tue, tous les villageois perdent leurs pouvoirs.',
   GUARD:
     'Chaque nuit, avant les loups-garous, vous protégez un joueur de leurs crocs : un autre ou vous-même, mais jamais le même deux nuits de suite.',
+  SCAPEGOAT:
+    'Quand le village se divise, vous mourez à la place des joueurs à égalité. Avant de mourir, vous choisissez qui votera le lendemain.',
 };
 
 /** A role the lobby's creator may add to the game. */
@@ -50,6 +53,10 @@ export const OPTIONAL_ROLES: readonly OptionalRole[] = [
     role: 'GUARD',
     rule: 'Chaque nuit, il protège un joueur des loups-garous, jamais le même deux fois de suite.',
   },
+  {
+    role: 'SCAPEGOAT',
+    rule: 'Meurt à la place des joueurs à égalité, puis choisit qui votera le lendemain.',
+  },
 ];
 
 /** The roles left without a power once the villagers have lost theirs. */
@@ -58,6 +65,7 @@ export const POWERS_LOST_WITH_ELDER: readonly Role[] = [
   'WITCH',
   'HUNTER',
   'GUARD',
+  'SCAPEGOAT',
 ];
 
 /** The `chosen` roles that are optional ones, each once. */

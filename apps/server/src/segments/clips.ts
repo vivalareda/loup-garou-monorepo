@@ -54,7 +54,12 @@ export const CLIPS = [
   // The same when they are tied themself. Then either the only other tied
   // player dies, or they choose among the others
   'day/captain-is-spared',
-  // Instead of all of these, when nobody settles a tie
+  // Instead of all of these, when the scapegoat dies for the tied players: they
+  // choose who votes tomorrow
+  'day/scapegoat-pays',
+  // The day after, once the debate begins
+  'day/only-the-chosen-vote',
+  // Instead of all of these, when nobody settles a tie or nobody may vote
   'day/nobody-is-executed',
   // After the vote, or someone leaving: their lover dies of grief
   'day/victim-had-a-lover',

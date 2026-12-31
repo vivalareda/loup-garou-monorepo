@@ -58,6 +58,10 @@ function applyPendingPrompt(prompt: PendingPrompt) {
       useGameStore.getState().setCaptainTargets(prompt.targets);
       setModalState({ type: 'CAPTAIN', open: true });
       break;
+    case 'SCAPEGOAT':
+      useGameStore.getState().setScapegoatTargets(prompt.targets);
+      setModalState({ type: 'SCAPEGOAT', open: true });
+      break;
     default:
       throw new Error(`Unknown prompt: ${prompt satisfies never}`);
   }

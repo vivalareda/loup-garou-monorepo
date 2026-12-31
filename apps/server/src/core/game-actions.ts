@@ -30,6 +30,8 @@ export class GameActions {
   private discussionTimer: NodeJS.Timeout | null = null;
   /** Null while there is no debate, or none with a time limit. */
   private discussionEndsAt: number | null = null;
+  /** Called once the vote is open: nobody may be left to vote. */
+  onVoteOpened: () => void = () => undefined;
 
   constructor(game: Game, io: Broadcaster, segmentsManager: SegmentsManager) {
     this.game = game;
@@ -161,6 +163,7 @@ export class GameActions {
     this.nightRevealed = false;
     this.game.settleElderNight();
     this.game.endProtection();
+    this.game.beginDay();
   }
 
   isNightRevealed() {
@@ -231,7 +234,7 @@ export class GameActions {
 
   /**
    * Open the day vote: ends the discussion window. Idempotent. It stays open
-   * until every living player who is there has voted.
+   * until every living player who is there, and may vote, has voted.
    */
   startDayVote() {
     if (this.dayVotingOpen || !this.segmentsManager.isCurrentSegment('DAY')) {
@@ -240,12 +243,21 @@ export class GameActions {
 
     this.endDiscussion();
     this.dayVotingOpen = true;
-    this.io.emit('day:voting-phase-start');
+
+    if (this.game.isVoteLimited()) {
+      for (const voter of this.game.getVoters()) {
+        this.io.to(voter.getSocketId()).emit('day:voting-phase-start');
+      }
+    } else {
+      this.io.emit('day:voting-phase-start');
+    }
+
     this.io.emit(
       'game:countdown',
       'DAY',
       this.segmentsManager.getRemainingDeadlineMs()
     );
+    this.onVoteOpened();
   }
 
   isDayVotingOpen() {

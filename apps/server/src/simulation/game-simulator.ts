@@ -16,6 +16,9 @@ const isSocketId = Schema.is(Schema.String);
 /** How often an even number of voters splits between two players. */
 const TIE_CHANCE = 0.3;
 
+/** The same while a scapegoat lives, who would otherwise rarely pay. */
+const SCAPEGOAT_TIE_CHANCE = 0.8;
+
 export type SimWinner = WinningFaction | null;
 
 export type LoversSpec =
@@ -458,16 +461,29 @@ export class GameSimulator {
       return;
     }
 
-    // Day vote: every alive player votes a single random target, or now and
-    // then half of them another one, for the captain to settle the tie.
+    // Nobody the scapegoat chose is left: the day ends without a vote
+    if (this.game.isNobodyLeftToVote()) {
+      await this.flush();
+
+      return;
+    }
+
+    // Day vote: every player who may vote chooses a single random target, or
+    // now and then half of them another one, for the scapegoat or the captain
+    // to settle the tie.
     const alive = this.game.getAlivePlayers();
+    const voters = this.game.getVoters();
     const target = this.pickDayVoteTarget(alive);
 
     if (!target) {
       return;
     }
 
-    const isSplit = alive.length % 2 === 0 && this.rng() < TIE_CHANCE;
+    const tieChance = this.game.getScapegoat()
+      ? SCAPEGOAT_TIE_CHANCE
+      : TIE_CHANCE;
+
+    const isSplit = voters.length % 2 === 0 && this.rng() < tieChance;
 
     const rival =
       (isSplit &&
@@ -480,7 +496,7 @@ export class GameSimulator {
 
     // The last vote makes hasAllPlayersVoted() true and triggers the day-vote
     // resolution (an async program); that's the promise to feed picks into.
-    for (const [index, voter] of alive.entries()) {
+    for (const [index, voter] of voters.entries()) {
       lastVote = this.eventsActions.handleDayVote(
         voter.getSocketId(),
         index % 2 === 0 ? target : rival
@@ -500,9 +516,9 @@ export class GameSimulator {
 
   /**
    * Let a resolution program (dawn or day-vote) run to completion, feeding in
-   * a random pick whenever it parks on the hunter's or the captain's. Handles
-   * the recursive consequences chain (a revenge target that is itself a
-   * hunter / a lover whose partner is a hunter).
+   * a random pick whenever it parks on the hunter's, the captain's or the
+   * scapegoat's. Handles the recursive consequences chain (a revenge target
+   * that is itself a hunter / a lover whose partner is a hunter).
    */
   private async resolveWithPicks(promise: Promise<unknown>) {
     let settled = false;
@@ -523,6 +539,7 @@ export class GameSimulator {
       await this.flush();
       const pending = this.io.eventsOfSince('hunter:pick-required', scanned);
       this.answerCaptainPrompt();
+      this.answerScapegoatPrompt();
 
       for (const record of pending) {
         scanned = this.io.emits.indexOf(record) + 1;
@@ -554,6 +571,23 @@ export class GameSimulator {
     if (targets) {
       const target = this.pickRandom(targets);
       this.eventsActions.submitCaptainPick(target?.socketId ?? '');
+    }
+  }
+
+  /** Lets one to three players vote tomorrow. */
+  private answerScapegoatPrompt() {
+    const scapegoat = this.game.getScapegoat();
+
+    const targets =
+      scapegoat && this.eventsActions.getScapegoatTargets(scapegoat);
+
+    if (targets) {
+      const first = Math.floor(this.rng() * targets.length);
+      const count = 1 + Math.floor(this.rng() * 3);
+
+      this.eventsActions.submitScapegoatPick(
+        targets.slice(first, first + count).map((target) => target.socketId)
+      );
     }
   }
 

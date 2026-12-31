@@ -119,6 +119,26 @@ describe('useGameStore socket listeners', () => {
     });
   });
 
+  it('keeps who the scapegoat lets vote, until the day after', () => {
+    useGameStore.getState().initializeSocketListeners(server.socket);
+    server.send('day:scapegoat-pays', ['Carl', 'Bob'], 'Alice');
+    server.send('day:vote-limited', { day: 'tomorrow', voterNames: ['Bob'] });
+
+    expect(useGameStore.getState().news).toEqual({
+      nightDeaths: [],
+      dayDeaths: [],
+      dayVoteTie: ['Carl', 'Bob'],
+      tieScapegoatName: 'Alice',
+      voteLimit: { day: 'tomorrow', voterNames: ['Bob'] },
+    });
+
+    // Sent again at dawn, after the night's deaths
+    server.send('night:deaths-announced', []);
+    expect(useGameStore.getState().news?.voteLimit).toBeUndefined();
+    server.send('day:vote-limited', { day: 'today', voterNames: ['Bob'] });
+    expect(useGameStore.getState().news?.voteLimit?.day).toBe('today');
+  });
+
   it('gives and takes back the captain’s star', () => {
     useGameStore.getState().initializeSocketListeners(server.socket);
     server.send('captain:badge-changed', true);

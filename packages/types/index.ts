@@ -13,6 +13,7 @@ export {
   type ServerToClientEvents,
   type SnapshotPlayer,
   type VillageNews,
+  type VoteLimit,
   type WerewolvesVoteState,
 } from './src/event';
 

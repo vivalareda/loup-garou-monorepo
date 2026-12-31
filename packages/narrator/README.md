@@ -81,7 +81,9 @@ beats, some things only exist on the TV and `perform.py` ignores them:
   or clears it by leaving it out: the wolves watch until
   `werewolves/fall-asleep`
 - the `reveal` effect turns over the cards of the dead. The game sends whose they
-  are; the `roles` of the acting file only serve to film it (`ROLES=SEER,WITCH`)
+  are, and the `roles` of the acting file only serve to film it
+  (`ROLES=SEER,WITCH`). `day/scapegoat-pays` is always about the same card: the
+  game sends none, and its acting file names it
 - `"sky": [{ "at", "over", "sun", "stars" }]` moves the sky, from night
   (`"sun": 0`) to day. It stays there for the next clips
 - `"sounds": [{ "name", "at", "volume" }]` plays things from `sounds/` over his

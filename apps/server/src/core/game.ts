@@ -416,19 +416,36 @@ export class Game {
   }
 
   /**
-   * Whether those kept from voting leave nobody to vote today: whoever may is
-   * dead or gone, or has nobody to vote for, like a werewolf alone with the
-   * pardoned idiot.
+   * Whether there is no vote today, as nobody has anyone to vote for: whoever
+   * may vote is dead or gone, or only werewolves are left with the pardoned
+   * idiot.
    */
   isVotePointless() {
     const living = this.getAlivePlayers();
     const targets = living.filter((player) => player.canVoteByDay);
+
+    if (this.areWerewolvesAloneWithIdiot(living, targets)) {
+      return true;
+    }
 
     return (
       living.some((player) => !this.mayVote(player)) &&
       !this.getVoters().some((voter) =>
         targets.some((target) => target !== voter)
       )
+    );
+  }
+
+  /**
+   * The pardoned idiot takes no part in the vote, so the werewolves could only
+   * vote each other out. The one in love with the idiot has a reason to: the
+   * couple wins alone.
+   */
+  private areWerewolvesAloneWithIdiot(living: Player[], targets: Player[]) {
+    return (
+      targets.length < living.length &&
+      targets.every((target) => target.role === 'WEREWOLF') &&
+      !this.lovers.isMixedCoupleAlive()
     );
   }
 

@@ -11,6 +11,7 @@ export default defineConfig({
       NIGHTFALL_PAUSE_MS: '0',
       SLEEP_PAUSE_MS: '0',
       VERDICT_PAUSE_MS: '0',
+      SEER_VISION_MS: '0',
     },
   },
 });

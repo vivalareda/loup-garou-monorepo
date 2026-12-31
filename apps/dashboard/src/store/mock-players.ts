@@ -253,6 +253,8 @@ function createPlayerSocket(
 
   socket.on('seer:vision-result', (playerName, role) => {
     getState().updatePlayerData(id, { seerVision: { playerName, role } });
+    // It stays on the player's panel: the night need not wait for it
+    socket.emit('seer:closed-vision');
   });
 
   socket.on('werewolf:pick-required', () => {

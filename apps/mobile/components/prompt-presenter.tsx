@@ -126,6 +126,8 @@ function buildPrompt(type: PromptType, context: PromptContext): ModalData {
           <SeerVision role={context.seerVision.role} />
         ),
         confirmLabel: 'Compris',
+        // The night waits for it, for a few seconds
+        onConfirm: () => socket.emit('seer:closed-vision'),
       };
     case 'WEREWOLVES':
       return {

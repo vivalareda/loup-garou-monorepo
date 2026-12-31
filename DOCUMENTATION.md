@@ -256,7 +256,9 @@ Roles the creator may turn on, listed in `OPTIONAL_ROLES` (`packages/types/src/r
    werewolves are left with a pardoned one, however many they are, they have
    nobody to vote for but each other (`Game.isVotePointless`): the day ends
    without a debate or a vote, and they eat the idiot the next night. A werewolf
-   in love with the idiot still needs the others gone, so then the vote stays
+   in love with the idiot still needs the others gone, so then the vote stays.
+   When a departure leaves only them, the debate, the vote or the captain's
+   choice under way ends at once, and nobody is executed
 
 ### Lobby Settings
 The creator's options (`LobbySettings`), all optional. The server checks them, and a missing one has its default:

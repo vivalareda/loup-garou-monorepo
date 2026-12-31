@@ -122,7 +122,8 @@ export class DayVoteResolution {
   /**
    * Someone left for good or came back on another socket, which may change
    * whom the captain chooses among: asks them again, or gives up when there is
-   * nobody left to choose, or no captain.
+   * nobody left to choose, no captain, or only werewolves with the pardoned
+   * idiot.
    */
   refreshCaptainDecision() {
     const decision = this.captainDecision;
@@ -133,7 +134,8 @@ export class DayVoteResolution {
 
     if (
       this.game.getCaptain() !== decision.captain ||
-      this.livingAccused(decision).length === 0
+      this.livingAccused(decision).length === 0 ||
+      this.game.areWerewolvesAloneWithIdiot()
     ) {
       this.endCaptainDecision(null);
 
@@ -294,7 +296,9 @@ export class DayVoteResolution {
           ? yield* this.settleTie(tiedPlayers, captain)
           : null;
 
-        if (condemned?.isAlive) {
+        // Someone who left meanwhile may have left the werewolves alone with
+        // the pardoned idiot: they don't condemn one of their own
+        if (condemned?.isAlive && !this.game.areWerewolvesAloneWithIdiot()) {
           yield* this.condemn(condemned);
         } else {
           this.game.announceDayVoteTie(tiedPlayers, null);

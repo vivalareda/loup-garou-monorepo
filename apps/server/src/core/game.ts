@@ -421,18 +421,29 @@ export class Game {
    * idiot.
    */
   isVotePointless() {
-    const living = this.getAlivePlayers();
-    const targets = living.filter((player) => player.canVoteByDay);
-
-    if (this.areWerewolvesAloneWithIdiot(living, targets)) {
+    if (this.areWerewolvesAloneWithIdiot()) {
       return true;
     }
 
+    const living = this.getUndoomedPlayers();
+    const voters = living.filter((player) => this.mayVote(player));
+
     return (
-      living.some((player) => !this.mayVote(player)) &&
-      !this.getVoters().some((voter) =>
-        targets.some((target) => target !== voter)
+      voters.length < living.length &&
+      !voters.some((voter) =>
+        living.some((target) => target.canVoteByDay && target !== voter)
       )
+    );
+  }
+
+  /** The living, without whoever is about to die of grief. */
+  private getUndoomedPlayers() {
+    const doomed = new Set(
+      this.deathManager.getPendingDeaths().map((death) => death.playerId)
+    );
+
+    return this.getAlivePlayers().filter(
+      (player) => !doomed.has(player.getSocketId())
     );
   }
 
@@ -441,7 +452,10 @@ export class Game {
    * vote each other out. The one in love with the idiot has a reason to: the
    * couple wins alone.
    */
-  private areWerewolvesAloneWithIdiot(living: Player[], targets: Player[]) {
+  areWerewolvesAloneWithIdiot() {
+    const living = this.getUndoomedPlayers();
+    const targets = living.filter((player) => player.canVoteByDay);
+
     return (
       targets.length < living.length &&
       targets.every((target) => target.role === 'WEREWOLF') &&

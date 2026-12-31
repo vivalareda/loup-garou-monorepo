@@ -45,7 +45,13 @@ export const CLIPS = [
   'day/village-has-voted',
   // After `village-has-voted`: the table says who was voted out
   'day/someone-is-condemned',
-  // Instead of both, when the vote ended in a tie
+  // Instead of `village-has-voted`, when the vote ended in a tie and there is a
+  // captain: they choose who dies
+  'day/captain-breaks-the-tie',
+  // The same when they are tied themself. Then either the only other tied
+  // player dies, or they choose among the others
+  'day/captain-is-spared',
+  // Instead of all of these, when nobody settles a tie
   'day/nobody-is-executed',
   // After the vote, or someone leaving: their lover dies of grief
   'day/victim-had-a-lover',

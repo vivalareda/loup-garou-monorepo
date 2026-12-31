@@ -20,6 +20,8 @@ export class Player implements PlayerGetters, PlayerSetters {
   isConnected: boolean;
   /** Their grace period ran out: they died of leaving the game. */
   hasLeft = false;
+  /** Their app can show the captain's badge and prompt. */
+  canBeCaptain = false;
 
   constructor(name: string, sid: string, io: Broadcaster) {
     this.name = name;

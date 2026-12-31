@@ -74,6 +74,20 @@ export type LobbySettings = {
   expectedPlayers: number | null;
   /** Null: one player in three. */
   werewolfCount: number | null;
+  /**
+   * Whether a captain, drawn at random, settles the day votes that end in a
+   * tie. On by default; an app from before the captain leaves it out.
+   */
+  hasCaptain?: boolean;
+};
+
+/** What the app a player joins with is able to do. */
+export type ClientAbilities = {
+  /**
+   * It shows the captain's badge and asks them to settle a tie. The game waits
+   * for the captain as long as it takes, so nobody without it is made captain.
+   */
+  canBeCaptain?: boolean;
 };
 
 export type PlayerListItem = Pick<Player, 'name' | 'socketId'>;

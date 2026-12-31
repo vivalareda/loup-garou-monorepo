@@ -19,7 +19,7 @@ import type { Broadcaster } from '@/server/broadcaster';
 
 export type DayVoteResult =
   | { kind: 'elimination'; player: Player }
-  | { kind: 'tie'; tiedPlayerNames: string[] };
+  | { kind: 'tie'; tiedPlayers: Player[] };
 
 const noNews = (): VillageNews => ({
   nightDeaths: [],
@@ -36,6 +36,9 @@ export class Game {
   private readonly lovers: Lovers = new Lovers();
   private readonly werewolfVotes: VotePool = new VotePool();
   private readonly dayVotes: VotePool = new VotePool();
+  /** Whether this game is played with a captain (see `nameCaptain`). */
+  private isCaptainWanted = false;
+  private captain: Player | null = null;
   private witchHasHealPotion = true;
   private witchHasPoisonPotion = true;
   /** The reveal payload of the finished game, kept for reconnect snapshots. */
@@ -81,6 +84,8 @@ export class Game {
     this.lovers.clear();
     this.werewolfVotes.clear();
     this.dayVotes.clear();
+    this.isCaptainWanted = false;
+    this.captain = null;
     this.availableRoles = [];
     this.witchHasHealPotion = true;
     this.witchHasPoisonPotion = true;
@@ -259,6 +264,57 @@ export class Game {
     }
 
     return shuffled;
+  }
+
+  pickRandom<T>(items: readonly T[]): T | undefined {
+    return items[Math.floor(Math.random() * items.length)];
+  }
+
+  /**
+   * Plays this game with a captain, on top of the roles: a player drawn at
+   * random settles the day votes that end in a tie.
+   */
+  startCaptaincy() {
+    this.isCaptainWanted = true;
+    this.renewCaptain();
+  }
+
+  /**
+   * Draws a captain among the living when the game wants one and has none, at
+   * its start or once the last one's death is settled. Only their own phone is
+   * told.
+   */
+  renewCaptain() {
+    if (!this.isCaptainWanted || this.getCaptain()) {
+      return;
+    }
+
+    const former = this.captain;
+
+    if (former) {
+      this.io.to(former.getSocketId()).emit('captain:badge-changed', false);
+    }
+
+    const candidates = this.getAlivePlayers().filter(
+      (player) =>
+        player.canBeCaptain &&
+        !this.deathManager.isInDeathQueue(player.getSocketId())
+    );
+
+    this.captain = this.pickRandom(candidates) ?? null;
+
+    if (this.captain) {
+      this.io
+        .to(this.captain.getSocketId())
+        .emit('captain:badge-changed', true);
+    }
+  }
+
+  /** The living captain, if their phone can still ask them to settle a tie. */
+  getCaptain() {
+    return this.captain?.isAlive && this.captain.canBeCaptain
+      ? this.captain
+      : null;
   }
 
   getDeathQueue() {
@@ -704,15 +760,31 @@ export class Game {
 
   /** Someone died during the day: tells everyone, and who else has today. */
   announceDayDeath(player: Player, cause: DeathCause) {
-    const news = this.news ?? noNews();
+    const { tieCaptainName, ...news } = this.news ?? noNews();
     news.dayDeaths = [...news.dayDeaths, this.describeDeath(player, cause)];
-    this.news = news;
+    // The vote has its victim: the captain has settled the tie, if any
+    const isDeciding = tieCaptainName !== undefined && cause !== 'DAY_VOTE';
+    this.news = isDeciding ? { ...news, tieCaptainName } : news;
     this.io.emit('day:deaths-announced', news.dayDeaths);
   }
 
-  announceDayVoteTie(tiedPlayerNames: string[]) {
-    this.news = { ...(this.news ?? noNews()), dayVoteTie: tiedPlayerNames };
-    this.io.emit('day:vote-tie', tiedPlayerNames);
+  /**
+   * The vote ended in a tie, which the captain settles; everyone is told who
+   * they are. Without one, nobody dies of it.
+   */
+  announceDayVoteTie(tiedPlayers: readonly Player[], captain: Player | null) {
+    const { tieCaptainName: _, ...news } = this.news ?? noNews();
+    const dayVoteTie = tiedPlayers.map((player) => player.getName());
+
+    if (!captain) {
+      this.news = { ...news, dayVoteTie };
+      this.io.emit('day:vote-tie', dayVoteTie);
+
+      return;
+    }
+
+    this.news = { ...news, dayVoteTie, tieCaptainName: captain.getName() };
+    this.io.emit('day:vote-tie', dayVoteTie, captain.getName());
   }
 
   getNews() {
@@ -942,11 +1014,11 @@ export class Game {
     }
 
     if (leadingSids.length > 1) {
-      const tiedPlayerNames = leadingSids.map(
-        (sid) => this.players.get(sid)?.getName() ?? sid
+      const tiedPlayers = leadingSids.flatMap(
+        (sid) => this.players.get(sid) ?? []
       );
 
-      return { kind: 'tie', tiedPlayerNames };
+      return { kind: 'tie', tiedPlayers };
     }
 
     const player = this.players.get(leadingSids[0]);

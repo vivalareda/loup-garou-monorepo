@@ -39,6 +39,22 @@ export class EventsActions {
     );
   }
 
+  isCaptainDeciding() {
+    return this.dayVoteResolution.isCaptainDeciding();
+  }
+
+  getCaptainTargets(player: Player) {
+    return this.dayVoteResolution.getCaptainTargets(player);
+  }
+
+  submitCaptainPick(targetSid: string) {
+    return this.dayVoteResolution.submitCaptainPick(targetSid);
+  }
+
+  refreshCaptainDecision() {
+    this.dayVoteResolution.refreshCaptainDecision();
+  }
+
   /**
    * A player left for good (their death is already recorded) while the
    * village was debating or voting: their lover follows them, and the vote
@@ -141,10 +157,9 @@ export class EventsActions {
     const result = this.game.getDayVoteResult();
 
     if (result.kind === 'tie') {
-      console.log(
-        `☀ Day vote tie between: ${result.tiedPlayerNames.join(', ')} — nobody dies`
-      );
-      await this.dayVoteResolution.runTie(result.tiedPlayerNames);
+      const names = result.tiedPlayers.map((player) => player.getName());
+      console.log(`☀ Day vote tie between: ${names.join(', ')}`);
+      await this.dayVoteResolution.runTie(result.tiedPlayers);
 
       return;
     }

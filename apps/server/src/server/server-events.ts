@@ -1,4 +1,5 @@
 import {
+  type ClientAbilities,
   type Countdown,
   type GamePhase,
   isPlayerCount,
@@ -26,19 +27,22 @@ const isLobbySettings = Schema.is(
   Schema.Struct({
     expectedPlayers: Schema.NullOr(Schema.Number),
     werewolfCount: Schema.NullOr(Schema.Number),
+    hasCaptain: Schema.optional(Schema.Boolean),
   })
 );
 
 const DEFAULT_SETTINGS: LobbySettings = {
   expectedPlayers: null,
   werewolfCount: null,
+  hasCaptain: true,
 };
 
-/** The settings with impossible numbers back to their default. */
+/** The settings with what is missing or impossible back to its default. */
 function sanitizeSettings(settings: LobbySettings): LobbySettings {
-  const { expectedPlayers, werewolfCount } = settings;
+  const { expectedPlayers, werewolfCount, hasCaptain = true } = settings;
 
   return {
+    hasCaptain,
     expectedPlayers:
       expectedPlayers !== null && isPlayerCount(expectedPlayers)
         ? expectedPlayers
@@ -106,8 +110,8 @@ export class GameEvents {
    */
   setupSocketHandlers({ adminEvents = true }: { adminEvents?: boolean } = {}) {
     this.io.on('connection', (socket) => {
-      socket.on('player:join', (name, settings) => {
-        this.handlePlayerJoin(socket, name, settings);
+      socket.on('player:join', (name, settings, abilities) => {
+        this.handlePlayerJoin(socket, name, settings, abilities);
       });
 
       socket.on('lobby:start-game', (options) => {
@@ -146,6 +150,7 @@ export class GameEvents {
       this.setupWitchEvents(socket);
       this.setupDayVoteEvents(socket);
       this.setupHunterEvents(socket);
+      this.setupCaptainEvents(socket);
 
       if (adminEvents) {
         this.setupAdminEvents(socket);
@@ -248,8 +253,10 @@ export class GameEvents {
   private handlePlayerJoin(
     socket: Connection,
     name: string,
-    settings: LobbySettings | null | undefined
+    settings: LobbySettings | null | undefined,
+    abilities: ClientAbilities | undefined
   ) {
+    const canBeCaptain = abilities?.canBeCaptain === true;
     const trimmedName = isText(name) ? name.trim() : '';
 
     if (!trimmedName) {
@@ -267,7 +274,7 @@ export class GameEvents {
     if (this.segmentsManager.hasStarted()) {
       // Same name, disconnected seat → this is the player coming back
       // (lost token, reloaded app, different phone). Restore, don't reject.
-      if (this.reclaimSeatByName(trimmedName, socket)) {
+      if (this.reclaimSeatByName(trimmedName, socket, canBeCaptain)) {
         return;
       }
 
@@ -283,7 +290,7 @@ export class GameEvents {
     }
 
     // Back in the lobby without a session token, their seat is still held
-    if (this.reclaimSeatByName(trimmedName, socket)) {
+    if (this.reclaimSeatByName(trimmedName, socket, canBeCaptain)) {
       return;
     }
 
@@ -309,6 +316,7 @@ export class GameEvents {
     }
 
     const player = this.game.addPlayer(trimmedName, socket.id);
+    player.canBeCaptain = canBeCaptain;
     socket.emit('lobby:player-data', player.getWaitingRoomData());
     socket.broadcast.emit(
       'lobby:update-players-list',
@@ -372,6 +380,11 @@ export class GameEvents {
     this.game.assignRoles(this.settings.werewolfCount);
     this.game.alertPlayersOfRoles();
     this.sendWerewolfTargets();
+
+    if (this.settings.hasCaptain) {
+      this.game.startCaptaincy();
+    }
+
     this.segmentsManager.startGame();
   }
 
@@ -437,7 +450,11 @@ export class GameEvents {
    * phone): typing the SAME name reclaims that seat, but only while its owner is disconnected — a connected player's seat cannot be
    * stolen by name.
    */
-  private reclaimSeatByName(name: string, socket: Connection) {
+  private reclaimSeatByName(
+    name: string,
+    socket: Connection,
+    canBeCaptain: boolean
+  ) {
     const wanted = name.trim().toLowerCase();
 
     const match = Array.from(this.game.getPlayerList().values()).find(
@@ -456,6 +473,8 @@ export class GameEvents {
     }
 
     console.log(`Player ${player.getName()} reclaimed their seat by name`);
+    // This may be another phone, with another version of the app
+    player.canBeCaptain = canBeCaptain;
     this.completeRejoin(player, previousSid, socket);
 
     return true;
@@ -482,6 +501,9 @@ export class GameEvents {
     if (this.segmentsManager.hasStarted()) {
       this.sendWerewolfTargets();
     }
+
+    // The captain may be choosing them, by the ID they had until now
+    this.eventsActions.refreshCaptainDecision();
 
     // A wolf coming back mid-vote also needs the current tallies
     if (
@@ -869,6 +891,28 @@ export class GameEvents {
     });
   }
 
+  setupCaptainEvents(socket: Connection) {
+    socket.on('captain:picked-player', (targetSid) => {
+      const captain = this.game.getPlayerBySocketId(socket.id);
+      const targets = captain && this.eventsActions.getCaptainTargets(captain);
+
+      if (!targets) {
+        socket.emit('alert:action-error', 'Captain pick is not allowed now');
+        console.warn(`captain:picked-player rejected from ${socket.id}`);
+
+        return;
+      }
+
+      if (!this.eventsActions.submitCaptainPick(targetSid)) {
+        socket.emit('alert:action-error', 'Invalid Captain target');
+        console.warn(
+          `captain:picked-player rejected: invalid target ${targetSid}`
+        );
+        socket.emit('captain:pick-required', targets);
+      }
+    });
+  }
+
   setupMockEvents(socket: Connection) {
     socket.on('admin:mock-hunter-event', () => {
       const mockScenario = new MockScenario(
@@ -1093,6 +1137,17 @@ export class GameEvents {
     // A lover who left first may have queued their grief for the next dawn
     this.game.removePendingDeath(player.getSocketId());
     this.game.announceDayDeath(player, 'LEFT_GAME');
+
+    // The captain takes their time: they need not choose for a village that
+    // has just won or lost without it
+    if (
+      this.eventsActions.isCaptainDeciding() &&
+      this.segmentsManager.isGameOver()
+    ) {
+      return;
+    }
+
+    this.eventsActions.refreshCaptainDecision();
     this.askVotersAgain(player, 'day:voting-phase-start');
     this.eventsActions.resolveDayDeparture(player).catch((error) => {
       console.error('resolving a departure failed:', error);
@@ -1230,6 +1285,10 @@ export class GameEvents {
       snapshot.news = news;
     }
 
+    if (this.game.getCaptain() === player) {
+      snapshot.isCaptain = true;
+    }
+
     const countdown = this.buildCountdown(phase);
 
     if (countdown) {
@@ -1356,6 +1415,12 @@ export class GameEvents {
 
     if (hunterPrompt) {
       return hunterPrompt;
+    }
+
+    const captainTargets = this.eventsActions.getCaptainTargets(player);
+
+    if (captainTargets) {
+      return { kind: 'CAPTAIN', targets: captainTargets };
     }
 
     if (!this.segmentsManager.getGameActions().isDayVotingOpen()) {

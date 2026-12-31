@@ -165,7 +165,13 @@ export class GameActions {
     // Delegate the victory check so the segments manager records the
     // FINISHED state — a local checkIfWinner would end the game without
     // marking it finished, leaving game:restart permanently rejected.
-    return !this.segmentsManager.isGameOver();
+    if (this.segmentsManager.isGameOver()) {
+      return false;
+    }
+
+    this.game.renewCaptain();
+
+    return true;
   }
 
   /** Opens the debate, and the vote once its time is up. */

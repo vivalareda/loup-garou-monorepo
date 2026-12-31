@@ -1,11 +1,13 @@
 import type {
   GamePhase,
+  LobbySettings,
   PlayerGameSnapshot,
   Role,
   ServerToClientEvents,
 } from '@repo/types';
 import { vi } from 'vitest';
 import { Game } from '@/core/game';
+import { Player } from '@/core/player';
 import { createGameRuntime } from '@/game-runtime';
 import { fakeSocket, type FakeSocket, newHost } from './fake-socket';
 
@@ -81,6 +83,10 @@ export class Phone {
   }
 }
 
+/** Where a drawn player stands in the order captains are drawn in. */
+const seatRank = <T>(captainNames: readonly string[], drawn: T) =>
+  drawn instanceof Player ? captainNames.indexOf(drawn.getName()) : 0;
+
 /** Plays on until `check` holds, for at most ten minutes of game. */
 async function playUntil(what: string, check: () => boolean) {
   for (let waited = 0; waited < 10 * 60_000 && !check(); waited += 500) {
@@ -92,12 +98,34 @@ async function playUntil(what: string, check: () => boolean) {
   }
 }
 
+type Seating = {
+  /** The seats that may be drawn as captain, in that order: the others'
+   * apps don't know about captains. */
+  captains?: readonly number[];
+  settings?: LobbySettings;
+};
+
 /**
  * A full game around fake phones, on fake timers: `roles[i]` is dealt to
  * the i-th player and every clip takes `CLIP_MS`, so tests can act while
  * the narrator talks.
  */
-export function seatTable(roles: readonly Role[], clipMs = CLIP_MS) {
+export function seatTable(
+  roles: readonly Role[],
+  clipMs = CLIP_MS,
+  { captains = [], settings }: Seating = {}
+) {
+  const captainNames = captains.map((seat) => `p${seat}`);
+
+  vi.spyOn(Game.prototype, 'pickRandom').mockImplementation((items) =>
+    items
+      .toSorted(
+        (left, right) =>
+          seatRank(captainNames, left) - seatRank(captainNames, right)
+      )
+      .at(0)
+  );
+
   vi.spyOn(Game.prototype, 'shuffleArray').mockImplementation(
     // assignRoles deals from the end of the list
     () => roles.toReversed()
@@ -135,7 +163,11 @@ export function seatTable(roles: readonly Role[], clipMs = CLIP_MS) {
   const phones = roles.map((_, index) => new Phone(`p${index}`, host));
 
   for (const phone of phones) {
-    phone.send('player:join', phone.name);
+    if (captainNames.includes(phone.name)) {
+      phone.send('player:join', phone.name, settings, { canBeCaptain: true });
+    } else {
+      phone.send('player:join', phone.name, settings);
+    }
   }
 
   phones[0]?.send('lobby:start-game');

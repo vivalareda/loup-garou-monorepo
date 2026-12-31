@@ -16,6 +16,7 @@ export {
 } from './src/event';
 
 export {
+  type ClientAbilities,
   type GameEndResult,
   type GamePlayer,
   isGamePlayer,

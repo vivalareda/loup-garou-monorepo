@@ -189,7 +189,7 @@ describe('starting the game from the lobby', () => {
         expect.objectContaining({ name: 'P2', socketId: 'p2-sid' }),
       ],
       'p1-sid',
-      { expectedPlayers: null, werewolfCount: null },
+      { expectedPlayers: null, werewolfCount: null, hasCaptain: true },
       true
     );
   });
@@ -278,7 +278,7 @@ describe('starting the game from the lobby', () => {
         'lobby:players-list',
         expect.any(Array),
         'p1-sid',
-        expecting(8),
+        { ...expecting(8), hasCaptain: true },
         true
       );
     });

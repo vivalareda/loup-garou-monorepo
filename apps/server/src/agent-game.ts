@@ -85,6 +85,11 @@ const act = (
     const [hunted] = prompt.targets;
 
     if (hunted) client.socket.emit('hunter:killed-player', hunted.socketId);
+  } else if (prompt.kind === 'CAPTAIN') {
+    const [condemned] = prompt.targets;
+
+    if (condemned)
+      client.socket.emit('captain:picked-player', condemned.socketId);
   } else if (prompt.kind === 'LOVERS') {
     client.socket.emit('alert:lover-closed-alert');
   }
@@ -97,7 +102,7 @@ function startAgent(name: string) {
   let joined = 0;
   clients.push(client);
   socket.on('connect', () => {
-    socket.emit('player:join', name);
+    socket.emit('player:join', name, null, { canBeCaptain: true });
     setTimeout(() => {
       socket.emit('agent:get-state', (snapshot: PlayerGameSnapshot) => {
         process.stdout.write(
@@ -129,6 +134,7 @@ function startAgent(name: string) {
     'witch:can-heal',
     'witch:pick-poison-player',
     'hunter:pick-required',
+    'captain:pick-required',
     'day:voting-phase-start',
   ];
 

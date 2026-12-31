@@ -30,7 +30,7 @@ export const roleDescriptions: Record<Role, string> = {
   GUARD:
     'Chaque nuit, avant les loups-garous, vous protégez un joueur de leurs crocs : un autre ou vous-même, mais jamais le même deux nuits de suite.',
   SCAPEGOAT:
-    'Quand le village se divise, vous mourez à la place des joueurs à égalité. Avant de mourir, vous choisissez qui votera le lendemain. (mimo)',
+    'Quand le village se divise, vous mourez à la place des joueurs à égalité. Le lendemain, seuls le ou les joueurs que vous désignez peuvent voter. (mimo)',
   VILLAGE_IDIOT:
     'Si le village vote contre vous, il découvre qui vous êtes et vous gracie. Vous restez en jeu et débattez encore, mais vous ne votez plus.',
 };
@@ -58,7 +58,7 @@ export const OPTIONAL_ROLES: readonly OptionalRole[] = [
   },
   {
     role: 'SCAPEGOAT',
-    rule: 'Meurt à la place des joueurs à égalité, puis choisit qui votera le lendemain. (mimo)',
+    rule: 'Meurt à la place des joueurs à égalité. Le lendemain, seuls le ou les joueurs qu’il désigne peuvent voter. (mimo)',
   },
   {
     role: 'VILLAGE_IDIOT',

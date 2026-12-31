@@ -1,8 +1,9 @@
 import { ImpactFeedbackStyle, impactAsync } from 'expo-haptics';
 import { useEffect } from 'react';
-import { buzzOnSpareLifeLost, callToPrompt } from '@/hooks/prompt-reminders';
+import { callToPrompt } from '@/hooks/prompt-reminders';
 import { isBuzzOnTurn, useGameStore } from '@/hooks/use-game-store';
 import { useModalStore } from '@/hooks/use-modal-store';
+import { buzzOnSpareLifeLost } from '@/hooks/spare-life-buzz';
 
 const TAPS_PER_BUZZ = 3;
 const TAP_GAP_MS = 150;

@@ -43,7 +43,7 @@ import {
   RevealedName,
   Rise,
 } from '@/components/role-reveal';
-import { ROLES } from '@/lib/game-labels';
+import { ELDER_NOTES, ROLES } from '@/lib/game-labels';
 import { palette } from '@/lib/palette';
 
 /**
@@ -93,19 +93,9 @@ function buzz() {
 }
 
 /** What the card says of its role, as the game has left it. */
-function describeRole(
-  role: Role,
-  {
-    arePowersLost,
-    isSpareLifeLost,
-  }: { arePowersLost: boolean; isSpareLifeLost: boolean }
-) {
+function describeRole(role: Role, arePowersLost: boolean) {
   if (arePowersLost && POWERS_LOST_WITH_ELDER.includes(role)) {
     return 'Vous avez perdu votre pouvoir à la mort de l’Ancien. Aidez le village à éliminer les loups-garous.';
-  }
-
-  if (isSpareLifeLost && role === 'ELDER') {
-    return 'Vous avez survécu à une attaque des loups-garous : la prochaine vous sera fatale. Et si le village, la sorcière ou le chasseur vous tue, tous les villageois perdent leurs pouvoirs.';
   }
 
   return getRoleDescription(role);
@@ -142,8 +132,19 @@ function CardFront({
           { fontSize: descriptionSize, lineHeight: descriptionSize * 1.45 },
         ]}
       >
-        {describeRole(role, { arePowersLost, isSpareLifeLost })}
+        {describeRole(role, arePowersLost)}
       </Text>
+      {role === 'ELDER' && (
+        <Text
+          style={[
+            styles.description,
+            styles.note,
+            { fontSize: descriptionSize, lineHeight: descriptionSize * 1.45 },
+          ]}
+        >
+          {isSpareLifeLost ? ELDER_NOTES.lastLife : ELDER_NOTES.spareLife}
+        </Text>
+      )}
       {loverPartnerName && (
         <View style={styles.lover}>
           <RoleIcon name="LOVER" size={22} />
@@ -536,6 +537,7 @@ const styles = StyleSheet.create({
     color: CARD_COLORS.lilac,
     textAlign: 'center',
   },
+  note: { fontStyle: 'italic', color: CARD_COLORS.cream },
   rules: { alignItems: 'center', gap: 10 },
   lover: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   loverText: { fontSize: 15, fontWeight: '600', color: palette.rose.DEFAULT },

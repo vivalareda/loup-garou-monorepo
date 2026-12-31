@@ -381,8 +381,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       }));
     });
 
-    // Only changes the hidden face of their card: phones lie side by side, so
-    // a buzz or a popup on this one alone would give the Ancien away
+    // The phone buzzes (`buzzOnSpareLifeLost`), and only the hidden face of
+    // their card says why: a popup would give the Ancien away
     socket.on('elder:spare-life-lost', () => {
       set({ isSpareLifeLost: true });
     });

@@ -17,7 +17,7 @@ import {
   VillageSky,
 } from '@/components/entry-screen';
 import { RoleIcon } from '@/components/role-icons';
-import { GUIDE_ROLES, ROLES } from '@/lib/game-labels';
+import { ELDER_NOTES, GUIDE_ROLES, ROLES } from '@/lib/game-labels';
 
 /** One role: its badge, its name and what its card says. */
 function GuideRole({ role }: { role: Role }) {
@@ -27,6 +27,11 @@ function GuideRole({ role }: { role: Role }) {
       <View style={styles.text}>
         <Text style={styles.name}>{ROLES[role].label}</Text>
         <Text style={styles.description}>{getRoleDescription(role)}</Text>
+        {role === 'ELDER' && (
+          <Text style={[styles.description, styles.note]}>
+            {ELDER_NOTES.spareLife}
+          </Text>
+        )}
       </View>
     </View>
   );
@@ -110,6 +115,7 @@ const styles = StyleSheet.create({
     color: CREAM,
   },
   description: { fontSize: 15, lineHeight: 21, color: '#c7c0da' },
+  note: { fontStyle: 'italic' },
   optional: { marginTop: 16 },
   hint: { fontSize: 13, lineHeight: 18, color: '#a59fbe', textAlign: 'center' },
   footer: { paddingHorizontal: 28, paddingTop: 12 },

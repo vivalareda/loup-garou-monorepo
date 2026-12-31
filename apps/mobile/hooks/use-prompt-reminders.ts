@@ -1,6 +1,6 @@
 import { ImpactFeedbackStyle, impactAsync } from 'expo-haptics';
 import { useEffect } from 'react';
-import { callToPrompt } from '@/hooks/prompt-reminders';
+import { buzzOnSpareLifeLost, callToPrompt } from '@/hooks/prompt-reminders';
 import { isBuzzOnTurn, useGameStore } from '@/hooks/use-game-store';
 import { useModalStore } from '@/hooks/use-modal-store';
 
@@ -21,10 +21,13 @@ function buzz() {
 /**
  * Vibrates the phone as a prompt opens, unless the room's creator turned that
  * off, then on the reminder schedule (prompt-reminders.ts) while it waits on this player. The store hands out a new modalState for
- * every prompt, so each one restarts the schedule from the beginning.
+ * every prompt, so each one restarts the schedule from the beginning. Also
+ * buzzes once when the Ancien loses their spare life.
  */
 export function usePromptReminders() {
   const modalState = useModalStore((state) => state.modalState);
+
+  useEffect(() => buzzOnSpareLifeLost(buzz), []);
 
   useEffect(() => {
     // PromptPresenter just closed it: it was not for this player

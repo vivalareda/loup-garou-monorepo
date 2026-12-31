@@ -314,9 +314,9 @@ A title on top of the secret role, on unless the lobby's creator turns it off
 #### Ancien
 1. The first time the werewolves devour them, they live, and the village isn't
    told: the dawn has one death fewer. Only the Ancien learns it, once the dawn
-   is told: the face of their card says so for the rest of the game
-   (`elder:spare-life-lost`, `isSpareLifeLost` in `game:snapshot`). Their phone
-   doesn't buzz or change otherwise, which would give them away. An attack the
+   is told: their phone buzzes, and a line in italics on the face of their card
+   says so for the rest of the game (`elder:spare-life-lost`, `isSpareLifeLost`
+   in `game:snapshot`). Nothing shows while the card is face down. An attack the
    witch heals doesn't count, and they aren't told of it
 2. When the day vote (or the captain), the poison or the hunter's shot kills
    them, the villagers lose their powers for the rest of the game

@@ -14,6 +14,17 @@ export const ROLES: Record<Role, { label: string }> = {
   VILLAGE_IDIOT: { label: 'Idiot du village' },
 };
 
+/**
+ * What the Ancien's card adds under their rules, in italics: the promise of a
+ * buzz, then where they stand once it came.
+ */
+export const ELDER_NOTES = {
+  spareLife:
+    'Quand vous aurez perdu votre première vie, votre téléphone vibrera.',
+  lastLife:
+    'Vous êtes sur votre deuxième vie : la prochaine attaque vous sera fatale.',
+};
+
 const isOptional = (role: Role) =>
   OPTIONAL_ROLES.some((optional) => optional.role === role);
 

@@ -140,6 +140,7 @@ function PromptSheet({
     getPlayerNameFromSid,
     werewolfVotes,
     werewolfVoters,
+    pardonedIdiotName,
   } = useGameStore();
 
   const ownName = usePlayerStore((state) => state.player?.name);
@@ -315,7 +316,22 @@ function PromptSheet({
                 const selected = selection.includes(item);
                 const locked = !(selected || data.werewolfModal) && isFull;
                 const votes = werewolfVotes[item] ?? 0;
+                const name = getPlayerNameFromSid(item);
+                const isKnownIdiot = name === pardonedIdiotName;
                 const voterNames = werewolfVoters[item]?.join(', ');
+
+                const nameText = (
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      styles.tileName,
+                      isKnownIdiot && styles.tileNameWithRole,
+                      selected && styles.tileNameSelected,
+                    ]}
+                  >
+                    {name}
+                  </Text>
+                );
 
                 return (
                   <View key={item} style={styles.cell}>
@@ -336,15 +352,14 @@ function PromptSheet({
                         pressed && styles.tilePressed,
                       ]}
                     >
-                      <Text
-                        numberOfLines={1}
-                        style={[
-                          styles.tileName,
-                          selected && styles.tileNameSelected,
-                        ]}
-                      >
-                        {getPlayerNameFromSid(item)}
-                      </Text>
+                      {isKnownIdiot ? (
+                        <View style={styles.nameWithRole}>
+                          <RoleIcon name="VILLAGE_IDIOT" size={30} />
+                          {nameText}
+                        </View>
+                      ) : (
+                        nameText
+                      )}
                       {data.werewolfModal && voterNames && (
                         <Text
                           style={[
@@ -443,6 +458,13 @@ const styles = StyleSheet.create({
     letterSpacing: 1.5,
     color: CARD_COLORS.cream,
   },
+  nameWithRole: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    maxWidth: '100%',
+  },
+  tileNameWithRole: { flexShrink: 1 },
   tileNameSelected: { color: '#151322' },
   voters: {
     // As wide as the tile, so that a long name breaks instead of sticking out

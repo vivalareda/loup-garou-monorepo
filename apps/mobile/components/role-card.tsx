@@ -46,7 +46,8 @@ import { palette } from '@/lib/palette';
  * The player's secret role card: a moonlit forest on its back, the role's
  * icon and rules on its face. A tap flips it for a few seconds, then it
  * turns back by itself so the role never stays on screen. The captain's has a
- * star on its top edge, whichever face is up.
+ * star on its top edge, whichever face is up; the village idiot everyone knows
+ * has their role's badge there.
  *
  * The first turn is the reveal: the card is dealt face down, waits for its
  * owner's tap, gathers moonlight, turns slowly, and the role comes alive on
@@ -169,6 +170,7 @@ export function RoleCard({
   isCaptain,
   isUnseen,
   onSeen,
+  isPardonedIdiot,
   availableHeight = Number.POSITIVE_INFINITY,
 }: {
   role: Role;
@@ -178,6 +180,8 @@ export function RoleCard({
   isUnseen: boolean;
   /** The card's owner turned it. */
   onSeen: () => void;
+  /** The village pardoned them: their role is no secret any more. */
+  isPardonedIdiot: boolean;
   /** What the rest of the screen leaves to the card and the hint under it. */
   availableHeight?: number;
 }) {
@@ -205,9 +209,10 @@ export function RoleCard({
   const arrival = useSharedValue(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const hasBadge = isCaptain || isPardonedIdiot;
   // As big as the screen allows. The captain's star reaches above the card,
   // which is centered: it takes its height below as well
-  const starReach = isCaptain ? 2 * BADGE_SCALE * BADGE_REACH : 0;
+  const starReach = hasBadge ? 2 * BADGE_SCALE * BADGE_REACH : 0;
 
   const cardWidth = Math.min(
     width * 0.81,
@@ -381,9 +386,11 @@ export function RoleCard({
       <Pressable
         accessibilityHint="Montre votre rôle quelques secondes"
         accessibilityLabel={
-          isCaptain
-            ? 'Votre carte de rôle. Vous êtes le capitaine'
-            : 'Votre carte de rôle'
+          isPardonedIdiot
+            ? 'Votre carte de rôle. Le village sait que vous êtes son idiot'
+            : isCaptain
+              ? 'Votre carte de rôle. Vous êtes le capitaine'
+              : 'Votre carte de rôle'
         }
         accessibilityRole="button"
         onPress={reveal}
@@ -439,12 +446,16 @@ export function RoleCard({
             <CardBurst arrival={arrival} width={cardWidth} />
           )}
           {/* Mostly above the edge, clear of the ornament and the role */}
-          {isCaptain && (
+          {hasBadge && (
             <View
               pointerEvents="none"
               style={[styles.captainBadge, { top: -BADGE_REACH * badgeSize }]}
             >
-              <CaptainBadge size={badgeSize} />
+              {isPardonedIdiot ? (
+                <RoleIcon name="VILLAGE_IDIOT" size={badgeSize} />
+              ) : (
+                <CaptainBadge size={badgeSize} />
+              )}
             </View>
           )}
         </Animated.View>

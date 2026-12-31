@@ -9,17 +9,19 @@ export function listNames(names: readonly string[]) {
 
 /**
  * What a phone says of the day's tied vote, as a game may have no narrator to
- * say it; null when there was no tie, or once someone was eliminated: they tell
- * the table themself. The captain is only named until the tie is settled.
+ * say it; null when there was no tie, or once it is settled: whoever was
+ * eliminated tells the table themself, and `describeNews` tells of a pardon.
+ * The captain is only named until then.
  */
 export function describeTie({
   dayVoteTie,
   dayDeaths,
   tieCaptainName,
+  pardonedIdiotName,
 }: VillageNews) {
   const hasVictim = dayDeaths.some((death) => death.cause === 'DAY_VOTE');
 
-  if (dayVoteTie.length === 0 || hasVictim) {
+  if (dayVoteTie.length === 0 || hasVictim || pardonedIdiotName) {
     return null;
   }
 

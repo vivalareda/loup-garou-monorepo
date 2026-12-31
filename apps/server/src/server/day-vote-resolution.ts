@@ -291,6 +291,17 @@ export class DayVoteResolution {
     });
   }
 
+  /** Nobody has anyone to vote for: the day ends there. */
+  runWithoutVoters() {
+    return this.segmentsManager.runResolution(
+      Effect.gen({ self: this }, function* () {
+        this.game.clearDayVotes();
+        yield* this.play('day/nobody-is-executed');
+        yield* this.endDay();
+      })
+    );
+  }
+
   private endDay(): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
       yield* this.resolveDepartures();
@@ -326,6 +337,20 @@ export class DayVoteResolution {
   /** Eliminates `player`, whose name the table says, and whoever follows. */
   private condemn(player: Player): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
+      if (player.getRole() === 'VILLAGE_IDIOT') {
+        yield* this.play('day/idiot-is-pardoned');
+
+        // The phones don't give away what the narrator is about to say. They
+        // may have left for good meanwhile
+        if (player.isAlive) {
+          this.game.pardonIdiot(player);
+        }
+
+        yield* pause(resolveVerdictPauseMs());
+
+        return;
+      }
+
       this.killPlayer(player, 'DAY_VOTE');
       yield* this.play('day/someone-is-condemned');
       yield* pause(resolveVerdictPauseMs());

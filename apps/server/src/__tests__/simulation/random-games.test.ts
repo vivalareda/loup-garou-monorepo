@@ -25,6 +25,9 @@ const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 const GAMES = 40;
 
+/** Enough of them that the village often condemns its idiot. */
+const IDIOT_SEEDS = Array.from({ length: 40 }, (_, index) => 2000 + index);
+
 /**
  * Broad, reproducible coverage: runs many random games (half with a forced
  * hunter, lovers random / random-with-hunter) and asserts the audio
@@ -72,4 +75,33 @@ describe('random game audio invariants', () => {
       assertClipsExist(sim);
     }
   );
+});
+
+describe('random games with the village idiot', () => {
+  it('all end, and pardon them at most once each', async () => {
+    let pardons = 0;
+
+    for (const seed of IDIOT_SEEDS) {
+      const sim = new GameSimulator({
+        flush,
+        rng: mulberry32(seed),
+        playerCount: 8 + (seed % 5),
+        optionalRoles: ['VILLAGE_IDIOT'],
+      });
+
+      await sim.run();
+      assertCompleted(sim);
+      assertDeathAudioInvariants(sim);
+      assertClipsExist(sim);
+
+      const pardonClips = sim.audioLog.filter(
+        (clip) => clip === 'day/idiot-is-pardoned'
+      ).length;
+
+      expect(pardonClips, `seed ${seed}`).toBeLessThan(2);
+      pardons += pardonClips;
+    }
+
+    expect(pardons).toBeGreaterThan(5);
+  });
 });

@@ -58,4 +58,8 @@ describe('describeTie', () => {
       )
     ).toBeNull();
   });
+
+  it('says nothing more once the idiot it condemned is pardoned', () => {
+    expect(describeTie(news({ pardonedIdiotName: 'Bob' }))).toBeNull();
+  });
 });

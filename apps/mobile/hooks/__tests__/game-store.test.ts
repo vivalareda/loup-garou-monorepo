@@ -146,6 +146,24 @@ describe('useGameStore socket listeners', () => {
     });
   });
 
+  it('knows the pardoned idiot until the end, but tells it that day only', () => {
+    useGameStore.getState().initializeSocketListeners(server.socket);
+    server.send('day:vote-tie', ['Carl', 'Bob'], 'Alice');
+    server.send('day:idiot-pardoned', 'Bob');
+
+    // The captain has decided: their name goes, the tie stays
+    expect(useGameStore.getState().news).toEqual({
+      nightDeaths: [],
+      dayDeaths: [],
+      dayVoteTie: ['Carl', 'Bob'],
+      pardonedIdiotName: 'Bob',
+    });
+
+    server.send('night:deaths-announced', []);
+    expect(useGameStore.getState().news?.pardonedIdiotName).toBeUndefined();
+    expect(useGameStore.getState().pardonedIdiotName).toBe('Bob');
+  });
+
   it('gives and takes back the captain’s star', () => {
     useGameStore.getState().initializeSocketListeners(server.socket);
     server.send('captain:badge-changed', true);

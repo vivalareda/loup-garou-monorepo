@@ -181,6 +181,20 @@ describe('applyGameSnapshot', () => {
     expect(useGameStore.getState().isCaptain).toBe(false);
   });
 
+  it('knows again who the pardoned idiot is', () => {
+    applyGameSnapshot(
+      { ...baseSnapshot, pardonedIdiotName: 'Wolf' },
+      router,
+      sessions
+    );
+
+    expect(useGameStore.getState().pardonedIdiotName).toBe('Wolf');
+
+    // Not in the next game
+    applyGameSnapshot(baseSnapshot, router, sessions);
+    expect(useGameStore.getState().pardonedIdiotName).toBeNull();
+  });
+
   it('restores the news and the other lover', () => {
     const news = { nightDeaths: [], dayDeaths: [], dayVoteTie: ['Ann', 'Bob'] };
 

@@ -546,6 +546,15 @@ export class GameEvents {
       this.segmentsManager.getGameActions().broadcastWerewolfVotes();
     }
 
+    // They had voted and dropped, and whoever had not is gone for good since
+    // while nobody else was there to vote: nothing else would end the vote
+    if (
+      this.segmentsManager.isCurrentSegment('DAY') &&
+      this.game.isDayVoteComplete()
+    ) {
+      this.reevaluatePhaseCompletion();
+    }
+
     // In a complete lobby, this may be the phone everyone was waiting for
     this.startOnceComplete();
   }
@@ -873,7 +882,7 @@ export class GameEvents {
     }
 
     // Their target died meanwhile: ask again, or the vote waits on them
-    if (this.game.getPlayerBySocketId(socket.id)?.isAlive) {
+    if (this.game.getPlayerBySocketId(socket.id)?.canVoteByDay) {
       socket.emit('alert:action-error', 'Invalid vote target');
       socket.emit('day:voting-phase-start');
     }
@@ -1334,6 +1343,12 @@ export class GameEvents {
       snapshot.isCaptain = true;
     }
 
+    const pardonedIdiot = this.game.getPardonedIdiot();
+
+    if (pardonedIdiot) {
+      snapshot.pardonedIdiotName = pardonedIdiot.getName();
+    }
+
     const countdown = this.buildCountdown(phase);
 
     if (countdown) {
@@ -1473,7 +1488,8 @@ export class GameEvents {
       return;
     }
 
-    return this.game.hasPlayerDayVoted(player.getSocketId())
+    return !player.canVoteByDay ||
+      this.game.hasPlayerDayVoted(player.getSocketId())
       ? undefined
       : { kind: 'DAY-VOTE' };
   }

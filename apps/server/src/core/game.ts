@@ -104,6 +104,7 @@ export class Game {
       player.role = null;
       player.isAlive = true;
       player.hasLeft = false;
+      player.isPardoned = false;
     }
   }
 
@@ -313,6 +314,7 @@ export class Game {
     const candidates = this.getAlivePlayers().filter(
       (player) =>
         player.canBeCaptain &&
+        !player.isPardoned &&
         !this.deathManager.isInDeathQueue(player.getSocketId())
     );
 
@@ -327,7 +329,9 @@ export class Game {
 
   /** The living captain, if their phone can still ask them to settle a tie. */
   getCaptain() {
-    return this.captain?.isAlive && this.captain.canBeCaptain
+    return this.captain?.isAlive &&
+      this.captain.canBeCaptain &&
+      !this.captain.isPardoned
       ? this.captain
       : null;
   }
@@ -895,6 +899,28 @@ export class Game {
     this.io.emit('day:vote-tie', dayVoteTie, captain.getName());
   }
 
+  /**
+   * The village condemned its idiot: everyone is told who they are. They live
+   * on, but no longer vote, can't be voted for and are never captain again.
+   */
+  pardonIdiot(player: Player) {
+    player.isPardoned = true;
+    const { tieCaptainName: _, ...news } = this.news ?? noNews();
+    this.news = { ...news, pardonedIdiotName: player.getName() };
+    this.io.emit('day:idiot-pardoned', player.getName());
+
+    if (this.captain === player) {
+      this.renewCaptain();
+    }
+  }
+
+  /** The village idiot, once everyone knows them. */
+  getPardonedIdiot() {
+    const idiot = this.getSpecialRolePlayer('VILLAGE_IDIOT');
+
+    return idiot?.isPardoned ? idiot : null;
+  }
+
   /** The day's news as `player` may read it. */
   getNewsFor(player: Player): VillageNews | null {
     return (
@@ -919,9 +945,13 @@ export class Game {
    * living voters, who must choose again, unless nobody else is left.
    */
   removeVotesAgainst(sid: string) {
+    const dayVoterSids = this.isVotePointless()
+      ? []
+      : this.dayVotes.removeVotesAgainst(sid);
+
     const voterSids = [
       ...this.werewolfVotes.removeVotesAgainst(sid),
-      ...this.dayVotes.removeVotesAgainst(sid),
+      ...dayVoterSids,
     ];
 
     return this.getAlivePlayers().length > 1
@@ -1089,7 +1119,7 @@ export class Game {
     // A player in their disconnect grace period is not waited on; when they
     // reconnect they become required again (and get re-prompted).
     const expectedVoters = Array.from(this.players.values()).filter(
-      (player) => player.isAlive && player.isConnected
+      (player) => player.canVoteByDay && player.isConnected
     );
 
     return (
@@ -1097,6 +1127,31 @@ export class Game {
       expectedVoters.every((player) =>
         this.dayVotes.hasVote(player.getSocketId())
       )
+    );
+  }
+
+  /**
+   * Nobody is left to wait for, not even those in their grace period: the
+   * last one without a vote is gone.
+   */
+  isDayVoteComplete() {
+    const voters = this.getAlivePlayers().filter(
+      (player) => player.canVoteByDay
+    );
+
+    return voters.every((player) =>
+      this.dayVotes.hasVote(player.getSocketId())
+    );
+  }
+
+  /**
+   * The only one who may vote has nobody to vote for: a werewolf alone with
+   * the pardoned idiot.
+   */
+  isVotePointless() {
+    return (
+      this.getAlivePlayers().filter((player) => player.canVoteByDay).length ===
+      1
     );
   }
 

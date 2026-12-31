@@ -252,11 +252,11 @@ export class SegmentsManager {
    */
   callVote(): Promise<void> {
     return this.runResolution(
-      this.audioManager
-        .playAudio('day/vote-begins')
-        .pipe(
-          Effect.andThen(Effect.sync(() => this.gameActions.startDayVote()))
-        )
+      Effect.suspend(() =>
+        this.game.isVotePointless()
+          ? Effect.void
+          : this.audioManager.playAudio('day/vote-begins')
+      ).pipe(Effect.andThen(Effect.sync(() => this.gameActions.startDayVote())))
     );
   }
 

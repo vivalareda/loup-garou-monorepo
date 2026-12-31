@@ -149,6 +149,7 @@ The game follows a structured sequence of segments that repeat each night/day cy
 What every phone is told, living or dead, until the next night. It only shows how a tied vote ends and, to the dead, what killed them: the players tell the table the rest. A reconnecting player gets it back in `game:snapshot` (`news`).
 - **`night:deaths-announced`** `(deaths: DeathInfo[])` - Who died in the night (empty: nobody), once the narrator has said it. Without the cause, which only the dead player's own phone gets
 - **`day:deaths-announced`** `(deaths: DeathInfo[])` - Who died during the day so far: the vote, then the deaths that follow from it. Who voted for whom never leaves the server
+- **`day:idiot-pardoned`** `(playerName: string)` - The village condemned its idiot, who lives on without a vote
 
 #### Cupid Events
 - **`cupid:pick-required`** `()` - Prompts Cupid to select lovers
@@ -201,6 +202,7 @@ What every phone is told, living or dead, until the next night. It only shows ho
 - **HUNTER** - Can eliminate another player upon death  
 - **CUPID** - Selects two lovers, other than themself, on the first night
 - **WITCH** - Has healing and poison potions (one-time use each)
+- **VILLAGE_IDIOT** (optional) - Survives being voted out, once revealed, but no longer votes
 
 #### Werewolf Team  
 - **WEREWOLF** - Eliminates villagers each night
@@ -216,7 +218,23 @@ Based on player count (`apps/server/src/core/role-assignment.ts`), from 4 to
 - The remaining players are Villagers
 
 ### Optional Roles
-Roles the creator may turn on, listed in `OPTIONAL_ROLES` (`packages/types/src/role.ts`), which is empty for now. An entry there, with the role in `roles`, its description and its label (`apps/mobile/lib/game-labels.ts`), is enough for its switch to appear in the options, for the waiting room to name it, and for it to be dealt. What the role does is up to the server's segments. The type checker lists the other places that need it: its icon, its animation and the dashboard's badge.
+Roles the creator may turn on, listed in `OPTIONAL_ROLES` (`packages/types/src/role.ts`), which the Village Idiot is in. An entry there, with the role in `roles`, its description and its label (`apps/mobile/lib/game-labels.ts`), is enough for its switch to appear in the options, for the waiting room to name it, and for it to be dealt. What the role does is up to the server's segments. The type checker lists the other places that need it: its icon, its animation, the dashboard's badge and the clip that turns over its card (`apps/server/src/server/death-story.ts`). Its card on the TV isn't checked: without an entry in `FACES` (`apps/tv/src/effects/reveal.js`), it is left out.
+
+#### Village Idiot (`VILLAGE_IDIOT`)
+1. When the village condemns them, by its vote or by the captain's choice after
+   a tie, the narrator turns their card over and they live on: nobody dies, and
+   night falls. The phones say it only after him (`day:idiot-pardoned`, then
+   `pardonedIdiotName` in `game:snapshot`)
+2. From then on they neither vote nor can be voted for
+   (`Player.canVoteByDay`), and the vote doesn't wait for them
+3. If they were the captain, another one is drawn at once, and they are never
+   captain again
+4. Everything else kills them like anyone else. If they had been pardoned, the
+   narrator has another line for their card, which everyone knows already
+5. They count as a living villager for the victory conditions. When only a
+   werewolf is left with a pardoned one, nobody can be voted for
+   (`Game.isVotePointless`): the day ends without a debate or a vote, and the
+   werewolf eats them the next night
 
 ### Lobby Settings
 The creator's options (`LobbySettings`), all optional. The server checks them, and a missing one has its default:

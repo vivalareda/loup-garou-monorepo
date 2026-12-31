@@ -30,6 +30,8 @@ export class GameActions {
   private discussionTimer: NodeJS.Timeout | null = null;
   /** Null while there is no debate. */
   private discussionEndsAt: number | null = null;
+  /** Runs once the vote is open: it may be over already. */
+  onVoteOpened: () => void = () => undefined;
 
   constructor(game: Game, io: Broadcaster, segmentsManager: SegmentsManager) {
     this.game = game;
@@ -233,12 +235,17 @@ export class GameActions {
 
     this.endDiscussion();
     this.dayVotingOpen = true;
-    this.io.emit('day:voting-phase-start');
+
+    if (!this.game.isVotePointless()) {
+      this.io.emit('day:voting-phase-start');
+    }
+
     this.io.emit(
       'game:countdown',
       'DAY',
       this.segmentsManager.getRemainingDeadlineMs()
     );
+    this.onVoteOpened();
   }
 
   isDayVotingOpen() {

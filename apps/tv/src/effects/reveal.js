@@ -22,7 +22,10 @@ import { Effect, spring } from './effect.js';
 const CREAM = [1, 0.74, 0.44];
 const MOONLIGHT = new Color('#ffdfb2');
 
-/** The faces by `Role`, in the order of card-faces.jpg, and the light each gives. */
+/**
+ * The light each face gives, by `Role`: those of card-faces.jpg first, in its
+ * order, then those that have a `file` of their own.
+ */
 const FACES = {
   WEREWOLF: '#ed4841',
   SEER: '#57c5ce',
@@ -30,18 +33,29 @@ const FACES = {
   HUNTER: '#e99442',
   CUPID: '#f6bc53',
   VILLAGER: '#83be93',
+  VILLAGE_IDIOT: { tint: '#bfd24a', file: './card-face-village-idiot.jpg' },
 };
+
+const tintOf = (role) => new Color(FACES[role].tint ?? FACES[role]);
 
 const art = once(() => {
   const loader = new TextureLoader();
 
-  return ['./card-back.jpg', './card-faces.jpg'].map((url) => {
+  const load = (url) => {
     const texture = loader.load(url);
     texture.colorSpace = SRGBColorSpace;
     texture.anisotropy = 4;
 
     return texture;
-  });
+  };
+
+  const own = Object.entries(FACES).filter(([, { file }]) => file);
+
+  return {
+    back: load('./card-back.jpg'),
+    faces: load('./card-faces.jpg'),
+    own: Object.fromEntries(own.map(([role, { file }]) => [role, load(file)])),
+  };
 });
 
 /** The corners of a card 1 wide and 1.5 high, cut like the artwork's. */
@@ -83,17 +97,19 @@ function between(inner, outer) {
 
 /** Its back towards +Z, a face on the other side. */
 function cardMaterial(role) {
+  const { back, faces, own } = art();
   const face = Object.keys(FACES).indexOf(role);
-  const [back, faces] = art();
+  const cell = own[role] ? [0, 0] : [face % 3, face < 3 ? 1 : 0];
 
   return new ShaderMaterial({
     side: DoubleSide,
     uniforms: {
       uBack: { value: back },
-      uFaces: { value: faces },
-      uCell: { value: [face % 3, face < 3 ? 1 : 0] },
+      uFaces: { value: own[role] ?? faces },
+      uGrid: { value: own[role] ? [1, 1] : [3, 2] },
+      uCell: { value: cell },
       uGlow: { value: 0 },
-      uTint: { value: new Color(FACES[role]) },
+      uTint: { value: tintOf(role) },
       uSheen: { value: -1 },
       uLight: { value: 0 },
       uGone: { value: 0 },
@@ -111,7 +127,7 @@ function cardMaterial(role) {
     `,
     fragmentShader: /* glsl */ `
       uniform sampler2D uBack, uFaces;
-      uniform vec2 uCell;
+      uniform vec2 uGrid, uCell;
       uniform vec3 uTint;
       uniform float uGlow, uSheen, uLight, uGone;
       varying vec2 vUv;
@@ -141,7 +157,7 @@ function cardMaterial(role) {
 
         vec3 color = gl_FrontFacing
           ? texture2D(uBack, vUv).rgb
-          : texture2D(uFaces, (uCell + vec2(1.0 - vUv.x, vUv.y)) / vec2(3.0, 2.0)).rgb;
+          : texture2D(uFaces, (uCell + vec2(1.0 - vUv.x, vUv.y)) / uGrid).rgb;
         // The further round it is turned, and the further away, the darker
         float facing = abs(dot(normalize(vRound), normalize(vSeen)));
         color *= 0.45 + 0.6 * facing;
@@ -334,7 +350,7 @@ export class Reveal extends Effect {
         slit,
         moon,
         waves,
-        tint: new Color(FACES[role]),
+        tint: tintOf(role),
         side: i - (roles.length - 1) / 2,
         ...place(i, roles.length),
       };

@@ -13,6 +13,11 @@ export class EventsActions {
     this.game = game;
     this.segmentsManager = segmentsManager;
     this.dayVoteResolution = new DayVoteResolution(game, segmentsManager, io);
+    segmentsManager.getGameActions().onVoteOpened = () => {
+      this.tryCompleteDayVote().catch((error) => {
+        console.error('opening the vote failed:', error);
+      });
+    };
   }
 
   /**
@@ -103,14 +108,15 @@ export class EventsActions {
 
   /**
    * Records a vote and resolves the day once it was the last one. Returns
-   * false when the vote was refused (either player is dead or unknown).
+   * false when the vote was refused (either player is dead, pardoned or
+   * unknown).
    */
   async handleDayVote(voterSid: string, targetPlayer: string) {
     const voter = this.game.getPlayerBySocketId(voterSid);
 
-    if (!voter || !voter.isAlive) {
+    if (!voter?.canVoteByDay) {
       console.warn(
-        `day:player-voted rejected from ${voterSid} (voter not alive)`
+        `day:player-voted rejected from ${voterSid} (voter not alive, or pardoned)`
       );
 
       return false;
@@ -118,9 +124,9 @@ export class EventsActions {
 
     const target = this.game.getPlayerBySocketId(targetPlayer);
 
-    if (!target || !target.isAlive) {
+    if (!target?.canVoteByDay) {
       console.warn(
-        `day:player-voted rejected: target ${targetPlayer} not alive or not found`
+        `day:player-voted rejected: target ${targetPlayer} not alive, pardoned or not found`
       );
 
       return false;
@@ -134,13 +140,20 @@ export class EventsActions {
 
   /**
    * Resolve the day vote when every required (living, connected) player
-   * has voted. Also called when a player disconnects, since that can be
-   * the event that completes the vote. The vote closes right then: the
-   * resolution narrates for a while, and nothing in the meantime may
-   * resolve the same votes again.
+   * has voted, or nobody has anyone to vote for. Also called when a player
+   * disconnects, since that can be the event that completes the vote. The
+   * vote closes right then: the resolution narrates for a while, and nothing
+   * in the meantime may resolve the same votes again.
    */
   async tryCompleteDayVote() {
     const gameActions = this.segmentsManager.getGameActions();
+
+    if (gameActions.isDayVotingOpen() && this.game.isVotePointless()) {
+      gameActions.closeDayVote();
+      await this.dayVoteResolution.runWithoutVoters();
+
+      return;
+    }
 
     if (
       !(

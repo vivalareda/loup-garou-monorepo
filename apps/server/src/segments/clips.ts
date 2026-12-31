@@ -54,6 +54,9 @@ export const CLIPS = [
   'reveal/hunter',
   'reveal/cupid',
   'reveal/witch',
+  'reveal/village-idiot',
+  // The same once the village has pardoned them: everyone knew who they were
+  'reveal/pardoned-idiot',
   'reveal/lovers',
   'reveal/hunter-and-target',
   'reveal/hunter-lover-and-target',
@@ -75,6 +78,9 @@ export const CLIPS = [
   // The same when they are tied themself. Then either the only other tied
   // player dies, or they choose among the others
   'day/captain-is-spared',
+  // Instead of `someone-is-condemned`, after a vote or the captain's choice:
+  // the condemned is the village idiot, who lives on. Turns their card over
+  'day/idiot-is-pardoned',
   // Instead of all of these, when nobody settles a tie
   'day/nobody-is-executed',
   // After the vote, or someone leaving: their lover dies of grief

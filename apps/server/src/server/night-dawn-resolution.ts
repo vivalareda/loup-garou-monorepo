@@ -185,6 +185,13 @@ export class NightDawnResolution {
         return;
       }
 
+      // Nobody to vote for, so nothing to debate or to call for
+      if (this.game.isVotePointless()) {
+        gameActions.startDayVote();
+
+        return;
+      }
+
       yield* this.segmentsManager.audioManager.playAudio(
         gameActions.hasDebate() ? debateClip : 'day/vote-begins'
       );

@@ -37,6 +37,7 @@
   "day/someone-is-condemned": "L'un des vôtres est condamné. Que son nom soit prononcé une dernière fois.",
   "day/captain-breaks-the-tie": "Oh... une égalité ! Le village se déchire. Capitaine... à toi de trancher. Leur sort est entre tes mains.",
   "day/captain-is-spared": "Oh... une égalité ! Et parmi les accusés... votre propre capitaine. Mais il faut plus qu'un village divisé pour faire tomber un capitaine... Il est épargné.",
+  "day/idiot-is-pardoned": "Un instant... Pourquoi sourit-il, la corde au cou ? Ah ! Ah ! Vous alliez pendre l'idiot du village ! Détachez-le. Il vivra... mais plus personne ne lui demandera son avis.",
   "day/nobody-is-executed": "Le village... n'a pas su se décider ! Personne ne sera exécuté... aujourd'hui...",
   "day/victim-had-a-lover": "Mais ce choix aura des conséquences plus terribles, car l'amour ne connaît pas la solitude, même dans la mort.",
   "day/hunter-takes-last-shot": "Il se trouve que leur choix a encore une balle meurtrière dans son arme.",
@@ -56,5 +57,7 @@
   "reveal/hunter-and-target": "C'était le fusil du chasseur, qui prend une victime avec lui.",
   "reveal/hunter-lover-and-target": "Le chasseur, son amour, et celui que sa dernière balle a choisi.",
   "reveal/hunter-target-and-lover": "Le chasseur, sa cible, et le cœur que cette balle a brisé.",
-  "hunter/fires": "Le coup est parti... et le village retient son souffle."
+  "hunter/fires": "Le coup est parti... et le village retient son souffle.",
+  "reveal/village-idiot": "Voyons, qui se cachait derrière cette carte ? L'idiot du village ! Il ne fera plus rire personne.",
+  "reveal/pardoned-idiot": "Voyons... cette carte, vous la connaissez déjà. L'idiot du village ! Gracié une fois... mais pas deux."
 }

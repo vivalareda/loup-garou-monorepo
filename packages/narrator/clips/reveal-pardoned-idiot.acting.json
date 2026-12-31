@@ -1,0 +1,96 @@
+{
+  "sky": [
+    {
+      "at": 0.2,
+      "sun": 0.2,
+      "over": 1.5
+    },
+    {
+      "at": 4.28,
+      "sun": 0.6,
+      "over": 1.5
+    }
+  ],
+  "sounds": [
+    {
+      "name": "card-turn",
+      "at": 3.08,
+      "volume": 0.8
+    }
+  ],
+  "effects": [
+    {
+      "name": "reveal",
+      "cues": {
+        "roles": ["VILLAGE_IDIOT"],
+        "show": 0.3,
+        "stage": 1.2,
+        "turn": 4.18,
+        "aside": 5.25,
+        "burn": 8.68
+      }
+    }
+  ],
+  "beats": [
+    {
+      "from": 0.3,
+      "to": 9.53,
+      "in": 0.4,
+      "out": 0.6,
+      "palm": 1
+    },
+    {
+      "from": 0.4,
+      "to": 1.4,
+      "gaze": [-31, -4],
+      "head": [3, -4, -15],
+      "browOuterUp": 0.4
+    },
+    {
+      "from": 1.7,
+      "to": 4.08,
+      "in": 0.4,
+      "gaze": [0, -4],
+      "head": [4, 0, 0],
+      "lean": 0.9,
+      "browOuterUp": 0.35,
+      "mouthSmile": 0.25
+    },
+    {
+      "from": 4.13,
+      "to": 5.28,
+      "in": 0.12,
+      "gaze": [0, 0],
+      "head": [-4, 0, 0],
+      "eyeWide": 0.6,
+      "browOuterUp": 0.6,
+      "mouthSmile": 0.4
+    },
+    {
+      "from": 5.9,
+      "to": 7.26,
+      "gaze": [-31, 2],
+      "head": [0, -4, -16],
+      "mouthSmile": 0.35,
+      "browOuterUp": 0.25
+    },
+    {
+      "from": 7.31,
+      "to": 8.63,
+      "gaze": [0, 0],
+      "head": [5, 5, 2],
+      "lean": 1,
+      "browDown": 0.35,
+      "browInnerUp": 0.35,
+      "mouthFrown": 0.3
+    },
+    {
+      "from": 8.73,
+      "to": 9.93,
+      "gaze": [-31, 4],
+      "head": [-1, -4, -14],
+      "lids": 0.2,
+      "browInnerUp": 0.4
+    }
+  ]
+}

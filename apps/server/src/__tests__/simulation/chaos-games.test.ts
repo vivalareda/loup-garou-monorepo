@@ -139,6 +139,11 @@ class CarelessPlayer {
       this.ask(event);
     }
 
+    // Half of them never close it, or have an app from before that
+    if (event === 'seer:vision-result' && this.random() < 0.5) {
+      this.phone.send('seer:closed-vision');
+    }
+
     if (event === 'hunter:pick-required') {
       const [targets] = this.phone.last('hunter:pick-required');
       this.hunterTargets = targets.map((target) => target.socketId);
@@ -402,6 +407,7 @@ beforeEach(() => {
   // Phones also lock, leave and tap during the night's silences
   vi.stubEnv('NIGHTFALL_PAUSE_MS', '4000');
   vi.stubEnv('SLEEP_PAUSE_MS', '3000');
+  vi.stubEnv('SEER_VISION_MS', '10000');
   errors.mockReset();
   unhandled.mockReset();
   process.on('unhandledRejection', unhandled);

@@ -67,6 +67,12 @@ const resolveNightfallPauseMs = () => resolveMs('NIGHTFALL_PAUSE_MS', 4000);
 const resolveSleepPauseMs = () => resolveMs('SLEEP_PAUSE_MS', 3000);
 
 /**
+ * How long the seer may look at a vision before being sent back to sleep,
+ * unless they close it first.
+ */
+const resolveSeerVisionMs = () => resolveMs('SEER_VISION_MS', 10_000);
+
+/**
  * The order segments play in, one night-and-day cycle after another.
  * A segment with nothing to do this time round is passed over (see
  * `shouldRun`). The hunter's revenge pick is not a segment of its own:
@@ -108,6 +114,8 @@ export class SegmentsManager {
    * the segment ends.
    */
   private actionOpen = false;
+  /** The seer picked, and is looking at the vision. */
+  private isVisionOpen = false;
   private readonly actions = {
     CUPID: () => this.gameActions.cupidAction(),
     LOVERS: () => this.gameActions.loversAction(),
@@ -142,6 +150,7 @@ export class SegmentsManager {
    */
   private readonly resolving = Semaphore.makeUnsafe(1);
   private deadlineEndsAt: number | null = null;
+  private deadlineFiber: Fiber.Fiber<void> | null = null;
 
   constructor(
     game: Game,
@@ -243,8 +252,14 @@ export class SegmentsManager {
    * completes or is interrupted, and rejects if it dies.
    */
   private runInSegment(effect: Effect.Effect<void>): Promise<void> {
-    const fiber = Effect.runSync(FiberSet.run(this.segmentFibers, effect));
+    return this.settled(this.forkInSegment(effect));
+  }
 
+  private forkInSegment(effect: Effect.Effect<void>) {
+    return Effect.runSync(FiberSet.run(this.segmentFibers, effect));
+  }
+
+  private settled(fiber: Fiber.Fiber<void>): Promise<void> {
     return Effect.runPromise(
       Fiber.join(fiber).pipe(
         Effect.catchCauseIf(Cause.hasInterruptsOnly, () => Effect.void)
@@ -264,7 +279,9 @@ export class SegmentsManager {
   /** Stops everything the current segment runs, its deadline included. */
   private interruptSegment() {
     this.deadlineEndsAt = null;
+    this.deadlineFiber = null;
     this.actionOpen = false;
+    this.isVisionOpen = false;
     Effect.runFork(FiberSet.clear(this.segmentFibers));
   }
 
@@ -392,6 +409,22 @@ export class SegmentsManager {
       return;
     }
 
+    this.replaceDeadline(segmentType, timeoutMs, () => {
+      console.warn(`[SEGMENT] ${segmentType} timed out; applying fallback`);
+      this.handleSegmentTimeout(segmentType);
+    });
+  }
+
+  /** Calls `onExpiry` in `timeoutMs`, and drops the deadline before it. */
+  private replaceDeadline(
+    segmentType: CycleSegment,
+    timeoutMs: number,
+    onExpiry: () => void
+  ) {
+    if (this.deadlineFiber) {
+      Effect.runFork(Fiber.interrupt(this.deadlineFiber));
+    }
+
     this.deadlineEndsAt = Date.now() + timeoutMs;
 
     if (segmentType !== 'DAY') {
@@ -400,18 +433,44 @@ export class SegmentsManager {
       this.io.emit('game:countdown', segmentType, timeoutMs);
     }
 
-    const timeOut = Effect.sync(() => {
-      console.warn(`[SEGMENT] ${segmentType} timed out; applying fallback`);
-      this.handleSegmentTimeout(segmentType);
-    });
-
-    void this.runInSegment(
+    this.deadlineFiber = this.forkInSegment(
       Effect.sleep(timeoutMs).pipe(
-        Effect.andThen(Semaphore.withPermit(this.resolving, timeOut))
+        Effect.andThen(
+          Semaphore.withPermit(this.resolving, Effect.sync(onExpiry))
+        )
       )
-    ).catch((error) => {
+    );
+    this.settled(this.deadlineFiber).catch((error) => {
       console.error(`[SEGMENT] ${segmentType} deadline failed:`, error);
     });
+  }
+
+  /**
+   * The seer picked: they have nothing left to answer, but keep their eyes
+   * open until they close the vision or its time runs out. Whatever was left
+   * of their time to pick no longer counts.
+   */
+  openSeerVision() {
+    this.actionOpen = false;
+    const visionMs = resolveSeerVisionMs();
+
+    if (!Number.isFinite(visionMs) || visionMs <= 0) {
+      void this.finishSegment();
+
+      return;
+    }
+
+    this.isVisionOpen = true;
+    // Not a timeout for the phones: that would close the vision under the
+    // eyes of a slow reader
+    this.replaceDeadline('SEER', visionMs, () => void this.finishSegment());
+  }
+
+  /** The seer closed the vision; ignored once the night has moved on. */
+  closeSeerVision() {
+    if (this.isVisionOpen) {
+      void this.finishSegment();
+    }
   }
 
   getRemainingDeadlineMs() {

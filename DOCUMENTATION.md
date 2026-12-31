@@ -178,6 +178,10 @@ What every phone shows, living or dead, until the next night. A reconnecting pla
 #### Cupid Events
 - **`cupid:lovers-pick`** `(selectedPlayers: string[])` - Cupid submits lover selection
 
+#### Seer Events
+- **`seer:picked-player`** `(targetSid: string)` - Seer looks at a player's role
+- **`seer:closed-vision`** `()` - Seer has read the vision. The night waits for it, for at most `SEER_VISION_MS` (10 seconds)
+
 #### Werewolf Events
 - **`werewolf:player-voted`** `(targetPlayer: string)` - Werewolf votes for victim, replacing their previous vote
 - **`werewolf:player-update-vote`** `(targetPlayer: string, oldVote: string)` - Werewolf changes their vote

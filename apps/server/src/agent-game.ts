@@ -156,6 +156,10 @@ function startAgent(name: string) {
     client.isAlive = false;
   });
 
+  socket.on('seer:vision-result', () => {
+    socket.emit('seer:closed-vision');
+  });
+
   const promptEvents: (keyof ServerToClientEvents)[] = [
     'cupid:pick-required',
     'alert:player-is-lover',

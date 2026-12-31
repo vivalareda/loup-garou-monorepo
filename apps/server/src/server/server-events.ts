@@ -676,7 +676,16 @@ export class GameEvents {
       }
 
       socket.emit('seer:vision-result', target.getName(), target.getRole());
-      this.segmentsManager.finishSegment();
+      this.segmentsManager.openSeerVision();
+    });
+
+    // Late or repeated, it is no mistake of theirs: nothing to tell them
+    socket.on('seer:closed-vision', () => {
+      const seer = this.game.getSpecialRolePlayer('SEER');
+
+      if (seer?.getSocketId() === socket.id) {
+        this.segmentsManager.closeSeerVision();
+      }
     });
   }
 

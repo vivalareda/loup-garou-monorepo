@@ -248,6 +248,9 @@ export type ClientToServerEvents = EventMap<{
   'alert:lover-closed-alert': () => void;
 
   'seer:picked-player': (targetSid: string) => void;
+  // The seer has read the vision: the night goes on. Without it (an app from
+  // before it, a phone put down), it does a few seconds later by itself
+  'seer:closed-vision': () => void;
 
   'werewolf:player-voted': (targetPlayer: string) => void;
 
@@ -343,6 +346,7 @@ const clientEventNames: Record<keyof ClientToServerEvents, true> = {
   'cupid:lovers-pick': true,
   'alert:lover-closed-alert': true,
   'seer:picked-player': true,
+  'seer:closed-vision': true,
   'werewolf:player-voted': true,
   'witch:healed-player': true,
   'witch:poisoned-player': true,

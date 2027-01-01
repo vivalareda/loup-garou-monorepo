@@ -262,11 +262,13 @@ export type ServerToClientEvents = EventMap<{
   'hunter:killed-player': (selectedPlayer: string) => void;
 
   // Sent only to the registered narrator; it answers `narrator:done`. `roles`
-  // are the cards to show, for `reveal/…`
+  // are the cards to show, for `reveal/…`, and `names` whose they were, in the
+  // same order
   'narrator:play': (
     clipId: string,
     clip: string,
-    roles?: readonly Role[]
+    roles?: readonly Role[],
+    names?: readonly string[]
   ) => void;
 }>;
 

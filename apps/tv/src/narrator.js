@@ -283,21 +283,21 @@ export class Narrator {
 
   /**
    * Starts acting a clip. `update` is then given the time of its sound.
-   * `roles` are those the game sent with it, for what he conjures.
+   * `roles` and `names` are those the game sent with it, for what he conjures.
    */
-  speak(speech, acting, roles) {
+  speak(speech, acting, roles, names) {
     this.speech = speech;
     this.beats =
       acting?.beats ?? improvise(speech, Math.round(speech.duration * 1000));
     this.sky.follow(acting?.sky);
-    this.conjure(acting?.effects ?? [], roles);
+    this.conjure(acting?.effects ?? [], roles, names);
   }
 
-  conjure(wanted, roles) {
+  conjure(wanted, roles, names) {
     const before = this.live;
 
     this.live = wanted.map(({ name, cues: timing, lingers }) => {
-      const cues = roles ? { ...timing, roles } : timing;
+      const cues = roles ? { ...timing, roles, names } : timing;
       const Effect = EFFECTS[name];
 
       // What a clip left there for the next one: the wolves, a potion...

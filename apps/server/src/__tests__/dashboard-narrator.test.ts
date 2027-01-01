@@ -42,14 +42,18 @@ describe('DashboardNarrator', () => {
     expect(io.emitted('narrator:play')).toBe(false);
   });
 
-  it('sends the cards to show along with the clip', () => {
+  it('sends the cards to show, and whose they were, along with the clip', () => {
     narrator.attach('dash');
-    void narrator.play('reveal/several', ['SEER', 'WITCH']);
+    void narrator.play('reveal/several', [
+      { role: 'SEER', name: 'Ada' },
+      { role: 'WITCH', name: 'Bob' },
+    ]);
 
     expect(io.eventsOf('narrator:play')[0]?.args).toEqual([
       expect.any(String),
       'reveal/several',
       ['SEER', 'WITCH'],
+      ['Ada', 'Bob'],
     ]);
   });
 

@@ -100,8 +100,42 @@ function between(inner, outer) {
   return geometry;
 }
 
+/** The strip of a face, below its role, that a name takes: x, y, w and h. */
+const NAME = [0.08, 0.052, 0.84, 0.12];
+
+/** Pixels of a name. As tall as it gets on a 1080p TV, or nearly. */
+const NAME_SIZE = [740, 158];
+
+/** A player's name as the artwork writes the roles, smaller if it is long. */
+function nameplate(name, tint) {
+  const canvas = document.createElement('canvas');
+  const [width, height] = ([canvas.width, canvas.height] = NAME_SIZE);
+  const context = canvas.getContext('2d');
+
+  const write = (size) => {
+    context.font = `${size}px 'Bebas Neue', system-ui, sans-serif`;
+    context.letterSpacing = `${size * 0.05}px`;
+  };
+
+  write(124);
+  const wide = context.measureText(name).width;
+  write(124 * Math.min(1, (width - 12) / wide));
+  context.fillStyle = tint;
+  context.textAlign = 'center';
+  context.textBaseline = 'alphabetic';
+  const { actualBoundingBoxAscent: up } = context.measureText('H');
+  context.fillText(name, width / 2, (height + up) / 2);
+
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  texture.premultiplyAlpha = true;
+  texture.anisotropy = 4;
+
+  return texture;
+}
+
 /** Its back towards +Z, a face on the other side. */
-function cardMaterial(role) {
+function cardMaterial(role, name) {
   const face = Object.keys(FACES).indexOf(role);
   const { back, faces, own } = art();
 
@@ -112,6 +146,9 @@ function cardMaterial(role) {
       uFaces: { value: own[role] ?? faces },
       uGrid: { value: own[role] ? [1, 1] : [3, 2] },
       uCell: { value: own[role] ? [0, 0] : [face % 3, face < 3 ? 1 : 0] },
+      uName: { value: name ? nameplate(name, tintOf(role)) : null },
+      uNamed: { value: name ? 1 : 0 },
+      uPlate: { value: NAME },
       uGlow: { value: 0 },
       uTint: { value: new Color(tintOf(role)) },
       uSheen: { value: -1 },
@@ -130,10 +167,11 @@ function cardMaterial(role) {
       }
     `,
     fragmentShader: /* glsl */ `
-      uniform sampler2D uBack, uFaces;
+      uniform sampler2D uBack, uFaces, uName;
       uniform vec2 uGrid, uCell;
+      uniform vec4 uPlate;
       uniform vec3 uTint;
-      uniform float uGlow, uSheen, uLight, uGone;
+      uniform float uGlow, uSheen, uLight, uGone, uNamed;
       varying vec2 vUv;
       varying vec3 vRound, vSeen;
 
@@ -159,9 +197,17 @@ function cardMaterial(role) {
           if (burn < 0.0) discard;
         }
 
+        vec2 spot = vec2(1.0 - vUv.x, vUv.y);
+        vec2 plate = (spot - uPlate.xy) / uPlate.zw;
+        bool named = uNamed > 0.5 && plate == clamp(plate, 0.0, 1.0);
         vec3 color = gl_FrontFacing
           ? texture2D(uBack, vUv).rgb
-          : texture2D(uFaces, (uCell + vec2(1.0 - vUv.x, vUv.y)) / uGrid).rgb;
+          : texture2D(uFaces, (uCell + spot) / uGrid).rgb;
+        // A name covers the ornament with the plain card beside it. Read
+        // everywhere: a jump in what is read would draw a line around it
+        vec3 bare = texture2D(uFaces, (uCell + vec2(uPlate.x, spot.y)) / uGrid).rgb;
+        vec4 name = texture2D(uName, plate);
+        if (named && !gl_FrontFacing) color = bare * (1.0 - name.a) + name.rgb;
         // The further round it is turned, and the further away, the darker
         float facing = abs(dot(normalize(vRound), normalize(vSeen)));
         color *= 0.45 + 0.6 * facing;
@@ -297,14 +343,18 @@ function place(i, count) {
  * `aside` and `burn`. `turn` is that of the first card,
  * or a list with each one's, for the lines that tell them apart. `bond` ties
  * the two cards of `lovers`, whose heart goes `cold` or breaks at `broken`.
- * `roles` is whose cards they are: the clip's own, or those the game sent.
+ * `roles` is whose cards they are: the clip's own, or those the game sent, with
+ * the players' `names` in the same order.
  */
 export class Reveal extends Effect {
   static held = false;
 
   constructor(cues) {
     super(cues, 420);
-    const roles = (cues.roles ?? ['VILLAGER']).filter((role) => role in FACES);
+
+    const dead = (cues.roles ?? ['VILLAGER'])
+      .map((role, i) => ({ role, name: cues.names?.[i] }))
+      .filter(({ role }) => role in FACES);
 
     const outline = between(
       corners().map(() => [0, 0]),
@@ -321,8 +371,8 @@ export class Reveal extends Effect {
       toneMapped: false,
     };
 
-    this.cards = roles.map((role, i) => {
-      const mesh = new Mesh(outline, cardMaterial(role));
+    this.cards = dead.map(({ role, name }, i) => {
+      const mesh = new Mesh(outline, cardMaterial(role, name));
       mesh.frustumCulled = false;
       const halo = this.glow('#000000', 1);
       const slit = this.glow('#ffffff', 1);
@@ -355,15 +405,15 @@ export class Reveal extends Effect {
         moon,
         waves,
         tint: new Color(tintOf(role)),
-        side: i - (roles.length - 1) / 2,
-        ...place(i, roles.length),
+        side: i - (dead.length - 1) / 2,
+        ...place(i, dead.length),
       };
     });
 
     const [first, ...others] = [cues.turn ?? Infinity].flat();
 
     /** When each card turns. */
-    this.turns = roles.map(
+    this.turns = dead.map(
       (_, i) => [first, ...others][i] ?? (others.at(-1) ?? first) + i * APART
     );
 

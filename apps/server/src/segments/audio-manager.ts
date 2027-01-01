@@ -1,9 +1,9 @@
-import type { Role, SegmentType, WinningFaction } from '@repo/types';
+import type { SegmentType, WinningFaction } from '@repo/types';
 import { Effect, Semaphore } from 'effect';
 import type { DeathManager } from '@/core/death-manager';
 import type { DeathStory } from '@/server/death-story';
 import { type Clip, SHORT_CLIPS } from './clips';
-import { type Narrator, silentNarrator } from './narrator';
+import { type DeadCard, type Narrator, silentNarrator } from './narrator';
 
 /**
  * Narration as Effects: a sequence of clips runs one clip after the
@@ -142,7 +142,10 @@ export class AudioManager {
   playReveal({ clip, cast }: DeathStory) {
     return this.playAudio(
       clip,
-      cast.map((player) => player.getRole())
+      cast.map((player) => ({
+        role: player.getRole(),
+        name: player.getName(),
+      }))
     );
   }
 
@@ -211,14 +214,14 @@ export class AudioManager {
    * interrupted before its turn is never heard. A clip that fails to play
    * is skipped: the game goes on without it.
    */
-  playAudio(file: Clip, roles?: readonly Role[]) {
+  playAudio(file: Clip, cards?: readonly DeadCard[]) {
     return Effect.uninterruptibleMask((restore) =>
       Effect.gen({ self: this }, function* () {
         yield* restore(Semaphore.take(this.speaker, 1));
 
         const heard = this.speak(
           this.isBrief ? (SHORT_CLIPS[file] ?? file) : file,
-          roles
+          cards
         );
 
         yield* restore(Effect.promise(() => heard));
@@ -226,10 +229,10 @@ export class AudioManager {
     );
   }
 
-  private async speak(file: Clip, roles?: readonly Role[]) {
+  private async speak(file: Clip, cards?: readonly DeadCard[]) {
     try {
-      await (roles
-        ? this.narrator.play(file, roles)
+      await (cards
+        ? this.narrator.play(file, cards)
         : this.narrator.play(file));
     } catch (error) {
       console.error(`Could not play ${file}:`, error);

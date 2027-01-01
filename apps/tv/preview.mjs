@@ -4,6 +4,7 @@
 //   node preview.mjs lovers/wake-up out.jpg 4.5 6 9     (stills at these seconds)
 //   node preview.mjs werewolves/wake-up+werewolves/fall-asleep out.mp4
 //   ROLES=SEER,WITCH node preview.mjs reveal/several out.mp4   (whose cards)
+//   ROLES=SEER,WITCH NAMES=Léa,Sam node preview.mjs reveal/several out.mp4
 // Needs chromium and ffmpeg.
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -47,6 +48,7 @@ const TYPES = {
   '.jpg': 'image/jpeg',
   '.png': 'image/png',
   '.glb': 'model/gltf-binary',
+  '.ttf': 'font/ttf',
 };
 
 async function read(path) {
@@ -165,6 +167,7 @@ const query = new URLSearchParams({
   pause: PAUSE,
   stills: stills.join(),
   roles: process.env.ROLES ?? '',
+  names: process.env.NAMES ?? '',
 });
 
 const profile = await mkdtemp(join(tmpdir(), 'narrator-'));

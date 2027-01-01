@@ -28,7 +28,7 @@ describe('Post day-vote death scenarios (notes.md)', () => {
   let audioManager: AudioManager;
   let segmentsManager: SegmentsManager;
   let eventsActions: EventsActions;
-  let playAudioSpy: MockInstance;
+  let playAudioSpy: MockInstance<AudioManager['playAudio']>;
 
   beforeEach(() => {
     emitSpy = vi.fn();
@@ -76,9 +76,12 @@ describe('Post day-vote death scenarios (notes.md)', () => {
 
   const playedAudio = () => playAudioSpy.mock.calls.map((call) => call[0]);
 
+  const shownCards = () =>
+    playAudioSpy.mock.calls.flatMap(([, cards]) => (cards ? [cards] : []));
+
   /** Whose cards were turned over, one entry for each time. */
   const shownRoles = () =>
-    playAudioSpy.mock.calls.map((call) => call[1]).filter(Boolean);
+    shownCards().map((cards) => cards.map(({ role }) => role));
 
   it('village killed hunter → pauses for revenge pick, then kills the target', async () => {
     const hunter = addPlayer('Hunter', 'h-id', 'HUNTER');

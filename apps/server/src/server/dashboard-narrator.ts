@@ -1,5 +1,4 @@
-import type { Role } from '@repo/types';
-import type { Narrator } from '@/segments/narrator';
+import type { DeadCard, Narrator } from '@/segments/narrator';
 import type { Broadcaster } from '@/server/broadcaster';
 
 /**
@@ -66,7 +65,7 @@ export class DashboardNarrator implements Narrator {
     }
   }
 
-  play(clip: string, roles?: readonly Role[]) {
+  play(clip: string, cards?: readonly DeadCard[]) {
     const socketId = this.narratorSocketId;
 
     if (socketId === undefined) {
@@ -92,8 +91,14 @@ export class DashboardNarrator implements Narrator {
       this.inFlight.set(clipId, { socketId, finish });
       const listener = this.io.to(socketId);
 
-      if (roles) {
-        listener.emit('narrator:play', clipId, clip, roles);
+      if (cards) {
+        listener.emit(
+          'narrator:play',
+          clipId,
+          clip,
+          cards.map(({ role }) => role),
+          cards.map(({ name }) => name)
+        );
       } else {
         listener.emit('narrator:play', clipId, clip);
       }

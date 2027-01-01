@@ -25,7 +25,7 @@ describe('Night dawn death scenarios', () => {
   let audioManager: AudioManager;
   let segmentsManager: SegmentsManager;
   let eventsActions: EventsActions;
-  let playAudioSpy: MockInstance;
+  let playAudioSpy: MockInstance<AudioManager['playAudio']>;
 
   beforeEach(() => {
     emitSpy = vi.fn();
@@ -72,9 +72,12 @@ describe('Night dawn death scenarios', () => {
 
   const playedAudio = () => playAudioSpy.mock.calls.map((call) => call[0]);
 
+  const shownCards = () =>
+    playAudioSpy.mock.calls.flatMap(([, cards]) => (cards ? [cards] : []));
+
   /** Whose cards were turned over, one entry for each time. */
   const shownRoles = () =>
-    playAudioSpy.mock.calls.map((call) => call[1]).filter(Boolean);
+    shownCards().map((cards) => cards.map(({ role }) => role));
 
   it('plain night death (Branch D + queue cascade)', async () => {
     const victim = addPlayer('VillagerA', 'a-id', 'VILLAGER');
@@ -411,7 +414,13 @@ describe('Night dawn death scenarios', () => {
       'reveal/hunter-target-and-lover',
       'day/vote-begins',
     ]);
-    expect(shownRoles()).toEqual([['HUNTER', 'WITCH', 'SEER']]);
+    expect(shownCards()).toEqual([
+      [
+        { role: 'HUNTER', name: 'Hunter' },
+        { role: 'WITCH', name: 'Witch' },
+        { role: 'SEER', name: 'Seer' },
+      ],
+    ]);
   });
 
   it('tells of nobody in particular when the witch struck too', async () => {

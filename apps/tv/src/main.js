@@ -66,6 +66,8 @@ const [narrator, forest, trees] = await Promise.all([
   Narrator.load('./narrator.glb'),
   textures.loadAsync('./forest.jpg'),
   textures.loadAsync('./trees.png'),
+  // For the names on the cards: a canvas doesn't wait for its font
+  document.fonts.load('40px "Bebas Neue"').catch(console.error),
 ]);
 
 narrator.object.traverse((node) => {
@@ -112,7 +114,7 @@ const codeScreen = new CodeScreen(document.getElementById('code'), {
     codeScreen.close();
     tell('Connexion…');
     room = new Room(code, {
-      say: (clip, roles) => voice.say(clip, roles),
+      say: (clip, roles, names) => voice.say(clip, roles, names),
       connection: (connected) =>
         connected ? tell('Le narrateur est prêt', 4) : tell('Reconnexion…'),
       close: (why) =>

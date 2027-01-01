@@ -17,7 +17,7 @@ export class Room {
   /**
    * @param {string} code
    * @param {object} on
-   * @param {(clip: string, roles?: string[]) => Promise<void>} on.say resolves once it was heard
+   * @param {(clip: string, roles?: string[], names?: string[]) => Promise<void>} on.say resolves once it was heard
    * @param {(connected: boolean) => void} on.connection
    * @param {(why: 'gone' | 'forgotten') => void} on.close the room is over for us
    */
@@ -40,11 +40,11 @@ export class Room {
       this.on.connection(false);
       this.closeIfGone();
     });
-    this.socket.on('narrator:play', async (clipId, clip, roles) => {
+    this.socket.on('narrator:play', async (clipId, clip, roles, names) => {
       console.log(`Room ${code}: ${clip}`);
       this.expectMore();
       // The game waits for this, even if the clip couldn't be played
-      await this.on.say(clip, roles);
+      await this.on.say(clip, roles, names);
       this.socket.emit('narrator:done', clipId);
     });
     this.expectMore();

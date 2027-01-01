@@ -24,9 +24,9 @@ export class Voice {
 
   /**
    * Resolves once the clip was heard, was cut short or failed to play. Some
-   * clips are about `roles`, which he shows.
+   * clips are about `roles`, which he shows, and the `names` of who had them.
    */
-  async say(clip, roles) {
+  async say(clip, roles, names) {
     this.stop();
     const turn = {};
     this.playing = turn;
@@ -48,7 +48,7 @@ export class Voice {
 
         if (this.playing !== turn) return;
         await this.playToEnd(turn, new Audio(url), effects, () => {
-          if (lips) this.narrator.speak(new Speech(lips), acting, roles);
+          if (lips) this.narrator.speak(new Speech(lips), acting, roles, names);
         });
       } finally {
         URL.revokeObjectURL(url);

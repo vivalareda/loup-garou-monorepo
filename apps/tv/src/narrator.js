@@ -348,6 +348,14 @@ export class Narrator {
     scene.remove(stage);
   }
 
+  /**
+   * Whether the picture is taken by more than the scales of the vote, which he
+   * holds away from the board of who votes for whom.
+   */
+  get isConjuring() {
+    return this.effects.some((effect) => !(effect instanceof Scales));
+  }
+
   hush() {
     this.speech = null;
     this.beats = [];

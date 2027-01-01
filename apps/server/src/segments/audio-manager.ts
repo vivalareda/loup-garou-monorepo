@@ -1,4 +1,4 @@
-import type { SegmentType, WinningFaction } from '@repo/types';
+import type { SegmentType, VoteBoard, WinningFaction } from '@repo/types';
 import { Effect, Semaphore } from 'effect';
 import type { DeathManager } from '@/core/death-manager';
 import type { DeathStory } from '@/server/death-story';
@@ -147,6 +147,11 @@ export class AudioManager {
         name: player.getName(),
       }))
     );
+  }
+
+  /** Shows who votes against whom next to the narrator; null takes it away. */
+  showVotes(board: VoteBoard | null) {
+    this.narrator.showVotes?.(board);
   }
 
   /** The hunter shoots. */

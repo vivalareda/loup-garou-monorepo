@@ -62,6 +62,11 @@ export class VotePool {
     return tallies;
   }
 
+  /** Every vote as [voterSid, targetSid], the earliest first. */
+  entries() {
+    return [...this.votes.entries()];
+  }
+
   /** Who votes for each target, among `voterSids`. */
   votersByTarget(voterSids: readonly string[]) {
     const voters: Record<string, string[]> = {};

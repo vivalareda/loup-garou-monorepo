@@ -555,6 +555,7 @@ export class GameEvents {
     this.refreshGuardTargets();
     this.eventsActions.refreshScapegoatChoice();
     this.eventsActions.refreshNightWait();
+    this.eventsActions.refreshVoteBoard();
 
     // A wolf coming back mid-vote needs the current votes, and the pack those
     // against whoever came back, by their new ID

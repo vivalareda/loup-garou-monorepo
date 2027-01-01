@@ -57,6 +57,31 @@ describe('DashboardNarrator', () => {
     ]);
   });
 
+  it('shows the vote, also to a narrator who registers meanwhile', () => {
+    const board = {
+      votes: [{ voterName: 'Ada', targetName: 'Bob' }],
+      awaitedNames: ['Bob'],
+    };
+
+    narrator.showVotes(board);
+    expect(io.emits).toEqual([]);
+
+    narrator.attach('tv');
+    expect(io.emits).toEqual([
+      { scope: 'tv', event: 'narrator:votes', args: [board] },
+    ]);
+
+    // It may come back to a vote that is over
+    narrator.detach('tv');
+    narrator.showVotes(null);
+    narrator.attach('tv-again');
+    expect(io.emits.at(-1)).toEqual({
+      scope: 'tv-again',
+      event: 'narrator:votes',
+      args: [null],
+    });
+  });
+
   it('sends the clip only to the narrator and waits for done', async () => {
     narrator.attach('dash');
     const playing = narrator.play('werewolves/wake-up');

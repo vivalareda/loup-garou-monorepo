@@ -1,3 +1,4 @@
+import type { VoteBoard } from '@repo/types';
 import type { DeadCard, Narrator } from '@/segments/narrator';
 import type { Broadcaster } from '@/server/broadcaster';
 
@@ -19,6 +20,7 @@ type InFlightClip = { socketId: string; finish: () => void };
 export class DashboardNarrator implements Narrator {
   private narratorSocketId: string | undefined;
   private nextClipId = 0;
+  private voteBoard: VoteBoard | null = null;
   private readonly inFlight = new Map<string, InFlightClip>();
   private readonly io: Broadcaster;
   private readonly clipTimeoutMs: number;
@@ -40,6 +42,8 @@ export class DashboardNarrator implements Narrator {
   attach(socketId: string) {
     console.log(`[NARRATOR] ${socketId} is now the narrator`);
     this.narratorSocketId = socketId;
+    // A TV that dropped may still show an older one
+    this.io.to(socketId).emit('narrator:votes', this.voteBoard);
   }
 
   detach(socketId: string) {
@@ -62,6 +66,18 @@ export class DashboardNarrator implements Narrator {
 
     if (clip?.socketId === socketId) {
       clip.finish();
+    }
+  }
+
+  showVotes(board: VoteBoard | null) {
+    if (board === null && this.voteBoard === null) {
+      return;
+    }
+
+    this.voteBoard = board;
+
+    if (this.narratorSocketId !== undefined) {
+      this.io.to(this.narratorSocketId).emit('narrator:votes', board);
     }
   }
 

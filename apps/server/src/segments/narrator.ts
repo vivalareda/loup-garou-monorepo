@@ -1,4 +1,4 @@
-import type { Role } from '@repo/types';
+import type { Role, VoteBoard } from '@repo/types';
 
 /** The card of a dead player, and whose it was. */
 export type DeadCard = { role: Role; name: string };
@@ -12,6 +12,8 @@ export type DeadCard = { role: Role; name: string };
  */
 export type Narrator = {
   play(clip: string, cards?: readonly DeadCard[]): Promise<void>;
+  /** Shows the day vote, or nothing for null. Absent without a screen. */
+  showVotes?(board: VoteBoard | null): void;
 };
 
 /** Plays nothing; the default so tests and simulations never touch audio. */

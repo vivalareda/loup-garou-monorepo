@@ -4,6 +4,7 @@ import type {
   PlayerGameSnapshot,
   Role,
   ServerToClientEvents,
+  VoteBoard,
 } from '@repo/types';
 import { vi } from 'vitest';
 import { Game } from '@/core/game';
@@ -166,6 +167,8 @@ export function seatTable(
   const clips: string[] = [];
   /** Clips that started while another one was still being heard. */
   const overlaps: string[] = [];
+  /** Every vote board the narrator was given to show. */
+  const boards: (VoteBoard | null)[] = [];
   let playing: string | undefined;
 
   const runtime = createGameRuntime({
@@ -189,6 +192,7 @@ export function seatTable(
           }, clipMs)
         );
       },
+      showVotes: (board) => boards.push(board),
     },
   });
 
@@ -222,6 +226,7 @@ export function seatTable(
     runtime,
     clips,
     overlaps,
+    boards,
     phones,
     phone,
     phase,

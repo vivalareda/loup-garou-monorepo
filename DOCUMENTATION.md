@@ -156,7 +156,7 @@ The game follows a structured sequence of segments that repeat each night/day cy
 #### Village News
 What every phone is told, living or dead, until the next night. It only shows what the day changes (a tied vote, a pardon, lost powers, who may vote) and, to the dead, what killed them: the players tell the table the rest. A reconnecting player gets it back in `game:snapshot` (`news`).
 - **`night:deaths-announced`** `(deaths: DeathInfo[])` - Who died in the night (empty: nobody), once the narrator has said it. Without the cause, which only the dead player's own phone gets
-- **`day:deaths-announced`** `(deaths: DeathInfo[])` - Who died during the day so far: the vote, then the deaths that follow from it. Who voted for whom never leaves the server
+- **`day:deaths-announced`** `(deaths: DeathInfo[])` - Who died during the day so far: the vote, then the deaths that follow from it. Who voted for whom only goes to the narrator (`narrator:votes`)
 - **`day:idiot-pardoned`** `(playerName: string)` - The village condemned its idiot, who lives on without a vote
 - **`day:night-waits-for`** `(playerNames: string[])` - The day is told: night falls once each of these living players is ready (see [The End of the Day](#the-end-of-the-day)). Sent again when they change; `nightWaitsFor` in `game:snapshot`
 

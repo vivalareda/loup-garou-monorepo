@@ -41,6 +41,7 @@ const IGNORED_FROM_SERVER: ReadonlySet<string> = new Set<
   'alert:player-is-dead',
   'alert:player-won',
   'alert:player-lost',
+  'narrator:votes',
 ]);
 
 /** Socket IDs, and session tokens, which must not be readable in a record. */

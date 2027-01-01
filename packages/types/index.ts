@@ -12,6 +12,7 @@ export {
   type ServerToClientEvents,
   type SnapshotPlayer,
   type VillageNews,
+  type VoteBoard,
   type VoteLimit,
   type WerewolvesVoters,
   type WerewolvesVoteState,

@@ -6,6 +6,7 @@ import type {
   PlayerListItem,
   Role,
   VillageNews,
+  VoteBoard,
   VoteLimit,
   WerewolvesVoters,
   WerewolvesVoteState,
@@ -1528,6 +1529,27 @@ export class Game {
     }
 
     return { kind: 'elimination', player };
+  }
+
+  /** The day vote as it stands, by name, for the narrator to show. */
+  getVoteBoard(): VoteBoard {
+    const votes = this.dayVotes.entries().flatMap(([voterSid, targetSid]) => {
+      const voter = this.players.get(voterSid);
+      const target = this.players.get(targetSid);
+
+      return voter && target
+        ? [{ voterName: voter.getName(), targetName: target.getName() }]
+        : [];
+    });
+
+    const awaited = this.isVotePointless()
+      ? []
+      : this.getVoters().filter(
+          (player) =>
+            player.isConnected && !this.dayVotes.hasVote(player.getSocketId())
+        );
+
+    return { votes, awaitedNames: awaited.map((player) => player.getName()) };
   }
 
   clearDayVotes() {

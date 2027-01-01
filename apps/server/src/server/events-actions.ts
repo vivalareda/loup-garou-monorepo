@@ -171,6 +171,16 @@ export class EventsActions {
   }
 
   /**
+   * Shows the day vote as it stands while it is open. Once it closes, the last
+   * one stays until the night or the end of the game.
+   */
+  refreshVoteBoard() {
+    if (this.segmentsManager.getGameActions().isDayVotingOpen()) {
+      this.segmentsManager.audioManager.showVotes(this.game.getVoteBoard());
+    }
+  }
+
+  /**
    * Resolve the day vote when every required (living, connected) player
    * has voted, or nobody can (any more). Also called when a player
    * disconnects, since that can be the event that completes the vote. The
@@ -179,6 +189,7 @@ export class EventsActions {
    */
   async tryCompleteDayVote() {
     const gameActions = this.segmentsManager.getGameActions();
+    this.refreshVoteBoard();
 
     // Nothing left to debate either: the day ends as if its time was up
     if (this.game.isVotePointless() && gameActions.stopDebateTimer()) {

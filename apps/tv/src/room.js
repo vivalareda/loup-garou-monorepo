@@ -18,6 +18,7 @@ export class Room {
    * @param {string} code
    * @param {object} on
    * @param {(clip: string, roles?: string[], names?: string[]) => Promise<void>} on.say resolves once it was heard
+   * @param {(board: import('@repo/types').VoteBoard | null) => void} on.votes the day vote, each time it changes
    * @param {(connected: boolean) => void} on.connection
    * @param {(why: 'gone' | 'forgotten') => void} on.close the room is over for us
    */
@@ -46,6 +47,10 @@ export class Room {
       // The game waits for this, even if the clip couldn't be played
       await this.on.say(clip, roles, names);
       this.socket.emit('narrator:done', clipId);
+    });
+    this.socket.on('narrator:votes', (board) => {
+      if (board) this.expectMore();
+      this.on.votes(board);
     });
     this.expectMore();
   }

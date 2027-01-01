@@ -10,6 +10,7 @@ import { Narrator } from './narrator.js';
 import { Room, findRoom } from './room.js';
 import { paintBackdrop } from './sky.js';
 import { Voice } from './voice.js';
+import { VoteBoard } from './votes.js';
 
 /** Played by "Tester la voix": the clip he has the most to do in. */
 const SAMPLE = 'night/village-falls-asleep';
@@ -83,6 +84,7 @@ narrator.rehearse(renderer, scene, camera);
 fit();
 
 const voice = new Voice(narrator);
+const votes = new VoteBoard(document.getElementById('votes'));
 
 // ---- joining a game
 
@@ -115,6 +117,7 @@ const codeScreen = new CodeScreen(document.getElementById('code'), {
     tell('Connexion…');
     room = new Room(code, {
       say: (clip, roles, names) => voice.say(clip, roles, names),
+      votes: (board) => votes.show(board),
       connection: (connected) =>
         connected ? tell('Le narrateur est prêt', 4) : tell('Reconnexion…'),
       close: (why) =>
@@ -142,6 +145,7 @@ function openCodeScreen(message) {
 function leave(message) {
   room?.leave();
   room = null;
+  votes.show(null);
   voice.stop();
   narrator.settle();
   openCodeScreen(message);
@@ -216,6 +220,7 @@ window.stage = {
   renderer,
   camera,
   narrator,
+  votes,
   backdrop,
   setHeight: (i) => ((height = i), fit()),
   adapt: true,
@@ -235,6 +240,7 @@ renderer.setAnimationLoop((now) => {
 
   last = now;
   narrator.update(now / 1000, dt, voice.time(now / 1000), camera);
+  votes.cover(narrator.isConjuring);
   backdrop.paint(renderer, camera);
   renderer.render(scene, camera);
   frames += 1;

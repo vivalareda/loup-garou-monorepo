@@ -100,8 +100,18 @@ export type VoteLimit = {
 };
 
 /**
+ * The village's vote as it goes: whom each player votes against, the earliest
+ * first, and who has yet to vote.
+ */
+export type VoteBoard = {
+  votes: { voterName: string; targetName: string }[];
+  awaitedNames: string[];
+};
+
+/**
  * The day's public news: who died in the night, how the vote ended and who
- * died of it, never who voted for whom. The next night clears it.
+ * died of it, never who voted for whom, which only the narrator's screen shows
+ * (`narrator:votes`). The next night clears it.
  */
 export type VillageNews = {
   nightDeaths: DeathInfo[];
@@ -270,6 +280,9 @@ export type ServerToClientEvents = EventMap<{
     roles?: readonly Role[],
     names?: readonly string[]
   ) => void;
+  // Sent only to the registered narrator: the day vote to show, whole each time
+  // it changes, until it is null. Sent at once to a narrator who registers
+  'narrator:votes': (board: VoteBoard | null) => void;
 }>;
 
 export type ClientToServerEvents = EventMap<{
@@ -399,6 +412,7 @@ const serverEventNames: Record<keyof ServerToClientEvents, true> = {
   'scapegoat:pick-required': true,
   'hunter:killed-player': true,
   'narrator:play': true,
+  'narrator:votes': true,
 };
 
 const clientEventNames: Record<keyof ClientToServerEvents, true> = {

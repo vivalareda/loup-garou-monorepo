@@ -222,6 +222,7 @@ export class SegmentsManager {
     this.interruptSegment();
     this.ending = false;
     this.gameActions.closeDayVote();
+    this.audioManager.showVotes(null);
     this.currentSegment = 0;
     this.gameStarted = false;
     this.gameFinished = false;
@@ -591,6 +592,7 @@ export class SegmentsManager {
     this.gameFinished = true;
     this.interruptSegment();
     this.gameActions.closeDayVote();
+    this.audioManager.showVotes(null);
   }
 
   async finishSegment() {
@@ -631,6 +633,8 @@ export class SegmentsManager {
         }
 
         this.ending = false;
+        // The day is over
+        this.audioManager.showVotes(null);
         this.currentSegment = (this.currentSegment + 1) % SEGMENT_ORDER.length;
 
         if (this.currentSegment === 0) {
